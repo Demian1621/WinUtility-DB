@@ -1,0 +1,191 @@
+use raw_cpuid::CpuId;
+use serde::{Deserialize, Serialize};
+use sysinfo::System;
+use winreg::enums::HKEY_LOCAL_MACHINE;
+use winreg::RegKey;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CpuVendor {
+    Intel,
+    Amd,
+    Unknown,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RyzenX3dTier {
+    None,
+    SingleCcdX3d,
+    DualCcdX3d,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CpuInfo {
+    pub brand: String,
+    pub vendor: CpuVendor,
+    pub physical_cores: usize,
+    pub logical_cores: usize,
+    pub is_hybrid: bool,
+    pub p_cores: usize,
+    pub e_cores: usize,
+    pub x3d_tier: RyzenX3dTier,
+    pub amd_3dvcache_service_present: bool,
+    pub ryzen_x3d_protection_active: bool,
+}
+
+pub fn classify_ryzen_x3d(brand: &str, physical_cores: usize) -> RyzenX3dTier {
+    let upper = brand.to_ascii_uppercase();
+    if !upper.contains("X3D") {
+        return RyzenX3dTier::None;
+    }
+
+    // Dual-CCD X3D models: 7900X3D (12c), 7950X3D (16c), 9900X3D (12c), 9950X3D (16c)
+    if upper.contains("7900X3D")
+        || upper.contains("7950X3D")
+        || upper.contains("9900X3D")
+        || upper.contains("9950X3D")
+        || physical_cores >= 12
+    {
+        RyzenX3dTier::DualCcdX3d
+    } else {
+        RyzenX3dTier::SingleCcdX3d
+    }
+}
+
+fn detect_intel_hybrid_topology() -> (bool, usize, usize) {
+    use windows::Win32::System::SystemInformation::{
+        GetLogicalProcessorInformationEx, RelationProcessorCore,
+        SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX,
+    };
+
+    // CPUID leaf 0x07 subleaf 0x00 EDX bit 15 = Hybrid CPU indicator
+    let cpuid_hybrid = (raw_cpuid::cpuid!(0x07, 0x00).edx & (1 << 15)) != 0;
+
+    let mut len: u32 = 0;
+    unsafe {
+        let _ = GetLogicalProcessorInformationEx(RelationProcessorCore, None, &mut len);
+    }
+    if len == 0 {
+        return (cpuid_hybrid, 0, 0);
+    }
+
+    let mut buffer = vec![0u8; len as usize];
+    let ok = unsafe {
+        GetLogicalProcessorInformationEx(
+            RelationProcessorCore,
+            Some(buffer.as_mut_ptr() as *mut SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX),
+            &mut len,
+        )
+    };
+    if ok.is_err() {
+        return (cpuid_hybrid, 0, 0);
+    }
+
+    let mut p_cores = 0usize;
+    let mut e_cores = 0usize;
+    let mut offset = 0usize;
+
+    while offset + std::mem::size_of::<SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX>() <= len as usize {
+        let info = unsafe {
+            &*(buffer.as_ptr().add(offset) as *const SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX)
+        };
+        if info.Size == 0 {
+            break;
+        }
+        if info.Relationship == RelationProcessorCore {
+            let eff_class = unsafe { info.Anonymous.Processor.EfficiencyClass };
+            if eff_class > 0 {
+                p_cores += 1;
+            } else {
+                e_cores += 1;
+            }
+        }
+        offset += info.Size as usize;
+    }
+
+    let is_hybrid = cpuid_hybrid || (p_cores > 0 && e_cores > 0);
+    if !is_hybrid {
+        // When not hybrid, all cores share efficiency class 0
+        (false, p_cores + e_cores, 0)
+    } else {
+        (true, p_cores, e_cores)
+    }
+}
+
+fn service_exists_in_registry(service_name: &str) -> bool {
+    let hklm = RegKey::predef(HKEY_LOCAL_MACHINE);
+    hklm.open_subkey(format!(
+        "SYSTEM\\CurrentControlSet\\Services\\{}",
+        service_name
+    ))
+    .is_ok()
+}
+
+pub fn probe_cpu() -> CpuInfo {
+    let cpuid = CpuId::new();
+    let vendor_str = cpuid
+        .get_vendor_info()
+        .map(|v| v.as_str().to_string())
+        .unwrap_or_default();
+
+    let vendor = match vendor_str.as_str() {
+        "GenuineIntel" => CpuVendor::Intel,
+        "AuthenticAMD" => CpuVendor::Amd,
+        _ => CpuVendor::Unknown,
+    };
+
+    let brand = cpuid
+        .get_processor_brand_string()
+        .map(|b| b.as_str().trim().to_string())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| {
+            if let Ok(mut sys) = System::new() {
+                sys.refresh_cpu_list(sysinfo::CpuRefreshKind::everything());
+                sys.cpus()
+                    .first()
+                    .map(|c| c.brand().trim().to_string())
+                    .unwrap_or_else(|| "Unknown CPU".to_string())
+            } else {
+                "Unknown CPU".to_string()
+            }
+        });
+
+    let logical_cores = System::new()
+        .map(|mut sys| {
+            sys.refresh_cpu_list(sysinfo::CpuRefreshKind::everything());
+            sys.cpus().len().max(1)
+        })
+        .unwrap_or(1);
+    let physical_cores = System::physical_core_count().unwrap_or(logical_cores);
+
+    let (is_hybrid, p_cores, e_cores) = if vendor == CpuVendor::Intel {
+        detect_intel_hybrid_topology()
+    } else {
+        (false, physical_cores, 0)
+    };
+
+    let x3d_tier = if vendor == CpuVendor::Amd {
+        classify_ryzen_x3d(&brand, physical_cores)
+    } else {
+        RyzenX3dTier::None
+    };
+
+    let amd_3dvcache_service_present =
+        vendor == CpuVendor::Amd && service_exists_in_registry("amd3dvcache");
+    let ryzen_x3d_protection_active =
+        x3d_tier == RyzenX3dTier::DualCcdX3d || amd_3dvcache_service_present;
+
+    CpuInfo {
+        brand,
+        vendor,
+        physical_cores,
+        logical_cores,
+        is_hybrid,
+        p_cores,
+        e_cores,
+        x3d_tier,
+        amd_3dvcache_service_present,
+        ryzen_x3d_protection_active,
+    }
+}

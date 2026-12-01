@@ -1,0 +1,443 @@
+{
+  "version": "1.0.0",
+  "packs": [
+    {
+      "id": "essentials_post_format",
+      "name_es": "Esenciales Post-Formateo",
+      "name_en": "Post-Format Essentials",
+      "description_es": "Navegador privado, compresor, lector PDF, reproductor multimedia y utilidades básicas.",
+      "description_en": "Private browser, archive manager, PDF reader, media player and essential utilities.",
+      "app_ids": ["firefox", "7zip", "vlc", "sumatrapdf", "powertoys", "everything"]
+    },
+    {
+      "id": "gamer_pack",
+      "name_es": "Pack Gamer & Rendimiento",
+      "name_en": "Gamer & Performance Pack",
+      "description_es": "Lanzadores, comunicación, diagnóstico de latencia y drivers limpios sin bloatware.",
+      "description_en": "Launchers, voice chat, latency diagnostics and clean GPU driver utilities.",
+      "app_ids": ["steam", "discord", "nvcleanstall", "ddu", "hwinfo", "msi_afterburner", "capframex", "fancontrol"]
+    },
+    {
+      "id": "dev_rust_js",
+      "name_es": "Pack Dev (Rust / JS / Terminal)",
+      "name_en": "Dev Pack (Rust / JS / Terminal)",
+      "description_es": "Editor, Git, Node LTS, Python, Rustup y Windows Terminal listos para programar.",
+      "description_en": "Code editor, Git, Node LTS, Python, Rustup and Windows Terminal ready to build.",
+      "app_ids": ["vscode", "git", "nodejs_lts", "python312", "rustup", "windows_terminal"]
+    },
+    {
+      "id": "privacy_foss",
+      "name_es": "Pack Privacidad FOSS",
+      "name_en": "FOSS Privacy Pack",
+      "description_es": "100% código abierto: gestor de contraseñas, navegador endurecido y notas locales.",
+      "description_en": "100% open-source: password manager, hardened browser and local-first notes.",
+      "app_ids": ["librewolf", "bitwarden", "keepassxc", "7zip", "sharex", "bleachbit"]
+    },
+    {
+      "id": "creators_multimedia",
+      "name_es": "Pack Multimedia / Creadores",
+      "name_en": "Creators & Multimedia Pack",
+      "description_es": "Captura/streaming, edición de audio/video y conversión rápida sin licencias caras.",
+      "description_en": "Streaming, audio/video editing and fast media transcoding without subscriptions.",
+      "app_ids": ["obs_studio", "audacity", "handbrake", "vlc", "gimp", "sharex"]
+    }
+  ],
+  "apps": [
+    {
+      "id": "firefox",
+      "name": "Mozilla Firefox",
+      "category": "browsers",
+      "foss": true,
+      "winget_id": "Mozilla.Firefox",
+      "choco_id": "firefox",
+      "scoop_id": "firefox",
+      "description_es": "Navegador web rápido y extensible con fuerte protección contra rastreo.",
+      "description_en": "Fast, extensible web browser with built-in tracking protection."
+    },
+    {
+      "id": "librewolf",
+      "name": "LibreWolf",
+      "category": "browsers",
+      "foss": true,
+      "winget_id": "LibreWolf.LibreWolf",
+      "choco_id": "librewolf",
+      "scoop_id": "librewolf",
+      "description_es": "Fork de Firefox enfocado en privacidad extrema y cero telemetría.",
+      "description_en": "Privacy-hardened Firefox fork with zero telemetry."
+    },
+    {
+      "id": "brave",
+      "name": "Brave Browser",
+      "category": "browsers",
+      "foss": true,
+      "winget_id": "Brave.Brave",
+      "choco_id": "brave",
+      "scoop_id": "brave",
+      "description_es": "Navegador basado en Chromium con bloqueador nativo de anuncios y rastreadores.",
+      "description_en": "Chromium browser with native ad and tracker blocking."
+    },
+    {
+      "id": "discord",
+      "name": "Discord",
+      "category": "communications",
+      "foss": false,
+      "winget_id": "Discord.Discord",
+      "choco_id": "discord",
+      "scoop_id": "discord",
+      "description_es": "Chat de voz, video y comunidades para gaming y trabajo.",
+      "description_en": "Voice, video and community chat for gaming and teams."
+    },
+    {
+      "id": "telegram",
+      "name": "Telegram Desktop",
+      "category": "communications",
+      "foss": true,
+      "winget_id": "Telegram.TelegramDesktop",
+      "choco_id": "telegram",
+      "scoop_id": "telegram",
+      "description_es": "Cliente ligero de mensajería rápida multiplataforma.",
+      "description_en": "Fast, lightweight cross-platform desktop messenger."
+    },
+    {
+      "id": "vscode",
+      "name": "Visual Studio Code",
+      "category": "development",
+      "foss": true,
+      "winget_id": "Microsoft.VisualStudioCode",
+      "choco_id": "vscode",
+      "scoop_id": "vscode",
+      "description_es": "Editor de código extensible con soporte para Rust, TypeScript y depuración.",
+      "description_en": "Extensible code editor with rich Rust, TypeScript and debug support."
+    },
+    {
+      "id": "git",
+      "name": "Git for Windows",
+      "category": "development",
+      "foss": true,
+      "winget_id": "Git.Git",
+      "choco_id": "git",
+      "scoop_id": "git",
+      "description_es": "Control de versiones Git + Git Bash para Windows.",
+      "description_en": "Git distributed version control and Git Bash for Windows."
+    },
+    {
+      "id": "nodejs_lts",
+      "name": "Node.js LTS",
+      "category": "development",
+      "foss": true,
+      "winget_id": "OpenJS.NodeJS.LTS",
+      "choco_id": "nodejs-lts",
+      "scoop_id": "nodejs-lts",
+      "description_es": "Entorno JavaScript/TypeScript LTS con npm incluido.",
+      "description_en": "Long-Term Support JavaScript runtime with npm."
+    },
+    {
+      "id": "python312",
+      "name": "Python 3.12",
+      "category": "development",
+      "foss": true,
+      "winget_id": "Python.Python.3.12",
+      "choco_id": "python312",
+      "scoop_id": "python",
+      "description_es": "Intérprete Python 3.12 con pip para scripts y automatización.",
+      "description_en": "Python 3.12 runtime and pip package manager."
+    },
+    {
+      "id": "rustup",
+      "name": "Rustup (Rust Toolchain)",
+      "category": "development",
+      "foss": true,
+      "winget_id": "Rustlang.Rustup",
+      "choco_id": "rustup.install",
+      "scoop_id": "rustup",
+      "description_es": "Instalador oficial de toolchains Rust, Cargo y Clippy.",
+      "description_en": "Official Rust toolchain manager including Cargo and Clippy."
+    },
+    {
+      "id": "windows_terminal",
+      "name": "Windows Terminal",
+      "category": "development",
+      "foss": true,
+      "winget_id": "Microsoft.WindowsTerminal",
+      "choco_id": "microsoft-windows-terminal",
+      "scoop_id": "windows-terminal",
+      "description_es": "Terminal moderna con pestañas, GPU rendering y perfiles PowerShell.",
+      "description_en": "Modern tabbed terminal with GPU text rendering and PowerShell profiles."
+    },
+    {
+      "id": "sumatrapdf",
+      "name": "SumatraPDF",
+      "category": "document",
+      "foss": true,
+      "winget_id": "SumatraPDF.SumatraPDF",
+      "choco_id": "sumatrapdf",
+      "scoop_id": "sumatrapdf",
+      "description_es": "Lector instantáneo y ultraligero de PDF, EPUB y CBZ.",
+      "description_en": "Ultra-fast, lightweight PDF, EPUB and comic reader."
+    },
+    {
+      "id": "libreoffice",
+      "name": "LibreOffice",
+      "category": "document",
+      "foss": true,
+      "winget_id": "TheDocumentFoundation.LibreOffice",
+      "choco_id": "libreoffice-fresh",
+      "scoop_id": "libreoffice",
+      "description_es": "Suite ofimática libre compatible con Word, Excel y PowerPoint.",
+      "description_en": "Open-source office suite compatible with DOCX, XLSX and PPTX."
+    },
+    {
+      "id": "obsidian",
+      "name": "Obsidian",
+      "category": "document",
+      "foss": false,
+      "winget_id": "Obsidian.Obsidian",
+      "choco_id": "obsidian",
+      "scoop_id": "obsidian",
+      "description_es": "Base de conocimiento local en archivos Markdown.",
+      "description_en": "Local-first Markdown knowledge base and note workspace."
+    },
+    {
+      "id": "steam",
+      "name": "Steam",
+      "category": "games",
+      "foss": false,
+      "winget_id": "Valve.Steam",
+      "choco_id": "steam",
+      "scoop_id": null,
+      "description_es": "Plataforma principal de juegos para PC.",
+      "description_en": "Leading PC digital gaming storefront and launcher."
+    },
+    {
+      "id": "playnite",
+      "name": "Playnite",
+      "category": "games",
+      "foss": true,
+      "winget_id": "Playnite.Playnite",
+      "choco_id": "playnite",
+      "scoop_id": "playnite",
+      "description_es": "Lanzador unificado de código abierto para todas tus bibliotecas de juegos.",
+      "description_en": "Open-source unified launcher for all your game libraries."
+    },
+    {
+      "id": "vlc",
+      "name": "VLC Media Player",
+      "category": "multimedia",
+      "foss": true,
+      "winget_id": "VideoLAN.VLC",
+      "choco_id": "vlc",
+      "scoop_id": "vlc",
+      "description_es": "Reproductor universal sin códecs adicionales ni telemetría.",
+      "description_en": "Universal media player supporting virtually every format."
+    },
+    {
+      "id": "obs_studio",
+      "name": "OBS Studio",
+      "category": "multimedia",
+      "foss": true,
+      "winget_id": "OBSProject.OBSStudio",
+      "choco_id": "obs-studio",
+      "scoop_id": "obs-studio",
+      "description_es": "Grabación y streaming de alto rendimiento con NVENC/AMF/QSV.",
+      "description_en": "High-performance recording and streaming with hardware encoding."
+    },
+    {
+      "id": "audacity",
+      "name": "Audacity",
+      "category": "multimedia",
+      "foss": true,
+      "winget_id": "Audacity.Audacity",
+      "choco_id": "audacity",
+      "scoop_id": "audacity",
+      "description_es": "Editor de audio multipista gratuito y de código abierto.",
+      "description_en": "Free, open-source multi-track audio editor and recorder."
+    },
+    {
+      "id": "handbrake",
+      "name": "HandBrake",
+      "category": "multimedia",
+      "foss": true,
+      "winget_id": "HandBrake.HandBrake",
+      "choco_id": "handbrake",
+      "scoop_id": "handbrake",
+      "description_es": "Conversor de video rápido con soporte AV1/HEVC por hardware.",
+      "description_en": "Open-source video transcoder with hardware AV1/HEVC encoding."
+    },
+    {
+      "id": "gimp",
+      "name": "GIMP",
+      "category": "multimedia",
+      "foss": true,
+      "winget_id": "GIMP.GIMP.3",
+      "choco_id": "gimp",
+      "scoop_id": "gimp",
+      "description_es": "Editor de imágenes y retoque fotográfico de código abierto.",
+      "description_en": "Open-source image editor and retouching suite."
+    },
+    {
+      "id": "7zip",
+      "name": "7-Zip",
+      "category": "utilities",
+      "foss": true,
+      "winget_id": "7zip.7zip",
+      "choco_id": "7zip",
+      "scoop_id": "7zip",
+      "description_es": "Compresor/descompresor ultraligero para ZIP, RAR, 7z e ISO.",
+      "description_en": "Ultra-fast archive manager supporting 7z, ZIP, RAR and ISO."
+    },
+    {
+      "id": "powertoys",
+      "name": "Microsoft PowerToys",
+      "category": "utilities",
+      "foss": true,
+      "winget_id": "Microsoft.PowerToys",
+      "choco_id": "powertoys",
+      "scoop_id": "powertoys",
+      "description_es": "Suite oficial de utilidades de productividad para Windows 10 y 11.",
+      "description_en": "Official Windows power-user utilities (FancyZones, Command Palette, etc.)."
+    },
+    {
+      "id": "everything",
+      "name": "Voidtools Everything",
+      "category": "utilities",
+      "foss": false,
+      "winget_id": "voidtools.Everything",
+      "choco_id": "everything",
+      "scoop_id": "everything",
+      "description_es": "Búsqueda instantánea de archivos por nombre en unidades NTFS.",
+      "description_en": "Instant filename search across all NTFS drives."
+    },
+    {
+      "id": "sharex",
+      "name": "ShareX",
+      "category": "utilities",
+      "foss": true,
+      "winget_id": "ShareX.ShareX",
+      "choco_id": "sharex",
+      "scoop_id": "sharex",
+      "description_es": "Capturas de pantalla, OCR y grabación ligera sin anuncios.",
+      "description_en": "Open-source screen capture, OCR and lightweight recording tool."
+    },
+    {
+      "id": "bitwarden",
+      "name": "Bitwarden",
+      "category": "system_privacy",
+      "foss": true,
+      "winget_id": "Bitwarden.Bitwarden",
+      "choco_id": "bitwarden",
+      "scoop_id": "bitwarden",
+      "description_es": "Gestor de contraseñas cifrado de código abierto.",
+      "description_en": "Open-source encrypted password manager."
+    },
+    {
+      "id": "keepassxc",
+      "name": "KeePassXC",
+      "category": "system_privacy",
+      "foss": true,
+      "winget_id": "KeePassXCTeam.KeePassXC",
+      "choco_id": "keepassxc",
+      "scoop_id": "keepassxc",
+      "description_es": "Gestor de contraseñas 100% offline y local.",
+      "description_en": "100% offline local password safe."
+    },
+    {
+      "id": "bleachbit",
+      "name": "BleachBit",
+      "category": "system_privacy",
+      "foss": true,
+      "winget_id": "BleachBit.BleachBit",
+      "choco_id": "bleachbit",
+      "scoop_id": "bleachbit",
+      "description_es": "Limpiador seguro y auditable de cachés y archivos temporales.",
+      "description_en": "Auditable open-source cache and temporary file cleaner."
+    },
+    {
+      "id": "ddu",
+      "name": "Display Driver Uninstaller (DDU)",
+      "category": "drivers_hardware",
+      "foss": false,
+      "winget_id": "Wagnardsoft.DisplayDriverUninstaller",
+      "choco_id": "ddu",
+      "scoop_id": "ddu",
+      "description_es": "Limpieza profunda de drivers NVIDIA/AMD/Intel antes de reinstalar.",
+      "description_en": "Deep cleanup tool for NVIDIA/AMD/Intel display drivers."
+    },
+    {
+      "id": "nvcleanstall",
+      "name": "NVCleanstall",
+      "category": "drivers_hardware",
+      "foss": false,
+      "winget_id": "TechPowerUp.NVCleanstall",
+      "choco_id": null,
+      "scoop_id": "nvcleanstall",
+      "description_es": "Instalador limpio de drivers NVIDIA sin telemetría ni bloatware.",
+      "description_en": "Clean NVIDIA driver installer without telemetry or bloatware."
+    },
+    {
+      "id": "capframex",
+      "name": "CapFrameX",
+      "category": "drivers_hardware",
+      "foss": true,
+      "winget_id": "CXWorld.CapFrameX",
+      "choco_id": null,
+      "scoop_id": null,
+      "description_es": "Análisis preciso de frametimes, 1% lows y latencia en juegos.",
+      "description_en": "Precision frametime, 1% low and sensor capture tool."
+    },
+    {
+      "id": "hwinfo",
+      "name": "HWiNFO64",
+      "category": "drivers_hardware",
+      "foss": false,
+      "winget_id": "REALiX.HWiNFO",
+      "choco_id": "hwinfo",
+      "scoop_id": "hwinfo",
+      "description_es": "Monitorización en tiempo real de voltajes, temperaturas y relojes.",
+      "description_en": "Comprehensive real-time hardware sensor and thermal monitor."
+    },
+    {
+      "id": "msi_afterburner",
+      "name": "MSI Afterburner",
+      "category": "drivers_hardware",
+      "foss": false,
+      "winget_id": "Guru3D.Afterburner",
+      "choco_id": "msiafterburner",
+      "scoop_id": null,
+      "description_es": "Control de curva de ventiladores, undervolt de GPU y overlay RTSS.",
+      "description_en": "GPU fan curves, undervolting and RTSS frame telemetry overlay."
+    },
+    {
+      "id": "fancontrol",
+      "name": "FanControl",
+      "category": "drivers_hardware",
+      "foss": true,
+      "winget_id": "Rem0o.FanControl",
+      "choco_id": "fancontrol",
+      "scoop_id": "fancontrol",
+      "description_es": "Control avanzado y silencioso de ventiladores de CPU, GPU y gabinete.",
+      "description_en": "Open-source custom fan curve controller for CPU, GPU and chassis."
+    },
+    {
+      "id": "latencymon",
+      "name": "LatencyMon",
+      "category": "drivers_hardware",
+      "foss": false,
+      "winget_id": "Resplendence.LatencyMon",
+      "choco_id": null,
+      "scoop_id": null,
+      "description_es": "Diagnostica qué driver causa picos de latencia DPC/ISR o cortes de audio.",
+      "description_en": "Diagnoses drivers causing DPC/ISR latency spikes or audio dropouts."
+    },
+    {
+      "id": "crystaldiskinfo",
+      "name": "CrystalDiskInfo",
+      "category": "drivers_hardware",
+      "foss": true,
+      "winget_id": "CrystalDewWorld.CrystalDiskInfo",
+      "choco_id": "crystaldiskinfo",
+      "scoop_id": "crystaldiskinfo",
+      "description_es": "Lectura S.M.A.R.T., desgaste y temperatura de SSD NVMe y HDD.",
+      "description_en": "S.M.A.R.T. health, wear level and temperature monitor for SSD/HDD."
+    }
+  ]
+}

@@ -1,0 +1,25 @@
+[package]
+name = "winforge"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[features]
+default = []
+uac-admin = []
+
+[build-dependencies]
+tauri-build = { version = "2.8", features = [] }
+
+[dependencies]
+hardware-probe = { path = "../crates/hardware-probe" }
+core-engine = { path = "../crates/core-engine" }
+package-hub = { path = "../crates/package-hub" }
+iso-studio = { path = "../crates/iso-studio" }
+tauri = { version = "2.13", features = [] }
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+windows.workspace = true
+winreg.workspace = true

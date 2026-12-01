@@ -1,0 +1,64 @@
+name: WinForge Release
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: "npm"
+          cache-dependency-path: ui/package-lock.json
+
+      - name: Build Frontend Dist
+        run: |
+          npm --prefix ui ci
+          npm --prefix ui run build
+
+      - name: Setup Rust MSVC Toolchain
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: stable-x86_64-pc-windows-msvc
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Build Reproducible Release Binary (UAC Admin, no UPX)
+        run: cargo build --release --bin winforge --features uac-admin
+
+      - name: Package Artifacts & Generate SHA256SUMS.txt
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Stop"
+          New-Item -ItemType Directory -Path dist -Force | Out-Null
+          Copy-Item "target/release/winforge.exe" "dist/winforge-x86_64-windows.exe"
+          Copy-Item "powershell/bootstrap.ps1" "dist/bootstrap.ps1"
+          Copy-Item "powershell/fallback-tui.ps1" "dist/fallback-tui.ps1"
+
+          $files = Get-ChildItem -Path dist -File | Sort-Object Name
+          $lines = foreach ($file in $files) {
+            $h = (Get-FileHash -Path $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$h  $($file.Name)"
+          }
+          $lines | Set-Content -Path "dist/SHA256SUMS.txt" -Encoding ASCII
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/winforge-x86_64-windows.exe
+            dist/bootstrap.ps1
+            dist/fallback-tui.ps1
+            dist/SHA256SUMS.txt
+          generate_release_notes: true

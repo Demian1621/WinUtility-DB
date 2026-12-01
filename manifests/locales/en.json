@@ -1,0 +1,657 @@
+{
+  "app": {
+    "name": "WinForge",
+    "subtitle": "Precision Windows 10 & 11 Optimizer",
+    "dry_run_badge": "SIMULATION MODE (DRY-RUN)",
+    "live_badge": "LIVE MODE (REAL)",
+    "elevated": "Administrator",
+    "non_elevated": "Non-Elevated",
+    "search_placeholder": "Search tweaks, profiles or sections... (Ctrl+K)",
+    "refresh_probe": "Re-scan Hardware",
+    "theme_dark": "Mechanical Graphite",
+    "theme_light": "Technical Alabaster",
+    "reduce_motion": "Reduce Animations",
+    "revert_changes": "Revert Changes"
+  },
+  "nav": {
+    "dashboard": "Dashboard",
+    "app_hub": "Install (App Hub)",
+    "tweaks": "Tweaks",
+    "hardware": "Hardware & Power",
+    "config": "Config & Repair",
+    "updates": "Updates",
+    "iso_studio": "ISO Studio",
+    "rollback": "Rollback & History"
+  },
+  "dashboard": {
+    "hardware_scan_title": "Live System Diagnostics",
+    "scanning": "Scanning hardware topology and Windows build...",
+    "os_card": "Operating System",
+    "cpu_card": "Processor (CPU)",
+    "gpu_card": "Graphics (GPU)",
+    "ram_card": "Memory (RAM)",
+    "chassis_card": "Chassis & Power",
+    "security_card": "Security & Anti-Cheats",
+    "synergy_title": "Detected Synergy (CPU + GPU Matrix)",
+    "profiles_title": "Master Optimization Profiles",
+    "progressive_tier": "6 Progressive Profiles",
+    "specialized_tier": "4 Specialized Profiles",
+    "preview_tweaks_count": "applicable tweaks",
+    "preview_blocked_count": "protected/blocked",
+    "preview_already_applied": "already applied",
+    "apply_profile": "Apply Selected Profile",
+    "recommended_badge": "Recommended",
+    "laptop_variant_note": "Gaming Laptop variant automatically applied",
+    "guards": {
+      "laptop_shield": "Laptop Shield Active",
+      "laptop_shield_tip": "Blocks battery-draining or laptop-unsafe tweaks such as Ultimate Performance or disabling Hibernation.",
+      "ryzen_x3d": "Ryzen X3D Protection Active",
+      "ryzen_x3d_tip": "Locks Xbox Game Bar, Game Mode and Balanced plan to preserve proper Dual-CCD core parking.",
+      "intel_hybrid": "Intel Thread Director Preserved",
+      "intel_hybrid_tip": "Preserves heterogeneous scheduling between P-Cores and E-Cores on Windows 11.",
+      "vanguard_alert": "Riot Vanguard / FACEIT Detected"
+    }
+  },
+  "tweaks_ui": {
+    "categories": {
+      "essentials": "Essentials",
+      "gaming": "Performance & Gaming",
+      "privacy_ai": "Privacy & AI",
+      "ui_ux": "Interface & UX",
+      "network_latency": "Network & Latency",
+      "debloat_appx": "AppX Debloat",
+      "advanced": "Advanced (Caution)"
+    },
+    "filters": {
+      "all": "All",
+      "safe": "Safe",
+      "gaming": "Gaming",
+      "laptop": "Laptop",
+      "win10": "Win10",
+      "win11": "Win11",
+      "applied": "Applied"
+    },
+    "apply_selected": "Apply Selected",
+    "select_none": "Clear Selection",
+    "status": {
+      "applied": "Applied",
+      "not_applied": "Stock",
+      "partially_applied": "Partial",
+      "unknown": "Unknown",
+      "incompatible_os": "Other OS",
+      "incompatible_hw": "Other Hardware",
+      "blocked_guard": "Protected"
+    },
+    "badges": {
+      "requires_reboot": "Reboot Required",
+      "requires_reboot_tip": "Restart Windows for this setting to take full effect."
+    },
+    "inspector": {
+      "what_it_does": "What does it do?",
+      "impact_meters": "Impact Meters",
+      "what_it_affects": "What could it affect?",
+      "technical_details": "View technical changes (For experts)",
+      "copy": "Copy",
+      "copied": "Copied",
+      "no_tradeoffs": "No known compatibility issues in everyday usage.",
+      "reversible_badge": "1-Click Reversible",
+      "non_reversible_badge": "Not Auto-Reversible",
+      "metrics": {
+        "performance": "Performance",
+        "latency": "Low Latency",
+        "battery": "Battery",
+        "privacy": "Privacy"
+      }
+    }
+  },
+  "hardware_ui": {
+    "title": "Hardware & Power Center",
+    "subtitle": "Targeted optimizations tailored to your detected CPU, GPU, iGPU and chassis.",
+    "applicable_tweaks": "Hardware-Specific Optimizations for This PC",
+    "mpo_title": "Multi-Plane Overlay (MPO — 3 Modes)",
+    "mpo_tip": "Smart Fix (OverlayMinFPS=0) prevents flickering without losing performance; Full Disable (OverlayTestMode=5) fixes black screens on Alt+Tab.",
+    "mpo_default": "Stock (Windows)",
+    "mpo_smart_fix": "Smart Fix",
+    "mpo_disabled": "Fully Disabled",
+    "boost_title": "CPU Boost Mode (Thermal Control)",
+    "boost_tip": "Unlocks Windows' hidden setting to control turbo aggressiveness on AC and Battery. On hot gaming laptops, 'Disabled' drops temps by 10-20°C.",
+    "boost_ac": "Plugged In (AC)",
+    "boost_dc": "On Battery (DC)",
+    "boost_disabled": "Disabled (Cool & Quiet)",
+    "boost_efficient": "Efficient Aggressive (Balanced)",
+    "boost_aggressive": "Aggressive (Max Boost)",
+    "apply_boost": "Apply Boost Mode",
+    "battery_health_title": "Live Battery Health (WMI)",
+    "hybrid_gpu_title": "Per-App Hybrid Graphics",
+    "hybrid_gpu_tip": "Assign specific executables to Power Saving (iGPU) or High Performance (dGPU).",
+    "pref_igpu": "Power Saving (iGPU)",
+    "pref_dgpu": "High Performance (dGPU)",
+    "save_pref": "Save Preference",
+    "msi_title": "MSI Mode (PCIe Interrupts GPU / Net / USB)",
+    "msi_tip": "Switching PCIe devices from legacy line-based IRQs to Message Signaled Interrupts (MSI) cuts DPC/ISR latency spikes. Reboot after changing."
+  },
+  "app_hub_ui": {
+    "title": "App Hub — Unified Package Manager",
+    "subtitle": "Install, upgrade or uninstall clean software via WinGet, Chocolatey or Scoop.",
+    "loading": "Loading application catalog...",
+    "scan_installed": "Detect installed",
+    "packs_title": "1-Click Quick Install Packs",
+    "select_pack": "Add pack to queue",
+    "search_apps": "Search applications...",
+    "installed_filter": "Installed",
+    "installed_badge": "Installed",
+    "install_selected": "Install",
+    "upgrade_selected": "Upgrade",
+    "uninstall_selected": "Uninstall",
+    "categories": {
+      "all": "All",
+      "browsers": "Browsers",
+      "communications": "Communications",
+      "development": "Development",
+      "document": "Documents",
+      "games": "Games",
+      "multimedia": "Multimedia",
+      "utilities": "Utilities",
+      "drivers_hardware": "Drivers & Hardware",
+      "system_privacy": "System & Privacy"
+    }
+  },
+  "config_ui": {
+    "title": "Config, Repair & Legacy Panels",
+    "subtitle": "Official Windows repairs, GPU shader cache cleaner, optional features and classic Control Panels.",
+    "repairs_title": "1-Click System Repairs",
+    "run_btn": "Run",
+    "shader_title": "GPU Shader Cache Cleaner",
+    "shader_desc": "Clears stale compiled shaders (DirectX, NVIDIA, AMD, Intel) if you see stutter after driver updates. Games rebuild them automatically.",
+    "clean_shaders_btn": "Clean Detected Caches",
+    "not_present": "Not present on this PC",
+    "features_title": "Optional Windows Features",
+    "legacy_panels_title": "14 Legacy Windows Panels",
+    "repairs": {
+      "sfc_dism": { "title": "System Corruption Scan (DISM + SFC)", "desc": "Repairs corrupted system files via DISM RestoreHealth and SFC /scannow." },
+      "network_reset": { "title": "Full Network Reset", "desc": "Flushes DNS cache, resets Winsock and restores TCP/IP stack." },
+      "wu_reset": { "title": "Reset Windows Update Services", "desc": "Restarts wuauserv and BITS services to unstick stalled updates." },
+      "ms_store_repair": { "title": "Repair Microsoft Store", "desc": "Runs wsreset.exe to clear and rebuild Microsoft Store cache." },
+      "winget_reinstall": { "title": "Repair / Re-register WinGet", "desc": "Re-registers Microsoft.DesktopAppInstaller if winget stops responding." },
+      "winsxs_cleanup": { "title": "Safe WinSxS Cleanup", "desc": "Reclaims superseded update store space via DISM /StartComponentCleanup." },
+      "registry_daily_backup": { "title": "Enable Periodic Registry Backup", "desc": "Sets EnablePeriodicBackup in the registry for RegBack backups." }
+    },
+    "features": {
+      "wsl2": "Windows Subsystem for Linux (WSL)",
+      "sandbox": "Windows Sandbox",
+      "hyper_v": "Full Hyper-V",
+      "netfx3": ".NET Framework 3.5 (2.0 / 3.0)",
+      "directplay": "Legacy DirectPlay (Classic Games)",
+      "nfs": "NFS Client",
+      "legacy_f8_boot": "Legacy F8 Boot Recovery"
+    },
+    "panels": {
+      "control": "Classic Control Panel",
+      "sound": "Classic Sound (mmsys.cpl)",
+      "power": "Power Options",
+      "mouse": "Mouse Properties",
+      "firewall": "Windows Firewall",
+      "system": "System Properties",
+      "network": "Network Adapters (ncpa.cpl)",
+      "programs": "Programs & Features",
+      "comp_mgmt": "Computer Management",
+      "dev_mgmt": "Device Manager",
+      "sys_restore": "System Restore (rstrui)",
+      "task_sched": "Task Scheduler",
+      "services": "Services (services.msc)",
+      "event_viewer": "Event Viewer"
+    }
+  },
+  "updates_ui": {
+    "title": "Windows Update Control",
+    "subtitle": "Works on Windows Home, Pro and LTSC. Every profile saves a backup for 1-click rollback.",
+    "gpu_block_title": "Block GPU driver updates via Windows Update",
+    "gpu_block_desc": "Stops Windows Update from overwriting your official AMD Adrenalin or NVIDIA drivers with older catalog packages.",
+    "gpu_block_on": "GPU Block: ACTIVE",
+    "gpu_block_off": "GPU Block: OFF",
+    "active_badge": "Active",
+    "apply_btn": "Apply Profile",
+    "disable_warning": "Disabling Windows Update blocks critical security patches. Use only in controlled technical environments.",
+    "profiles": {
+      "recommended": { "title": "Recommended (WinForge)", "desc": "Defers feature updates 365 days, quality updates 4 days, excludes drivers and notifies before install." },
+      "security_no_gpu_drivers": { "title": "Security Only + GPU Driver Block", "desc": "Gets timely security patches (0-day quality), defers feature versions 365 days and blocks drivers via Windows Update." },
+      "controlled_pause_35d": { "title": "Controlled Pause (35 days)", "desc": "Temporarily pauses quality and feature updates for 35 days without breaking services." },
+      "windows_default": { "title": "Windows Default", "desc": "Removes custom policies and restores stock Windows Update behavior." },
+      "disable_updates_tech": { "title": "Disable Updates (Tech Use Only)", "desc": "Blocks automatic updates via NoAutoUpdate=1 policy. Not recommended for everyday PCs." }
+    }
+  },
+  "iso_studio_ui": {
+    "title": "ISO Studio (Windows 10 & Windows 11)",
+    "subtitle": "Verify official ISOs, generate autounattend.xml without MS Account or bloatware, and build clean install media.",
+    "adk_optional": "Optional (Rufus/Ventoy use XML)",
+    "step1": "Verify ISO",
+    "step2": "Customize XML",
+    "step3": "Drivers & Scripts",
+    "step4": "Build ISO",
+    "source_iso": "Official Source ISO Path (Win10 / Win11)",
+    "edition_index": "Edition Index (install.wim)",
+    "expected_sha256": "Expected Official SHA-256 (optional)",
+    "verify_sha_btn": "Verify SHA-256",
+    "local_user": "Local Admin Username",
+    "oobe_locale": "OOBE Locale",
+    "opt_bypass_tpm": "Bypass TPM 2.0 / Secure Boot / RAM (Win11 Legacy)",
+    "opt_bypass_msa": "Bypass Microsoft Account (Local Offline Account / BypassNRO)",
+    "opt_privacy": "Preconfigured OOBE Privacy (Min Telemetry + No Consumer Bloat)",
+    "opt_disable_ai": "Disable Copilot & Windows Recall Policies from OOBE",
+    "opt_debloat_appx": "Safe Offline AppX Debloat (protects WebView2 & Game Bar)",
+    "webview2_protected": "Active guard: Microsoft Edge WebView2 Runtime & Xbox Game Bar are never removed.",
+    "download_xml": "Download autounattend.xml",
+    "drivers_dir": "Drivers folder to inject (optional, .inf)",
+    "scripts_dir": "Post-install scripts folder (optional)",
+    "output_iso": "Custom Output ISO Path",
+    "next_btn": "Next Step",
+    "build_btn": "Build Custom ISO"
+  },
+  "rollback_ui": {
+    "title": "Rollback & Session History",
+    "subtitle": "Every session captures exact prior registry and service values before writing any change.",
+    "revert_btn": "Revert This Session",
+    "reverted_badge": "Reverted",
+    "active_badge": "Active",
+    "dry_run_badge": "Simulated (Dry-Run)",
+    "dry_run_reverted_badge": "Simulation Reverted",
+    "export_btn": "Export Config (.json)",
+    "import_btn": "Import Config (.json)",
+    "empty": "No sessions recorded yet. Apply a profile or tweak to create your first snapshot."
+  },
+  "modals": {
+    "live_mode_title": "Enable LIVE Mode (Real Windows Changes)?",
+    "live_mode_body": "In LIVE mode, WinForge writes real changes to the Windows Registry and Services (optionally creating a JSON Snapshot beforehand for 1-click rollback).",
+    "extreme_title": "Double Confirmation — Extreme Profile (Tier 5)",
+    "extreme_body": "The Extreme profile modifies thread scheduling, visual effects, virtualization mitigations and advanced services. Review your backup preference before proceeding.",
+    "confirm": "Confirm & Proceed",
+    "cancel": "Cancel",
+    "backup_apply": {
+      "title": "Safety Backup Before Applying",
+      "subtitle": "Choose how to protect your PC before applying changes, or skip backup if you prefer applying directly.",
+      "tweaks_label": "settings to apply",
+      "recommended_badge": "Recommended",
+      "restore_point_title": "Windows System Restore Point",
+      "restore_point_desc": "Creates an official Windows safety backup before applying changes. If anything goes wrong, you can restore your whole PC back to today.",
+      "restore_point_dry_note": "In DRY-RUN simulation mode, this is simulated only and never touches Windows.",
+      "json_backup_title": "WinForge Quick Backup (1-Click Undo)",
+      "json_backup_desc": "Saves each setting's exact prior value so you can undo instantly with 'Revert Changes' without leaving the app.",
+      "skip_warning": "Warning: if you skip both backups, 'Revert Changes' will not be able to automatically undo this session.",
+      "extreme_checkbox": "I understand the Extreme profile (Tier 5) disables advanced features and confirm proceeding.",
+      "skip_btn": "Skip backups & apply",
+      "confirm_with_backup": "Back up & apply",
+      "confirm_without_backup": "Apply without backups"
+    },
+    "global_revert": {
+      "title": "Revert Applied Changes",
+      "subtitle": "Undo your latest session or all active sessions saved with a JSON Snapshot from anywhere in the app.",
+      "reversible_title": "What CAN be reverted in 1 click",
+      "reversible_desc": "Registry values, bitmasks and Service startup types applied with a JSON Snapshot: restored to exact prior values or deleted if newly created.",
+      "non_reversible_title": "What CANNOT be auto-reverted",
+      "non_reversible_desc": "Changes applied after skipping backup, uninstalled AppX packages, deleted temporary/shader cache files, or external edits.",
+      "active_sessions_title": "Sessions available to revert",
+      "empty_active": "No active backed-up sessions waiting to be reverted.",
+      "skipped_backup_reminder": "Sessions applied after skipping backup are not listed here.",
+      "revert_latest_btn": "Revert latest session",
+      "revert_all_btn": "Revert all active",
+      "revert_single_btn": "Revert",
+      "open_history_btn": "Open full history",
+      "close_btn": "Close"
+    }
+  },
+  "dock": {
+    "running": "Applying changes...",
+    "done_dry": "Simulation complete without modifying the system",
+    "done_live": "Changes applied with backup Snapshot",
+    "done_no_backup": "Changes applied without backup (not auto-reversible)",
+    "undo_now": "Undo Now",
+    "toggle_logs": "Technical Console",
+    "close": "Close"
+  },
+  "roadmap": {
+    "phase3_badge": "Planned — Phase 3",
+    "phase4_badge": "Planned — Phase 4",
+    "app_hub_desc": "Unified package manager for WinGet, Chocolatey and Scoop featuring 1-click Packs, FOSS filter and background install detection.",
+    "config_desc": "Optional Windows features (WSL2, Hyper-V, Sandbox), SFC/DISM repairs, GPU shader cache cleaner and Legacy Control Panels.",
+    "updates_desc": "Granular Windows Update control: Recommended, Security-Only with strict GPU driver blocking (AMD/NVIDIA) and controlled pause.",
+    "iso_studio_desc": "4-step wizard for official Windows 10 & 11 ISOs with autounattend.xml generation, optional TPM/MS Account bypass and SHA-256 verification."
+  },
+  "profiles": {
+    "essential": {
+      "name": "Essential",
+      "description": "Zero risk. Disables basic telemetry, advertising ID, activity history and P2P Delivery Optimization while keeping 100% of features."
+    },
+    "light": {
+      "name": "Light",
+      "description": "Clean and responsive Windows: adds Widgets removal, Start Bing block, WPBT peripheral bloat block and pure telemetry services."
+    },
+    "standard": {
+      "name": "Standard",
+      "description": "Recommended for 80% of users. Balanced defaults: ~35 non-essential services to Manual, GPU driver update block and Copilot OFF."
+    },
+    "gaming": {
+      "name": "Gaming (Low Latency & FPS)",
+      "description": "Boosts 1% lows and cuts DPC/input latency tailored to your CPU/GPU. Protects Xbox Game Bar on Ryzen X3D and adapts on Laptops."
+    },
+    "advanced": {
+      "name": "Advanced (Power User)",
+      "description": "Full technical control: Windows AI/Recall policies off, OneDrive policy off, Win11 classic context menu, Long Paths and IPv4 preference."
+    },
+    "extreme": {
+      "name": "Extreme (Barebone)",
+      "description": "For test benches or dedicated Esports rigs. Includes VBS/HVCI OFF, SysMain OFF, Win32PrioritySeparation 0x26 and minimal effects."
+    },
+    "laptop_battery": {
+      "name": "Laptop / Battery Health",
+      "description": "Prioritizes battery life and thermal quietness: disconnects network in Modern Standby S0, keeps hibernation, blocks aggressive power plans."
+    },
+    "creators_dev": {
+      "name": "Productivity / Creators",
+      "description": "Built for DAWs, video editing and devs: preserves WSL2/Hyper-V/Search, keeps SystemResponsiveness balanced and enables >260 char paths."
+    },
+    "privacy_anti_ai": {
+      "name": "Maximum Privacy / Anti-AI",
+      "description": "Comprehensive privacy shield against Windows, NVIDIA, Copilot and Recall telemetry without breaking daily app compatibility."
+    },
+    "low_spec": {
+      "name": "Low-Spec / Legacy Revival",
+      "description": "Designed for 4–8 GB RAM rigs, HDDs or modest Win10/Win11 machines: disables transparency, background clutter and reserved storage."
+    }
+  },
+  "tweaks": {
+    "telemetry_basic": {
+      "title": "Disable Basic Windows Telemetry",
+      "simple": "Reduces automatic diagnostic and usage reporting sent to Microsoft servers to the minimum level allowed by Windows.",
+      "tradeoffs": "Some optional diagnostic settings pages will note that your organization manages these settings.",
+      "risk_badge": "None"
+    },
+    "advertising_id": {
+      "title": "Disable Advertising ID",
+      "simple": "Prevents apps from building a unique identifier to serve personalized ads inside Windows.",
+      "tradeoffs": "None. Applications continue functioning normally.",
+      "risk_badge": "None"
+    },
+    "activity_history": {
+      "title": "Disable Activity History",
+      "simple": "Stops Windows from recording and syncing the apps, files and websites you open across your day.",
+      "tradeoffs": "Disables shared cross-device timeline history tied to your Microsoft account.",
+      "risk_badge": "None"
+    },
+    "location_tracking": {
+      "title": "Disable Global Location Tracking",
+      "simple": "Blocks system-wide location service access for background Windows components and apps.",
+      "tradeoffs": "Weather, maps, or 'Find My Device' will not automatically detect your physical location.",
+      "risk_badge": "None"
+    },
+    "consumer_features": {
+      "title": "Block Sponsored Apps (ConsumerFeatures)",
+      "simple": "Stops Windows from automatically installing promotional games and apps in your Start Menu after updates.",
+      "tradeoffs": "None. You can still install any app manually from the Store.",
+      "risk_badge": "None"
+    },
+    "delivery_optimization_p2p": {
+      "title": "Disable Delivery Optimization P2P",
+      "simple": "Prevents Windows from using your upload bandwidth to distribute Windows Update chunks to other internet users.",
+      "tradeoffs": "None. Your PC still downloads updates normally from Microsoft servers.",
+      "risk_badge": "None"
+    },
+    "store_recommendations": {
+      "title": "Disable Store & Start Recommendations",
+      "simple": "Hides suggested promotional app tiles and recommendations in the Start Menu.",
+      "tradeoffs": "None.",
+      "risk_badge": "None"
+    },
+    "show_file_extensions": {
+      "title": "Show File Extensions",
+      "simple": "Always displays true file extensions (.exe, .pdf, .zip) in File Explorer, improving security against disguised files.",
+      "tradeoffs": "None.",
+      "risk_badge": "None"
+    },
+    "end_task_taskbar": {
+      "title": "Enable 'End Task' on Taskbar",
+      "simple": "Adds a direct 'End Task' action when right-clicking frozen apps in the Windows 11 taskbar (23H2+).",
+      "tradeoffs": "None. Native Windows 11 developer option.",
+      "risk_badge": "None"
+    },
+    "disable_hibernation": {
+      "title": "Disable Hibernation (Desktop)",
+      "simple": "Turns off hibernation and reclaims several GBs of disk space used by hiberfil.sys on your primary drive.",
+      "tradeoffs": "Disables Fast Startup. Automatically blocked on Laptops to prevent battery drain when Modern Standby misbehaves.",
+      "risk_badge": "Low"
+    },
+    "game_mode_on": {
+      "title": "Keep Windows Game Mode Enabled",
+      "simple": "Enables modern Windows Game Mode, pausing Update downloads while gaming and assisting CPU thread scheduling.",
+      "tradeoffs": "Essential on AMD Ryzen X3D Dual-CCD CPUs so core parking works properly during games.",
+      "risk_badge": "None"
+    },
+    "hags_enable": {
+      "title": "Enable HAGS (Hardware-Accelerated GPU Scheduling)",
+      "simple": "Lets the GPU manage its own memory scheduling queue directly, cutting ~2–4 ms of input latency.",
+      "tradeoffs": "Required for DLSS 3/4 and FSR Frame Generation. Can cause stutter on <4 GB VRAM cards or saturated OBS captures.",
+      "risk_badge": "Low"
+    },
+    "mpo_smart_fix": {
+      "title": "Smart MPO Fix (OverlayMinFPS = 0)",
+      "simple": "Prevents erratic dynamic plane switching on the desktop without losing Multi-Plane Overlay latency benefits.",
+      "tradeoffs": "If Chromium or Discord flickering persists on multi-monitor setups, try full MPO disable instead.",
+      "risk_badge": "Low"
+    },
+    "mpo_disable_full": {
+      "title": "Disable MPO Completely (OverlayTestMode = 5)",
+      "simple": "Fully disables Multi-Plane Overlay in DWM to eliminate black screens when Alt-Tabbing or multi-monitor flickering.",
+      "tradeoffs": "Adds minor DWM composition overhead in borderless windowed games.",
+      "risk_badge": "Medium"
+    },
+    "mmcss_games_priority": {
+      "title": "MMCSS Priority for Games & Audio",
+      "simple": "Configures Windows Multimedia Class Scheduler to prioritize GPU, CPU and I/O for foreground games cleanly.",
+      "tradeoffs": "Sets SystemResponsiveness to 10% (down from 20%); heavy background rendering may yield slightly to foreground games.",
+      "risk_badge": "Low"
+    },
+    "network_throttling_off": {
+      "title": "Disable Network Throttling Index",
+      "simple": "Removes the artificial network packet cap Windows applies while multimedia playback is active.",
+      "tradeoffs": "May slightly raise CPU interrupt usage during sustained heavy network transfers.",
+      "risk_badge": "Low"
+    },
+    "game_dvr_off": {
+      "title": "Disable Background Recording (Game DVR)",
+      "simple": "Turns off passive background gameplay capture to free GPU and VRAM without uninstalling Xbox Game Bar.",
+      "tradeoffs": "Automatic passive Win+G background clip recording is disabled (OBS or ShadowPlay/ReLive remain unaffected).",
+      "risk_badge": "Low"
+    },
+    "power_throttling_off": {
+      "title": "Disable Power Throttling (Desktop Only)",
+      "simple": "Prevents Windows from downclocking background helper processes interacting with games or low-latency audio.",
+      "tradeoffs": "Increases idle power draw. Automatically blocked on Laptops to protect battery life.",
+      "risk_badge": "Low"
+    },
+    "vbs_hvci_disable": {
+      "title": "Disable VBS & Memory Integrity (HVCI)",
+      "simple": "Turns off Windows virtualization-based security overhead, recovering ~5–10% average CPU gaming performance.",
+      "tradeoffs": "Reduces kernel-level isolation. Kernel anti-cheats like Riot Vanguard (Valorant/LoL) or FACEIT may require HVCI enabled.",
+      "risk_badge": "Medium"
+    },
+    "gpu_amd_ulps_disable": {
+      "title": "Disable AMD Radeon ULPS",
+      "simple": "Disables Ultra-Low Power State on the detected AMD GPU adapter to prevent wake black screens and micro-stutters.",
+      "tradeoffs": "Slightly higher idle wattage. Applied only when EnableUlps exists on your AMD driver and never on battery laptops.",
+      "risk_badge": "Low"
+    },
+    "gpu_nvidia_telemetry_disable": {
+      "title": "Disable NVIDIA Telemetry (NvTelemetry)",
+      "simple": "Disables NVIDIA's background telemetry service while preserving NVDisplay needed by the NVIDIA Control Panel.",
+      "tradeoffs": "None. Automatic NVIDIA crash telemetry reporting stops.",
+      "risk_badge": "Low"
+    },
+    "igpu_intel_dpst_disable": {
+      "title": "Disable Intel DPST (Adaptive Brightness)",
+      "simple": "Turns off annoying content-adaptive brightness/contrast on Intel integrated graphics via a safe bitwise mask on FeatureTestControl.",
+      "tradeoffs": "May slightly trim maximum battery runtime by keeping backlight levels steady.",
+      "risk_badge": "Low"
+    },
+    "laptop_s0_network_disconnect": {
+      "title": "Disconnect Network in Modern Standby (S0ix)",
+      "simple": "Prevents your laptop from downloading updates and spinning fans while sleeping inside a backpack.",
+      "tradeoffs": "Notifications and emails sync once you wake the laptop instead of during sleep.",
+      "risk_badge": "Low"
+    },
+    "windows_copilot_disable": {
+      "title": "Disable Windows Copilot Policies",
+      "simple": "Blocks Copilot at both system and user policy levels to prevent resident RAM usage and assistant telemetry.",
+      "tradeoffs": "The Copilot shortcut and sidebar assistant become unavailable.",
+      "risk_badge": "None"
+    },
+    "windows_recall_disable": {
+      "title": "Disable Windows Recall & AI Analysis",
+      "simple": "Enforces policy blocking periodic Recall screen snapshots and AI data indexing on Windows 11 24H2/25H2+.",
+      "tradeoffs": "You will not be able to search past visual timelines using Windows Recall.",
+      "risk_badge": "None"
+    },
+    "start_bing_search_disable": {
+      "title": "Disable Bing Web Search in Start Menu",
+      "simple": "Keeps Start Menu searches strictly local to files and apps without sending keystrokes to Bing.",
+      "tradeoffs": "Web search results and weather snippets will no longer appear inside Start Search.",
+      "risk_badge": "None"
+    },
+    "widgets_disable": {
+      "title": "Disable Widgets & News Feed",
+      "simple": "Removes the background WebView widgets feed from the Windows 11 taskbar.",
+      "tradeoffs": "The weather/Widgets button is removed from the taskbar.",
+      "risk_badge": "None"
+    },
+    "wpbt_peripheral_bloat_block": {
+      "title": "Block WPBT Peripheral Auto-Installers",
+      "simple": "Prevents motherboard or peripheral firmware tables from silently launching bloatware installers on Windows boot.",
+      "tradeoffs": "Download vendor utility suites manually if you want them.",
+      "risk_badge": "Low"
+    },
+    "telemetry_services_disable": {
+      "title": "Disable Telemetry Services (DiagTrack)",
+      "simple": "Disables DiagTrack and dmwappushservice responsible for collecting and uploading background diagnostics.",
+      "tradeoffs": "Windows Insider flights or remote diagnostics may require DiagTrack.",
+      "risk_badge": "Low"
+    },
+    "dark_theme_enable": {
+      "title": "Enable Dark Theme (System & Apps)",
+      "simple": "Applies native dark mode across Windows shell menus, taskbar and supported apps.",
+      "tradeoffs": "None. Purely visual.",
+      "risk_badge": "None"
+    },
+    "classic_context_menu_win11": {
+      "title": "Restore Classic Context Menu (Win11)",
+      "simple": "Restores the full right-click Explorer menu without clicking 'Show more options' every time.",
+      "tradeoffs": "Uses the classic menu layout instead of Windows 11's compact menu.",
+      "risk_badge": "None"
+    },
+    "explorer_hide_home_gallery": {
+      "title": "Open File Explorer to 'This PC'",
+      "simple": "Configures File Explorer to launch directly into 'This PC', skipping slow Home/Recent indexing views.",
+      "tradeoffs": "None.",
+      "risk_badge": "None"
+    },
+    "mouse_acceleration_disable": {
+      "title": "Disable Mouse Acceleration",
+      "simple": "Disables 'Enhance Pointer Precision' for consistent 1:1 cursor tracking in games and desktop work.",
+      "tradeoffs": "Pointer speed follows raw mouse DPI linearly without velocity acceleration.",
+      "risk_badge": "None"
+    },
+    "sticky_keys_disable": {
+      "title": "Disable Sticky Keys Prompt",
+      "simple": "Prevents the disruptive popup and beep when pressing Shift five times during gaming.",
+      "tradeoffs": "Disables the 5x Shift accessibility shortcut.",
+      "risk_badge": "None"
+    },
+    "show_hidden_files": {
+      "title": "Show Hidden Files in Explorer",
+      "simple": "Displays hidden folders such as AppData for easier troubleshooting and backups.",
+      "tradeoffs": "System and user hidden files appear semi-transparently in Explorer.",
+      "risk_badge": "None"
+    },
+    "bsod_logon_verbose": {
+      "title": "Enable Verbose Logon & BSOD Details",
+      "simple": "Shows detailed service status during sign-in/shutdown and full diagnostic parameters on blue screens.",
+      "tradeoffs": "None.",
+      "risk_badge": "None"
+    },
+    "visual_effects_performance": {
+      "title": "Set Visual Effects & Transparency to Performance",
+      "simple": "Disables desktop transparency and heavy window animations to save GPU cycles and memory on modest PCs.",
+      "tradeoffs": "Taskbar and menus become solid instead of translucent.",
+      "risk_badge": "Low"
+    },
+    "wu_block_gpu_drivers": {
+      "title": "Block GPU Drivers via Windows Update",
+      "simple": "Stops Windows Update from overwriting your official AMD Adrenalin or NVIDIA drivers with older catalog versions.",
+      "tradeoffs": "Update display drivers manually or through NVIDIA/AMD/Intel official software.",
+      "risk_badge": "None"
+    },
+    "prefer_ipv4_over_ipv6": {
+      "title": "Prefer IPv4 Over IPv6",
+      "simple": "Prioritizes IPv4 routing over slow IPv6 tunnels without breaking IPv6 (Microsoft-recommended method).",
+      "tradeoffs": "Revert in 1 click if your ISP relies exclusively on native IPv6 for specific endpoints.",
+      "risk_badge": "Low"
+    },
+    "teredo_disable": {
+      "title": "Disable Teredo Tunneling",
+      "simple": "Disables legacy Teredo IPv6 tunneling if you do not rely on Xbox Live NAT traversal.",
+      "tradeoffs": "May break multiplayer or party voice chat in Xbox / Forza Horizon / Sea of Thieves.",
+      "risk_badge": "Medium"
+    },
+    "appx_bloat_safe_cleanup": {
+      "title": "Block Silent AppX Pre-installation",
+      "simple": "Stops Windows from silently reinstalling OEM/promotional apps while strictly protecting Edge WebView2 and Xbox Game Bar.",
+      "tradeoffs": "None. Core runtimes and WebView2 are never touched.",
+      "risk_badge": "Low"
+    },
+    "onedrive_disable_policy": {
+      "title": "Disable OneDrive Sync Policy",
+      "simple": "Disables background OneDrive cloud file synchronization via official Windows policy.",
+      "tradeoffs": "Desktop and Documents folders stop syncing automatically to OneDrive.",
+      "risk_badge": "Medium"
+    },
+    "services_non_essential_manual": {
+      "title": "Set Non-Essential Services to Manual",
+      "simple": "Switches rarely used services (Fax, MapsBroker, RetailDemo, etc.) to Manual/Disabled to save RAM without breaking dependencies.",
+      "tradeoffs": "If an app calls one of these services (other than RemoteRegistry/RetailDemo), Windows starts it on demand.",
+      "risk_badge": "Low"
+    },
+    "reserved_storage_disable": {
+      "title": "Disable Reserved Storage",
+      "simple": "Stops Windows from reserving ~7 GB of disk space exclusively for future cumulative updates.",
+      "tradeoffs": "Keep at least 10 GB of free space when installing major feature updates.",
+      "risk_badge": "Medium"
+    },
+    "storage_sense_disable": {
+      "title": "Disable Automatic Storage Sense",
+      "simple": "Stops scheduled background disk cleanup scans.",
+      "tradeoffs": "Empty Recycle Bin and temporary folders manually when needed.",
+      "risk_badge": "Low"
+    },
+    "win32_priority_separation_0x26": {
+      "title": "Tune Win32PrioritySeparation (0x26)",
+      "simple": "Sets short variable quantums with foreground priority boost (does not raise max FPS; improves foreground window responsiveness).",
+      "tradeoffs": "Heavy background tasks such as CPU-based OBS encoding receive slightly less relative scheduling share.",
+      "risk_badge": "Medium"
+    },
+    "sysmain_disable": {
+      "title": "Disable SysMain (Superfetch) Service",
+      "simple": "Stops predictive app preloading into RAM to prevent unexpected disk I/O during gameplay.",
+      "tradeoffs": "On mechanical HDDs, large apps may launch slightly slower on first open.",
+      "risk_badge": "Medium"
+    },
+    "long_paths_enable": {
+      "title": "Enable Long Paths (>260 chars)",
+      "simple": "Allows compilers, Rust/Node toolchains and editors to access deep folder hierarchies without legacy path limits.",
+      "tradeoffs": "None.",
+      "risk_badge": "None"
+    },
+    "utc_clock_dualboot": {
+      "title": "Hardware Clock in UTC (Linux Dual-Boot)",
+      "simple": "Configures Windows to treat the BIOS RTC as UTC time just like Linux/macOS, preventing clock drift across reboots.",
+      "tradeoffs": "Only needed when dual-booting Linux or macOS on the same machine.",
+      "risk_badge": "Low"
+    }
+  }
+}

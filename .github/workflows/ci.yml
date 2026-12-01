@@ -1,0 +1,57 @@
+name: WinForge CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: "npm"
+          cache-dependency-path: ui/package-lock.json
+
+      - name: Build UI (TypeScript + Vite)
+        run: |
+          npm --prefix ui ci
+          npm --prefix ui run build
+
+      - name: Setup Rust MSVC Toolchain
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: stable-x86_64-pc-windows-msvc
+          components: clippy
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Run Workspace Tests
+        run: cargo test --workspace
+
+      - name: Run Clippy (-D warnings)
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Check Production UAC Admin Feature
+        run: cargo check -p winforge --features uac-admin
+
+      - name: Validate PowerShell 5.1 AST & Dry-Run Fallback TUI
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Stop"
+          foreach ($f in @("powershell/bootstrap.ps1", "powershell/fallback-tui.ps1")) {
+            $tokens = $null
+            $errs = $null
+            [void][System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $f).Path, [ref]$tokens, [ref]$errs)
+            if ($errs.Count -gt 0) {
+              $errs | ForEach-Object { Write-Error $_.Message }
+              exit 1
+            }
+          }
+          powershell -NoProfile -ExecutionPolicy Bypass -File powershell/fallback-tui.ps1 -Profile standard -DryRun -NonInteractive
