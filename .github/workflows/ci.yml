@@ -130,7 +130,7 @@ jobs:
         uses: EmbarkStudios/cargo-deny-action@v2
         with:
           command: check
-          arguments: --hide-inclusion-graph licenses bans sources
+          command-arguments: --hide-inclusion-graph licenses bans sources
 
       - name: RustSec Security Audit
         uses: rustsec/audit-check@v2
