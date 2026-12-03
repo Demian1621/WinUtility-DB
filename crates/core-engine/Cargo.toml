@@ -3,6 +3,7 @@ name = "core-engine"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+publish = false
 
 [dependencies]
 hardware-probe = { path = "../hardware-probe" }
