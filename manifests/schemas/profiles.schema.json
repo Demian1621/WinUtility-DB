@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://aegiswin.dev/schemas/profiles.schema.json",
-  "title": "AegisWin Profiles Manifest",
+  "$id": "https://winutility-db.dev/schemas/profiles.schema.json",
+  "title": "WinUtility DB Profiles Manifest",
   "type": "object",
   "required": ["version", "profiles"],
   "properties": {

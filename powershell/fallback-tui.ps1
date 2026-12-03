@@ -1,6 +1,6 @@
 ﻿<#
 .SYNOPSIS
-    AegisWin Pure PowerShell Fallback TUI (fallback-tui.ps1) — Windows PowerShell 5.1+
+    WinUtility DB Pure PowerShell Fallback TUI (fallback-tui.ps1) — Windows PowerShell 5.1+
     Reads the exact same manifests/tweaks.json, profiles.json and locales/*.json as the Rust engine.
 #>
 [CmdletBinding()]
@@ -48,7 +48,7 @@ function Resolve-ManifestDirectory {
 function Get-BackupDirectory {
     $progData = $env:ProgramData
     if (-not [string]::IsNullOrWhiteSpace($progData)) {
-        $cand = Join-Path $progData "AegisWin\backups"
+        $cand = Join-Path $progData "WinUtilityDB\backups"
         try {
             New-Item -ItemType Directory -Path $cand -Force | Out-Null
             $probe = Join-Path $cand ".ps_probe"
@@ -57,7 +57,7 @@ function Get-BackupDirectory {
             return $cand
         } catch { $null = $_ }
     }
-    $local = Join-Path $env:LOCALAPPDATA "AegisWin\backups"
+    $local = Join-Path $env:LOCALAPPDATA "WinUtilityDB\backups"
     New-Item -ItemType Directory -Path $local -Force | Out-Null
     return $local
 }
@@ -402,7 +402,7 @@ if ($RevertLast) {
     exit 0
 }
 
-Write-Host "=== AegisWin PowerShell Fallback TUI ($uiLang) ===" -ForegroundColor Cyan
+Write-Host "=== WinUtility DB PowerShell Fallback TUI ($uiLang) ===" -ForegroundColor Cyan
 Write-Host ("OS: {0} (Build {1}) | CPU: {2} | X3D: {3} | Chassis: {4} | LaptopShield: {5}" -f $sys.os_tag, $sys.build, $sys.cpu_vendor, $sys.ryzen_x3d, $sys.form_factor, $sys.laptop_shield) -ForegroundColor Gray
 
 if ([string]::IsNullOrWhiteSpace($ProfileId) -and -not $NonInteractive) {

@@ -135,7 +135,7 @@ pub fn create_restore_point_native(description: &str) -> Result<i64, String> {
     if ok == 0 || status_code != 0 {
         let win_err = unsafe { GetLastError().0 };
         return Err(format!(
-            "SRSetRestorePointW begin failed (status={}, win32={}) — ensure AegisWin is Administrator and System Protection is enabled",
+            "SRSetRestorePointW begin failed (status={}, win32={}) — ensure WinUtility DB is Administrator and System Protection is enabled",
             status_code, win_err
         ));
     }

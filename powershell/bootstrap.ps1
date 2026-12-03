@@ -1,6 +1,6 @@
 ﻿<#
 .SYNOPSIS
-    AegisWin Dual Launcher (bootstrap.ps1) — Compatible with Windows PowerShell 5.1+
+    WinUtility DB Dual Launcher (bootstrap.ps1) — Compatible with Windows PowerShell 5.1+
     1) Standard Mode: Downloads portable Rust binary from GitHub Releases, verifies SHA-256, runs & cleans temp binary.
     2) -NoBinary Mode: Runs pure PowerShell bilingual TUI reading the exact same manifests/*.json.
 #>
@@ -8,7 +8,7 @@
 param(
     [switch]$NoBinary,
     [switch]$DryRun,
-    [string]$Repo = "Demian1621/AegisWin",
+    [string]$Repo = "Demian1621/WinUtility-DB",
     [string]$Version = "latest",
     [string]$Lang = ""
 )
@@ -70,9 +70,9 @@ if ([string]::IsNullOrWhiteSpace($scriptDir)) {
 
 if (-not $DryRun -and -not (Test-IsAdmin)) {
     if ($uiLang -eq "es") {
-        Write-Host "[AegisWin] Solicitando elevacion de Administrador..." -ForegroundColor Cyan
+        Write-Host "[WinUtility DB] Solicitando elevacion de Administrador..." -ForegroundColor Cyan
     } else {
-        Write-Host "[AegisWin] Requesting Administrator privileges..." -ForegroundColor Cyan
+        Write-Host "[WinUtility DB] Requesting Administrator privileges..." -ForegroundColor Cyan
     }
 
     $scriptPath = $PSCommandPath
@@ -100,12 +100,12 @@ $releaseBase = if ($Version -eq "latest") {
 if (-not $NoBinary -and -not $DryRun) {
     Write-Host ""
     if ($uiLang -eq "es") {
-        Write-Host "=== AegisWin Lanzador Dual ===" -ForegroundColor Cyan
+        Write-Host "=== WinUtility DB Lanzador Dual ===" -ForegroundColor Cyan
         Write-Host "1) Modo Estandar (Binario portable Rust + verificacion SHA-256)"
         Write-Host "2) Modo Puro PowerShell TUI (-NoBinary, sin descargar .exe)"
         $choice = Read-Host "Elegi una opcion [1/2] (Enter = 1)"
     } else {
-        Write-Host "=== AegisWin Dual Launcher ===" -ForegroundColor Cyan
+        Write-Host "=== WinUtility DB Dual Launcher ===" -ForegroundColor Cyan
         Write-Host "1) Standard Mode (Portable Rust binary + SHA-256 verification)"
         Write-Host "2) Pure PowerShell TUI Mode (-NoBinary, zero .exe download)"
         $choice = Read-Host "Choose an option [1/2] (Enter = 1)"
@@ -134,7 +134,7 @@ if ($NoBinary) {
 
     $tuiName = "fallback-tui.ps1"
     $sumsName = "SHA256SUMS.txt"
-    $tempDir = Join-Path $env:TEMP ("AegisWin_TUI_" + [Guid]::NewGuid().ToString("N").Substring(0, 8))
+    $tempDir = Join-Path $env:TEMP ("WinUtilityDB_TUI_" + [Guid]::NewGuid().ToString("N").Substring(0, 8))
     New-Item -ItemType Directory -Path $tempDir -Force | Out-Null
     $tempPs = Join-Path $tempDir $tuiName
     $sumsPath = Join-Path $tempDir $sumsName
@@ -155,9 +155,9 @@ if ($NoBinary) {
 }
 
 # Standard Portable Rust Binary Mode
-$exeName = "aegiswin-x86_64-windows.exe"
+$exeName = "winutility-db-x86_64-windows.exe"
 $sumsName = "SHA256SUMS.txt"
-$tempDir = Join-Path $env:TEMP ("AegisWin_" + [Guid]::NewGuid().ToString("N").Substring(0, 8))
+$tempDir = Join-Path $env:TEMP ("WinUtilityDB_" + [Guid]::NewGuid().ToString("N").Substring(0, 8))
 New-Item -ItemType Directory -Path $tempDir -Force | Out-Null
 
 $exePath = Join-Path $tempDir $exeName
@@ -170,9 +170,9 @@ try {
     }
 
     if ($uiLang -eq "es") {
-        Write-Host "[AegisWin] Descargando binario portable y checksums SHA-256..." -ForegroundColor Cyan
+        Write-Host "[WinUtility DB] Descargando binario portable y checksums SHA-256..." -ForegroundColor Cyan
     } else {
-        Write-Host "[AegisWin] Downloading portable binary and SHA-256 checksums..." -ForegroundColor Cyan
+        Write-Host "[WinUtility DB] Downloading portable binary and SHA-256 checksums..." -ForegroundColor Cyan
     }
 
     Invoke-WebRequest -Uri "$releaseBase/$sumsName" -OutFile $sumsPath -UseBasicParsing

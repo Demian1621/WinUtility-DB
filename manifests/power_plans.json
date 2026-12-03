@@ -4,7 +4,7 @@
     {
       "id": "plan_stock_validated",
       "profile_link": "essential",
-      "display_name": "[AegisWin] Stock Validado",
+      "display_name": "[WinUtility DB] Stock Validado",
       "stock_only": true,
       "cpu_min_max_ac": "5% / 100%",
       "cpu_min_max_dc": "5% / 100%",
@@ -33,7 +33,7 @@
     {
       "id": "plan_daily_smooth",
       "profile_link": "light",
-      "display_name": "[AegisWin] Daily Smooth",
+      "display_name": "[WinUtility DB] Daily Smooth",
       "stock_only": false,
       "cpu_min_max_ac": "5% / 100%",
       "cpu_min_max_dc": "5% / 100%",
@@ -67,7 +67,7 @@
     {
       "id": "plan_balanced_pro",
       "profile_link": "standard",
-      "display_name": "[AegisWin] Balanced Pro",
+      "display_name": "[WinUtility DB] Balanced Pro",
       "stock_only": false,
       "cpu_min_max_ac": "5% / 100%",
       "cpu_min_max_dc": "5% / 100%",
@@ -101,7 +101,7 @@
     {
       "id": "plan_apex_gaming",
       "profile_link": "gaming",
-      "display_name": "[AegisWin] Apex Gaming",
+      "display_name": "[WinUtility DB] Apex Gaming",
       "stock_only": false,
       "cpu_min_max_ac": "5% (X3D/Híbrido) o 100%",
       "cpu_min_max_dc": "5% / 100%",
@@ -138,7 +138,7 @@
     {
       "id": "plan_low_latency_pro",
       "profile_link": "advanced",
-      "display_name": "[AegisWin] Low-Latency Pro",
+      "display_name": "[WinUtility DB] Low-Latency Pro",
       "stock_only": false,
       "cpu_min_max_ac": "100% (5% en X3D) / 100%",
       "cpu_min_max_dc": "5% / 100%",
@@ -176,7 +176,7 @@
     {
       "id": "plan_zero_latency_overdrive",
       "profile_link": "extreme",
-      "display_name": "[AegisWin] Zero-Latency Overdrive",
+      "display_name": "[WinUtility DB] Zero-Latency Overdrive",
       "stock_only": false,
       "cpu_min_max_ac": "100% / 100%",
       "cpu_min_max_dc": "5% / 100%",
@@ -214,7 +214,7 @@
     {
       "id": "plan_mobile_health",
       "profile_link": "laptop_battery",
-      "display_name": "[AegisWin] Mobile Health",
+      "display_name": "[WinUtility DB] Mobile Health",
       "stock_only": false,
       "cpu_min_max_ac": "5% / 100%",
       "cpu_min_max_dc": "5% / 80%",
@@ -251,7 +251,7 @@
     {
       "id": "plan_workstation_sustained",
       "profile_link": "creators_dev",
-      "display_name": "[AegisWin] Workstation Sustained",
+      "display_name": "[WinUtility DB] Workstation Sustained",
       "stock_only": false,
       "cpu_min_max_ac": "5% / 100%",
       "cpu_min_max_dc": "5% / 100%",
@@ -287,7 +287,7 @@
     {
       "id": "plan_silent_efficient",
       "profile_link": "privacy_anti_ai",
-      "display_name": "[AegisWin] Silent Efficient",
+      "display_name": "[WinUtility DB] Silent Efficient",
       "stock_only": false,
       "cpu_min_max_ac": "5% / 100%",
       "cpu_min_max_dc": "5% / 100%",
@@ -321,7 +321,7 @@
     {
       "id": "plan_legacy_snappy",
       "profile_link": "low_spec",
-      "display_name": "[AegisWin] Legacy Snappy",
+      "display_name": "[WinUtility DB] Legacy Snappy",
       "stock_only": false,
       "cpu_min_max_ac": "50% / 100%",
       "cpu_min_max_dc": "5% / 90%",

@@ -1,5 +1,5 @@
 import { BatteryCharging, Clock, Info, Layers, Loader2, Monitor, Zap } from "lucide-react";
-import type { DisplayTimeoutStatus, SvcHostSplitStatus, SystemProfile } from "../../types/aegiswin";
+import type { DisplayTimeoutStatus, SvcHostSplitStatus, SystemProfile } from "../../types/winutility";
 import { tr, type LocaleDict } from "../../lib/i18n";
 
 interface SystemGuardrailsSectionProps {

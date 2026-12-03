@@ -18,7 +18,7 @@ import type {
   SsdTrimStatus,
   ToastTone,
   WindowsFeatureState,
-} from "../types/aegiswin";
+} from "../types/winutility";
 import {
   cleanShaderCaches,
   listDefenderExclusions,

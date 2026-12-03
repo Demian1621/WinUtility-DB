@@ -1,6 +1,6 @@
 const I18N = {
   en: {
-    "page.title": "AegisWin — Hardware-Aware Windows 10/11 Precision Optimizer",
+    "page.title": "WinUtility DB — Hardware-Aware Windows 10/11 Precision Optimizer",
     "nav.features": "Modules",
     "nav.safety": "Safety Shield",
     "nav.quickstart": "Quick Start",
@@ -8,7 +8,7 @@ const I18N = {
     "nav.github": "GitHub",
     "hero.pill": "WINDOWS 10 (22H2 / LTSC) · WINDOWS 11 (23H2–25H2+)",
     "hero.title": "Precision Windows Optimization Without Placebos or Blind Scripts.",
-    "hero.subtitle": "AegisWin probes your real CPU, GPU, ReBAR, SMBIOS RAM, and anti-cheats before tuning anything — powered by an atomic Rust engine with Dry-Run simulation, WAL crash recovery, and 1-click Rollback.",
+    "hero.subtitle": "WinUtility DB probes your real CPU, GPU, ReBAR, SMBIOS RAM, and anti-cheats before tuning anything — powered by an atomic Rust engine with Dry-Run simulation, WAL crash recovery, and 1-click Rollback.",
     "hero.download_btn": "Download Latest Release",
     "hero.cli_btn": "Run via PowerShell",
     "hero.copy": "Copy",
@@ -72,7 +72,7 @@ const I18N = {
     "footer.sec": "Security"
   },
   es: {
-    "page.title": "AegisWin — Optimizador de Precisión para Windows 10/11",
+    "page.title": "WinUtility DB — Optimizador de Precisión para Windows 10/11",
     "nav.features": "Módulos",
     "nav.safety": "Escudos de Seguridad",
     "nav.quickstart": "Inicio Rápido",
@@ -80,7 +80,7 @@ const I18N = {
     "nav.github": "GitHub",
     "hero.pill": "WINDOWS 10 (22H2 / LTSC) · WINDOWS 11 (23H2–25H2+)",
     "hero.title": "Optimización de Precisión para Windows, Sin Placebos ni Scripts a Ciegas.",
-    "hero.subtitle": "AegisWin detecta tu CPU, GPU, ReBAR, RAM SMBIOS y anti-cheats reales antes de tocar el sistema — impulsado por un núcleo en Rust con modo Dry-Run, recuperación WAL y Rollback en 1 clic.",
+    "hero.subtitle": "WinUtility DB detecta tu CPU, GPU, ReBAR, RAM SMBIOS y anti-cheats reales antes de tocar el sistema — impulsado por un núcleo en Rust con modo Dry-Run, recuperación WAL y Rollback en 1 clic.",
     "hero.download_btn": "Descargar Última Versión",
     "hero.cli_btn": "Ejecutar vía PowerShell",
     "hero.copy": "Copiar",
@@ -150,7 +150,7 @@ function setLanguage(lang) {
   const dict = I18N[safeLang];
   document.documentElement.lang = safeLang;
   document.title = dict["page.title"];
-  localStorage.setItem("aegiswin_site_lang", safeLang);
+  localStorage.setItem("winutility_db_site_lang", safeLang);
 
   for (const el of document.querySelectorAll("[data-i18n]")) {
     const key = el.getAttribute("data-i18n");
@@ -164,7 +164,7 @@ function setLanguage(lang) {
 }
 
 document.addEventListener("DOMContentLoaded", () => {
-  const saved = localStorage.getItem("aegiswin_site_lang");
+  const saved = localStorage.getItem("winutility_db_site_lang");
   const browserLang = (navigator.language || "en").toLowerCase().startsWith("es") ? "es" : "en";
   setLanguage(saved || browserLang);
 

@@ -416,14 +416,14 @@ pub fn apply_tweaks(
             logs.push(ExecutionStepLog {
                 tweak_id: "backup".to_string(),
                 action_summary: format!(
-                    "[DRY-RUN] CREATE SYSTEM RESTORE POINT: AegisWin - {}",
+                    "[DRY-RUN] CREATE SYSTEM RESTORE POINT: WinUtility DB - {}",
                     safe_label
                 ),
                 success: true,
                 dry_run: true,
             });
         } else {
-            let desc = format!("AegisWin - {}", safe_label);
+            let desc = format!("WinUtility DB - {}", safe_label);
             match crate::win32_raii::create_restore_point_native(&desc) {
                 Ok(seq) => {
                     restore_point_created = true;

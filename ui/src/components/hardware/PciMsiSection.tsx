@@ -1,5 +1,5 @@
 import { FolderOpen, Info, Loader2, ShieldAlert } from "lucide-react";
-import type { GpuPreferenceEntry, PciMsiDevice, ToastTone } from "../../types/aegiswin";
+import type { GpuPreferenceEntry, PciMsiDevice, ToastTone } from "../../types/winutility";
 import { pickPath } from "../../lib/tauriBridge";
 import { tr, type LocaleDict } from "../../lib/i18n";
 import { HoverTooltip } from "../HoverTooltip";

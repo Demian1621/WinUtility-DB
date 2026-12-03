@@ -650,11 +650,11 @@ pub fn apply_power_plan(
         });
     }
 
-    // Step 2: reuse existing [AegisWin] scheme by display name or duplicate base scheme
+    // Step 2: reuse existing [WinUtility DB] scheme by display name or duplicate base scheme
     let target_guid = if plan.stock_only {
         GUID_BALANCED.to_string()
     } else if options.dry_run {
-        let sim_guid = "<NEW_AEGISWIN_GUID>".to_string();
+        let sim_guid = "<NEW_WINUTILITY_DB_GUID>".to_string();
         logs.push(ExecutionStepLog {
             tweak_id: plan.id.clone(),
             action_summary: format!(
@@ -701,7 +701,7 @@ pub fn apply_power_plan(
                 .i18n
                 .get("en")
                 .map(|t| t.summary.as_str())
-                .unwrap_or("AegisWin calibrated power plan");
+                .unwrap_or("WinUtility DB calibrated power plan");
             provider
                 .change_name(&new_guid, &plan.display_name, desc)
                 .map_err(PowerEngineError::Provider)?;
@@ -971,7 +971,11 @@ pub fn cleanup_orphan_winforge_plans(
         .map_err(PowerEngineError::Provider)?;
     let mut removed = Vec::new();
     for s in schemes {
-        if (s.name.starts_with("[AegisWin]") || s.name.starts_with("[WinForge]")) && !s.active {
+        if (s.name.starts_with("[WinUtility DB]")
+            || s.name.starts_with("[AegisWin]")
+            || s.name.starts_with("[WinForge]"))
+            && !s.active
+        {
             if !dry_run {
                 provider
                     .delete_scheme(&s.guid)

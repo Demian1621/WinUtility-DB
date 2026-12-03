@@ -21,7 +21,7 @@ import type {
   PackageManagerKind,
   PackTierKey,
   ToastTone,
-} from "../types/aegiswin";
+} from "../types/winutility";
 import {
   detectInstalledApps,
   getAppHubCatalog,

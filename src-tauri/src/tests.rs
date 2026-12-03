@@ -40,7 +40,7 @@ impl TempDirGuard {
             .map(|d| d.as_nanos())
             .unwrap_or(0);
         let dir = std::env::temp_dir().join(format!(
-            "aegiswin_{}_{}_{}",
+            "winutility_db_{}_{}_{}",
             prefix,
             std::process::id(),
             nanos
@@ -148,7 +148,7 @@ fn auto_switch_state_persists_json_and_dry_run_flag() {
     let cfg = AutoSwitchConfig {
         enabled: true,
         game_boost_enabled: true,
-        game_executables: vec!["aegiswin_test.exe".into()],
+        game_executables: vec!["winutility_db_test.exe".into()],
         game_plan_id: "plan_apex_gaming".into(),
         idle_plan_id: "plan_balanced_pro".into(),
         laptop_ac_dc_enabled: true,
@@ -164,7 +164,7 @@ fn auto_switch_state_persists_json_and_dry_run_flag() {
     let reloaded = load_auto_switch_config(&temp.path);
     assert!(reloaded.enabled);
     assert!(reloaded.dry_run);
-    assert_eq!(reloaded.game_executables, vec!["aegiswin_test.exe"]);
+    assert_eq!(reloaded.game_executables, vec!["winutility_db_test.exe"]);
 
     let in_mem = state.auto_switch_cfg.lock().expect("lock auto_switch_cfg");
     assert!(in_mem.enabled);
@@ -200,7 +200,7 @@ fn iso_ipc_handlers_temp_sha256_xml_and_unsafe_path_guards() {
     let src_iso = temp.path.join("sample.iso");
     let out_iso = temp.path.join("custom.iso");
     let xml_out = temp.path.join("autounattend.xml");
-    std::fs::write(&src_iso, b"aegiswin-iso-test-payload").expect("write temp iso");
+    std::fs::write(&src_iso, b"winutility-db-iso-test-payload").expect("write temp iso");
 
     let cfg = IsoBuildConfig {
         source_iso_path: src_iso.display().to_string(),
@@ -219,7 +219,7 @@ fn iso_ipc_handlers_temp_sha256_xml_and_unsafe_path_guards() {
     };
 
     let xml = preview_autounattend_cmd(cfg.clone());
-    assert!(xml.contains("<Name>AegisWinUser</Name>"));
+    assert!(xml.contains("<Name>WinUtilityDBUser</Name>"));
 
     let exported = export_autounattend_cmd(cfg.clone(), xml_out.display().to_string())
         .expect("export xml to temp");
@@ -291,7 +291,7 @@ fn cleanup_and_system_ipc_dry_run_and_readonly_probes() {
             .expect("dry-run feature toggle");
         assert!(feature.dry_run);
 
-        let restore = create_restore_point_cmd("AegisWinTest".into(), true)
+        let restore = create_restore_point_cmd("WinUtilityDBTest".into(), true)
             .await
             .expect("dry-run restore point");
         assert!(restore.dry_run);

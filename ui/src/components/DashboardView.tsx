@@ -11,7 +11,7 @@ import {
   ShieldCheck,
   Sparkles,
 } from "lucide-react";
-import type { ProfileDefinition, ProfilePreview, SystemProfile } from "../types/aegiswin";
+import type { ProfileDefinition, ProfilePreview, SystemProfile } from "../types/winutility";
 import { tr, type LocaleDict } from "../lib/i18n";
 import { HoverTooltip } from "./HoverTooltip";
 

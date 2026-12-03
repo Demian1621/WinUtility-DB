@@ -171,7 +171,7 @@ mod tests {
 
     #[test]
     fn test_2_anti_symlink_traversal() {
-        let root = std::env::temp_dir().join(format!("aegiswin_sym_{}", Uuid::new_v4()));
+        let root = std::env::temp_dir().join(format!("winutility_db_sym_{}", Uuid::new_v4()));
         let clean_zone = root.join("temp_zone");
         let outside_victim = root.join("outside_victim");
         let junction_link = clean_zone.join("evil_junction");
@@ -207,7 +207,7 @@ mod tests {
 
     #[test]
     fn test_3_strict_dry_run_modifies_zero_bytes() {
-        let dir = std::env::temp_dir().join(format!("aegiswin_dry_{}", Uuid::new_v4()));
+        let dir = std::env::temp_dir().join(format!("winutility_db_dry_{}", Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
         let f1 = dir.join("cache_01.tmp");
         let f2 = dir.join("cache_02.log");
@@ -317,7 +317,7 @@ mod tests {
             "C:\\Program Files",
             "C:\\Program Files (x86)",
             "C:\\ProgramData",
-            "C:\\ProgramData\\AegisWin\\backups",
+            "C:\\ProgramData\\WinUtilityDB\\backups",
             "C:\\ProgramData\\WinForge\\backups",
             "relative\\temp\\path",
             "C:\\Windows\\Temp\\foo\0bar",
@@ -407,7 +407,7 @@ mod tests {
             "Spotify offline Storage folder must never be purged"
         );
 
-        let base = std::env::temp_dir().join(format!("aegiswin_orphan_{}", Uuid::new_v4()));
+        let base = std::env::temp_dir().join(format!("winutility_db_orphan_{}", Uuid::new_v4()));
         let recent_dir = base.join("recent_folder");
         let save_dir = base.join("game_save_folder");
         let exe_dir = base.join("portable_app_folder");

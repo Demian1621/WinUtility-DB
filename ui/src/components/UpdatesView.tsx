@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { AlertTriangle, Loader2, RefreshCw, ShieldCheck } from "lucide-react";
-import type { ExecutionStepLog, ToastTone, UpdatesStatus } from "../types/aegiswin";
+import type { ExecutionStepLog, ToastTone, UpdatesStatus } from "../types/winutility";
 import {
   applyUpdateProfile,
   getUpdatesStatus,

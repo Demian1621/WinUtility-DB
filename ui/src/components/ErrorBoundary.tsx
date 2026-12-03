@@ -31,7 +31,7 @@ export class ErrorBoundary extends Component<
   }
 
   componentDidCatch(error: Error, info: ErrorInfo): void {
-    console.error("[AegisWin ErrorBoundary]", error, info.componentStack);
+    console.error("[WinUtility DB ErrorBoundary]", error, info.componentStack);
   }
 
   componentDidUpdate(prevProps: ErrorBoundaryProps): void {

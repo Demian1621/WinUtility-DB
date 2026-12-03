@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "AegisWin",
+  "productName": "WinUtility DB",
   "version": "0.1.0",
-  "identifier": "dev.aegiswin.optimizer",
+  "identifier": "dev.winutilitydb.optimizer",
   "build": {
     "beforeDevCommand": "npm --prefix ../ui run dev",
     "devUrl": "http://localhost:1420",
@@ -12,7 +12,7 @@
   "app": {
     "windows": [
       {
-        "title": "AegisWin — Windows 10/11 Precision Optimizer",
+        "title": "WinUtility DB — Windows 10/11 Precision Optimizer",
         "width": 1280,
         "height": 820,
         "minWidth": 1024,

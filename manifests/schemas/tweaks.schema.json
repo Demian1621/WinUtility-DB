@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://aegiswin.dev/schemas/tweaks.schema.json",
-  "title": "AegisWin Tweaks Manifest",
+  "$id": "https://winutility-db.dev/schemas/tweaks.schema.json",
+  "title": "WinUtility DB Tweaks Manifest",
   "type": "object",
   "required": ["version", "tweaks"],
   "properties": {

@@ -1,6 +1,6 @@
 import { AnimatePresence, motion } from "motion/react";
 import { AlertTriangle, CheckCircle2, Info, ShieldAlert, X } from "lucide-react";
-import type { ToastItem, ToastTone } from "../types/aegiswin";
+import type { ToastItem, ToastTone } from "../types/winutility";
 
 interface ToastCenterProps {
   toasts: ToastItem[];

@@ -14,7 +14,7 @@ import type {
   SystemProfile,
   ToastTone,
   TweakDefinition,
-} from "../types/aegiswin";
+} from "../types/winutility";
 import {
   applyOledTimeoutGuardrail,
   getCpuBoostModes,
@@ -290,7 +290,7 @@ export function HardwareView({
       onReportLogs(
         removed.length > 0
           ? removed.map((r) => ({ tweak_id: "power_cleanup", action_summary: `${dryRun ? "[DRY-RUN] " : "Deleted "} ${r}`, success: true, dry_run: dryRun }))
-          : [{ tweak_id: "power_cleanup", action_summary: "No orphan [AegisWin] / [WinForge] power plans found", success: true, dry_run: dryRun }],
+          : [{ tweak_id: "power_cleanup", action_summary: "No orphan [WinUtility DB] / [WinForge] power plans found", success: true, dry_run: dryRun }],
         false,
         null
       );

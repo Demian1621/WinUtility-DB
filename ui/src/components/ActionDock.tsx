@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { AlertTriangle, CheckCircle2, ChevronUp, Loader2, RotateCcw, Terminal, X } from "lucide-react";
-import type { ExecutionStepLog } from "../types/aegiswin";
+import type { ExecutionStepLog } from "../types/winutility";
 import { tr, type LocaleDict } from "../lib/i18n";
 
 interface ActionDockProps {

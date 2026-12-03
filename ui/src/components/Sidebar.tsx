@@ -11,7 +11,7 @@ import {
   Sparkles,
   Wrench,
 } from "lucide-react";
-import type { NavSection } from "../types/aegiswin";
+import type { NavSection } from "../types/winutility";
 import { tr, type LocaleDict } from "../lib/i18n";
 
 interface SidebarProps {
@@ -59,7 +59,7 @@ export function Sidebar({ active, onSelect, dict, accentColor }: SidebarProps) {
         </div>
         <div className="pointer-events-none">
           <div className="font-semibold tracking-tight text-sm leading-tight">
-            {tr(dict, "app.name", "AegisWin")}
+            {tr(dict, "app.name", "WinUtility DB")}
           </div>
           <div className="text-[10px] font-mono-tech" style={{ color: "var(--text-secondary)" }}>
             v0.1.0 • RUST CORE

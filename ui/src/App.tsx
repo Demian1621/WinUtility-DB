@@ -11,7 +11,7 @@ import type {
   ToastItem,
   ToastTone,
   TweakDefinition,
-} from "./types/aegiswin";
+} from "./types/winutility";
 import {
   EXPECTED_BACKEND_API_VERSION,
   applyTweaks,
@@ -111,7 +111,7 @@ export function App() {
   useEffect(() => {
     if (!isTauriRuntime()) {
       setErrorMsg(
-        "AegisWin UI must be opened inside the Tauri desktop binary (`cargo run --bin aegiswin` or `aegiswin.exe`)."
+        "WinUtility DB UI must be opened inside the Tauri desktop binary (`cargo run --bin winutility-db` or `winutility-db.exe`)."
       );
       return;
     }
@@ -410,7 +410,7 @@ export function App() {
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `aegiswin-${selectedProfileId}.json`;
+      a.download = `winutility-db-${selectedProfileId}.json`;
       a.click();
       URL.revokeObjectURL(url);
       pushToast("success", tr(dict, "toasts.export_ok"));
@@ -445,7 +445,7 @@ export function App() {
         >
           <div className="flex items-center gap-2 text-amber-400 font-semibold">
             <AlertTriangle className="w-5 h-5" />
-            <span>AegisWin Runtime Notice</span>
+            <span>WinUtility DB Runtime Notice</span>
           </div>
           <p className="text-sm font-mono-tech" style={{ color: "var(--text-secondary)" }}>
             {errorMsg}

@@ -1,4 +1,4 @@
-﻿// AegisWin core-engine integration & regression test suite.
+// WinUtility DB core-engine integration & regression test suite.
 use super::*;
 use backends::{InMemoryMockBackend, RegistryBackend, ServiceBackend, StoredRegistryValue};
 use evaluator::{evaluate_tweak, preview_profile, CompatibilityState};
@@ -114,7 +114,7 @@ fn mock_system(os_family: OsFamily, build: u32, form_factor: FormFactor, gpu_ven
 }
 
 fn temp_backup_dir() -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!("aegiswin_test_{}", Uuid::new_v4()));
+    let dir = std::env::temp_dir().join(format!("winutility_db_test_{}", Uuid::new_v4()));
     std::fs::create_dir_all(&dir).unwrap();
     dir
 }
@@ -490,7 +490,7 @@ fn wsl2_feature_includes_vm_platform_and_restore_point_dry_run() {
 
     let rp = maintenance::create_restore_point("Before Tweaks", true);
     assert!(rp.dry_run && rp.success);
-    assert!(rp.summary.contains("AegisWin - Before Tweaks"));
+    assert!(rp.summary.contains("WinUtility DB - Before Tweaks"));
 }
 
 #[test]
@@ -1496,7 +1496,7 @@ GUID de plan de energía: 381b4222-f694-41f0-9685-ff5bb260df2e  (Equilibrado)
     assert!(oled_dry.dry_run && oled_dry.success);
     assert!(oled_dry.summary.contains("600 s")); // Clamped at safe 600s max
 
-    let standard_backup_dir = std::path::Path::new(r"C:\ProgramData\AegisWin\backups");
+    let standard_backup_dir = std::path::Path::new(r"C:\ProgramData\WinUtilityDB\backups");
     let (_, tr_cmd) = hardware_controls::amd_ulps_task_script_and_tr(standard_backup_dir);
     assert!(
         tr_cmd.len() <= 261,

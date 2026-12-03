@@ -577,7 +577,7 @@ pub fn set_amd_ulps_persistent_task(
         };
     }
 
-    let task_name = r"\AegisWin\PersistDisableAmdUlps";
+    let task_name = r"\WinUtilityDB\PersistDisableAmdUlps";
     let (script_path, task_run) = amd_ulps_task_script_and_tr(backup_dir);
 
     if dry_run {

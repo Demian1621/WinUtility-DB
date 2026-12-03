@@ -11,7 +11,7 @@ use winreg::enums::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE};
 use winreg::RegKey;
 
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-const MONTHLY_TASK_NAME: &str = "AegisWin_MonthlyCleanup";
+const MONTHLY_TASK_NAME: &str = "WinUtilityDB_MonthlyCleanup";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MajorUpdateRemnant {
@@ -76,6 +76,7 @@ const VENDOR_ALLOWLIST: &[&str] = &[
     "virtualstore",
     "cef",
     "temp",
+    "winutilitydb",
     "aegiswin",
     "winforge",
     "nvidia",
@@ -592,7 +593,7 @@ dism.exe /English /Online /Cleanup-Image /StartComponentCleanup | Out-Null
 pub fn monthly_cleanup_script_and_tr() -> (PathBuf, String) {
     let base = std::env::var("ProgramData").unwrap_or_else(|_| r"C:\ProgramData".into());
     let script_path = PathBuf::from(base)
-        .join("AegisWin")
+        .join("WinUtilityDB")
         .join("scripts")
         .join("monthly_cleanup.ps1");
     let tr = format!(
@@ -801,8 +802,8 @@ pub fn run_servicing_action(
                     action_id: action_id.into(),
                     dry_run: true,
                     success: true,
-                    summary: "[DRY-RUN] Delete AegisWin_MonthlyCleanup scheduled task".into(),
-                    detail: "schtasks /Delete /TN AegisWin_MonthlyCleanup /F".into(),
+                    summary: "[DRY-RUN] Delete WinUtilityDB_MonthlyCleanup scheduled task".into(),
+                    detail: "schtasks /Delete /TN WinUtilityDB_MonthlyCleanup /F".into(),
                 };
             }
             let (script_path, _) = monthly_cleanup_script_and_tr();

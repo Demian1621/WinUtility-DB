@@ -1,5 +1,5 @@
 name: Bug Report
-description: Report a bug in AegisWin (UI, hardware detection, tweaks, cleanup, App Hub, ISO Studio, or PowerShell)
+description: Report a bug in WinUtility DB (UI, hardware detection, tweaks, cleanup, App Hub, ISO Studio, or PowerShell)
 title: "[Bug]: "
 labels: ["bug"]
 body:

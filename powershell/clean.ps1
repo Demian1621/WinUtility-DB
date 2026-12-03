@@ -1,6 +1,6 @@
 ﻿<#
 .SYNOPSIS
-    AegisWin Cleanup & Debloat PowerShell CLI (clean.ps1) — Windows PowerShell 5.1+
+    WinUtility DB Cleanup & Debloat PowerShell CLI (clean.ps1) — Windows PowerShell 5.1+
     Consumes the shared declarative manifests/cleanup_targets.json with strict Dry-Run by default
     and identical ProtectedPaths & ReparsePoint guardrails as the Rust cleanup-engine crate.
 #>
@@ -61,7 +61,7 @@ function Test-ProtectedPath {
     if ($low -match '\\driverstore($|\\)') { return $true }
     if ($low -eq 'c:\windows' -or $low -eq 'c:\users' -or $low -eq 'c:\programdata') { return $true }
     if ($low -match '^c:\\program files($|\\)' -or $low -match '^c:\\program files \(x86\)($|\\)') { return $true }
-    if ($low -match '^c:\\programdata\\aegiswin($|\\)' -or $low -match '^c:\\programdata\\winforge($|\\)') { return $true }
+    if ($low -match '^c:\\programdata\\winutilitydb($|\\)' -or $low -match '^c:\\programdata\\aegiswin($|\\)' -or $low -match '^c:\\programdata\\winforge($|\\)') { return $true }
 
     $sacred = @("desktop", "documents", "downloads", "pictures", "videos", "music", "onedrive", "saved games", ".ssh")
     $segs = $low -split '\\'
@@ -79,7 +79,7 @@ function Test-ProtectedPath {
     return $false
 }
 
-function Expand-AegisWinPath {
+function Expand-WinUtilityDbPath {
     param([string]$Template)
     [Environment]::ExpandEnvironmentVariables($Template)
 }
@@ -150,7 +150,7 @@ $manifest = Get-Content -LiteralPath $manifestPath -Raw -Encoding UTF8 | Convert
 $isLaptop = Test-IsLaptopSystem
 $rebootPending = Test-WindowsUpdateRebootPending
 
-Write-Host "=== AegisWin Deep Cleanup & Debloat CLI (DryRun=$IsDryRun | Laptop=$isLaptop | RebootPending=$rebootPending) ===" -ForegroundColor Cyan
+Write-Host "=== WinUtility DB Deep Cleanup & Debloat CLI (DryRun=$IsDryRun | Laptop=$isLaptop | RebootPending=$rebootPending) ===" -ForegroundColor Cyan
 
 $selectedTargets = @()
 if (-not [string]::IsNullOrWhiteSpace($ProfileId) -and $manifest.profile_presets.$ProfileId) {
@@ -178,7 +178,7 @@ foreach ($t in $selectedTargets) {
     $tFiles = 0
     $seen = @{}
     foreach ($pRaw in $t.paths) {
-        $expanded = Expand-AegisWinPath -Template $pRaw
+        $expanded = Expand-WinUtilityDbPath -Template $pRaw
         $normKey = $expanded.TrimEnd('\').ToLowerInvariant()
         if ($seen.ContainsKey($normKey)) { continue }
         $seen[$normKey] = $true
@@ -217,7 +217,7 @@ foreach ($t in $selectedTargets) {
     $isThumb = ($t.special_kind -eq "thumbnail_cache")
     $seenApply = @{}
     foreach ($pRaw in $t.paths) {
-        $expanded = Expand-AegisWinPath -Template $pRaw
+        $expanded = Expand-WinUtilityDbPath -Template $pRaw
         $normKey = $expanded.TrimEnd('\').ToLowerInvariant()
         if ($seenApply.ContainsKey($normKey)) { continue }
         $seenApply[$normKey] = $true

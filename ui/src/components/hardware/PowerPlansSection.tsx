@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { AlertTriangle, ChevronDown, Info, Loader2, RotateCcw, Trash2, X, Zap } from "lucide-react";
-import type { AutoSwitchConfig, EnrichedPowerPlan, PowerEngineStatus } from "../../types/aegiswin";
+import type { AutoSwitchConfig, EnrichedPowerPlan, PowerEngineStatus } from "../../types/winutility";
 import { tr, type LocaleDict } from "../../lib/i18n";
 
 interface PowerPlansSectionProps {

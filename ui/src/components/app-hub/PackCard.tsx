@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { Check, ChevronDown, ChevronUp, Plus, ShieldCheck } from "lucide-react";
-import type { AppEntry, AppPack, PackTierKey } from "../../types/aegiswin";
+import type { AppEntry, AppPack, PackTierKey } from "../../types/winutility";
 import { tr, type LocaleDict } from "../../lib/i18n";
 
 interface PackCardProps {

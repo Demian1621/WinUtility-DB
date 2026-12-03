@@ -1,6 +1,6 @@
 #![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
-//! AegisWin Tauri v2 desktop application shell, state initialization, and IPC router.
+//! WinUtility DB Tauri v2 desktop application shell, state initialization, and IPC router.
 
 pub mod commands;
 pub mod state;
@@ -22,7 +22,7 @@ pub fn run() {
 
     if !check_webview2_installed() {
         show_fatal_error_dialog(
-            "AegisWin — WebView2 Requerido",
+            "WinUtility DB — WebView2 Requerido",
             "Microsoft Edge WebView2 Runtime no está instalado en este equipo.\n\nDescárgalo desde: https://developer.microsoft.com/en-us/microsoft-edge/webview2/",
         );
         return;
@@ -33,7 +33,7 @@ pub fn run() {
         Err(e) => {
             tracing::error!("Failed to load embedded manifests: {}", e);
             show_fatal_error_dialog(
-                "AegisWin — Error de Manifiestos",
+                "WinUtility DB — Error de Manifiestos",
                 &format!("No se pudieron cargar los manifiestos embebidos:\n{}", e),
             );
             return;
@@ -44,7 +44,7 @@ pub fn run() {
         Err(e) => {
             tracing::error!("Failed to load apps manifest: {}", e);
             show_fatal_error_dialog(
-                "AegisWin — Error de Catálogo",
+                "WinUtility DB — Error de Catálogo",
                 &format!("No se pudo cargar el catálogo de aplicaciones:\n{}", e),
             );
             return;
@@ -136,9 +136,9 @@ pub fn run() {
         .run(tauri::generate_context!());
 
     if let Err(err) = builder_res {
-        tracing::error!("error while running AegisWin Tauri application: {}", err);
+        tracing::error!("error while running WinUtility DB Tauri application: {}", err);
         show_fatal_error_dialog(
-            "AegisWin — Error de Ejecución",
+            "WinUtility DB — Error de Ejecución",
             &format!("Error al iniciar la ventana Tauri:\n{}", err),
         );
     }

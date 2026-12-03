@@ -5,7 +5,7 @@ import type {
   EvaluatedTweak,
   TweakCategory,
   TweakDefinition,
-} from "../types/aegiswin";
+} from "../types/winutility";
 import { tr, type LocaleDict } from "../lib/i18n";
 import { HoverTooltip } from "./HoverTooltip";
 

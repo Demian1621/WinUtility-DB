@@ -9,7 +9,7 @@ import {
   ShieldCheck,
   Upload,
 } from "lucide-react";
-import type { SessionSnapshot, SystemRestorePoint, ToastTone } from "../types/aegiswin";
+import type { SessionSnapshot, SystemRestorePoint, ToastTone } from "../types/winutility";
 import {
   createRestorePoint,
   listRestorePoints,

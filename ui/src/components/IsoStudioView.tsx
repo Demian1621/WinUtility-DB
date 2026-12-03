@@ -19,7 +19,7 @@ import type {
   IsoToolStatus,
   IsoVerifyResult,
   ToastTone,
-} from "../types/aegiswin";
+} from "../types/winutility";
 import {
   buildCustomIso,
   getIsoToolsStatus,
@@ -61,7 +61,7 @@ export function IsoStudioView({
     target_os: "windows11",
     edition_index: 1,
     locale: lang === "es" ? "es-ES" : "en-US",
-    local_username: "AegisWinUser",
+    local_username: "WinUtilityDBUser",
     bypass_tpm_secureboot_ram: true,
     bypass_ms_account: true,
     privacy_oobe: true,
@@ -543,7 +543,7 @@ export function IsoStudioView({
                   onChange={(e) =>
                     setConfig({ ...config, custom_scripts_dir: e.target.value || null })
                   }
-                  placeholder="C:\AegisWinScripts"
+                  placeholder="C:\WinUtilityDBScripts"
                   className="flex-1 px-3 py-2 rounded-lg border font-mono-tech outline-none"
                   style={{ backgroundColor: "var(--bg-base)", borderColor: "var(--border-subtle)" }}
                 />
@@ -568,7 +568,7 @@ export function IsoStudioView({
               <input
                 value={config.output_iso_path}
                 onChange={(e) => setConfig({ ...config, output_iso_path: e.target.value })}
-                placeholder="C:\ISOs\Win11_AegisWin.iso"
+                placeholder="C:\ISOs\Win11_WinUtilityDB.iso"
                 className="flex-1 px-3 py-2 rounded-lg border font-mono-tech outline-none"
                 style={{ backgroundColor: "var(--bg-base)", borderColor: "var(--border-subtle)" }}
               />

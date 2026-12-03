@@ -1,4 +1,4 @@
-# AegisWin — Matriz de Pruebas en VM y Hardware Real (Fase 5)
+# WinUtility DB — Matriz de Pruebas en VM y Hardware Real (Fase 5)
 
 Esta guía resume las validaciones manuales recomendadas en entornos reales/VM antes de marcar un release como producción.
 
@@ -19,5 +19,5 @@ Esta guía resume las validaciones manuales recomendadas en entornos reales/VM a
 ## 3. Flujo de Seguridad, Rollback e ISO Studio
 - [ ] **Backup opcional y Rollback Global:** aplicar un perfil con Snapshot JSON (y opcionalmente Punto de Restauración), luego usar **Revertir cambios** en la barra superior y confirmar restauración exacta de valores previos.
 - [ ] **Saltear copia:** aplicar con *Saltear copias y aplicar* y verificar el aviso explícito de no-reversibilidad.
-- [ ] **ISO Studio:** verificar hash SHA-256 de una ISO oficial, exportar `autounattend.xml` y probar instalación limpia en VM (cuenta local sin internet, bypass TPM/RAM si aplica, WebView2 presente al iniciar AegisWin).
+- [ ] **ISO Studio:** verificar hash SHA-256 de una ISO oficial, exportar `autounattend.xml` y probar instalación limpia en VM (cuenta local sin internet, bypass TPM/RAM si aplica, WebView2 presente al iniciar WinUtility DB).
 - [ ] **PowerShell Dual:** probar `powershell\bootstrap.ps1 -NoBinary -DryRun` y `powershell\fallback-tui.ps1 -Profile standard -DryRun`.

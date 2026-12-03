@@ -39,7 +39,7 @@ import type {
   UpdatesStatus,
   WalRecoveryResult,
   WindowsFeatureState,
-} from "../types/aegiswin";
+} from "../types/winutility";
 
 declare global {
   interface Window {
@@ -56,7 +56,7 @@ export function isTauriRuntime(): boolean {
 function assertTauri(): void {
   if (!isTauriRuntime()) {
     throw new Error(
-      "AegisWin UI must run inside the Tauri desktop window to access native Windows APIs."
+      "WinUtility DB UI must run inside the Tauri desktop window to access native Windows APIs."
     );
   }
 }

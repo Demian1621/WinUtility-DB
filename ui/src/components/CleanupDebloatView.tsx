@@ -30,7 +30,7 @@ import type {
   ProfileDefinition,
   SystemProfile,
   ToastTone,
-} from "../types/aegiswin";
+} from "../types/winutility";
 import {
   cleanupExecute,
   cleanupGetProfilePreset,
@@ -264,7 +264,7 @@ export function CleanupDebloatView({
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `aegiswin-cleanup-report.json`;
+    a.download = `winutility-db-cleanup-report.json`;
     a.click();
     URL.revokeObjectURL(url);
     onNotify("success", tr(dict, "toasts.export_ok"));

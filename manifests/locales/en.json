@@ -1,6 +1,6 @@
 {
   "app": {
-    "name": "AegisWin",
+    "name": "WinUtility DB",
     "subtitle": "Precision Windows 10 & 11 Optimizer",
     "dry_run_badge": "SIMULATION MODE (DRY-RUN)",
     "live_badge": "LIVE MODE (REAL)",
@@ -13,11 +13,11 @@
     "reduce_motion": "Reduce Animations",
     "revert_changes": "Revert Changes",
     "relaunch_admin": "Relaunch as Admin",
-    "relaunch_admin_tip": "Click to relaunch AegisWin with Administrator privileges (UAC)",
+    "relaunch_admin_tip": "Click to relaunch WinUtility DB with Administrator privileges (UAC)",
     "elevation_banner_title": "LIVE Mode active without Administrator privileges",
     "elevation_banner_desc": "Changes to HKLM Registry, Services, Windows Update and Repairs will fail with Access Denied until elevated.",
     "version_mismatch_title": "Outdated backend binary detected",
-    "version_mismatch_desc": "The UI is newer than the running AegisWin executable. Rebuild or launch the updated binary to prevent command failures.",
+    "version_mismatch_desc": "The UI is newer than the running WinUtility DB executable. Rebuild or launch the updated binary to prevent command failures.",
     "wal_banner_title": "Interrupted Live session detected (WAL Recovery)",
     "wal_banner_desc": "A write-ahead journal from an incomplete Live session was found. You can automatically undo the applied mutations.",
     "wal_recover_btn": "Recover & Undo Session",
@@ -182,11 +182,11 @@
     }
   },
   "power_ui": {
-    "title": "Custom Power Plans Engine ([AegisWin])",
+    "title": "Custom Power Plans Engine ([WinUtility DB])",
     "subtitle": "Architecture-aware scheme cloning (enforces Balanced on Ryzen X3D/Intel Hybrid), automatic .pow backup and strict AC/DC split.",
     "active_scheme": "Active scheme:",
     "rollback_btn": "Rollback Plan (.pow)",
-    "cleanup_orphans_btn": "Clean orphan [AegisWin] plans",
+    "cleanup_orphans_btn": "Clean orphan [WinUtility DB] plans",
     "s3_supported": "ACPI S3: Supported",
     "s0_only": "Modern Standby (S0ix)",
     "arc_guard_badge": "Intel Arc Guard (ASPM ON)",
@@ -386,7 +386,7 @@
     "pause_100y_warning": "Extended pause until 2099 (36,500 days) using native Windows Update UX\\Settings keys (works on Win10 & Win11 24H2/25H2). Defender definitions still update and you can resume or rollback in 1 click, but OS security patches remain paused while active.",
     "disable_warning": "Disabling Windows Update blocks critical security patches. Use only in controlled technical environments.",
     "profiles": {
-      "recommended": { "title": "Recommended (AegisWin)", "desc": "Defers feature updates 365 days, quality updates 4 days, excludes drivers and notifies before install." },
+      "recommended": { "title": "Recommended (WinUtility DB)", "desc": "Defers feature updates 365 days, quality updates 4 days, excludes drivers and notifies before install." },
       "security_no_gpu_drivers": { "title": "Security Only + GPU Driver Block", "desc": "Gets timely security patches (0-day quality), defers feature versions 365 days and blocks drivers via Windows Update." },
       "controlled_pause_35d": { "title": "Controlled Pause (35 days)", "desc": "Temporarily pauses quality and feature updates for 35 days without breaking services." },
       "extended_pause_100y": { "title": "Extended Pause (~100 Years / 2099)", "desc": "Freezes quality and feature updates until 2099 via native UX\\Settings keys without breaking Settings or Windows Defender. 1-click reversible." },
@@ -449,7 +449,7 @@
   },
   "modals": {
     "live_mode_title": "Enable LIVE Mode (Real Windows Changes)?",
-    "live_mode_body": "In LIVE mode, AegisWin writes real changes to the Windows Registry and Services (optionally creating a JSON Snapshot beforehand for 1-click rollback).",
+    "live_mode_body": "In LIVE mode, WinUtility DB writes real changes to the Windows Registry and Services (optionally creating a JSON Snapshot beforehand for 1-click rollback).",
     "extreme_title": "Double Confirmation — Extreme Profile (Tier 5)",
     "extreme_body": "The Extreme profile modifies thread scheduling, visual effects, virtualization mitigations and advanced services. Review your backup preference before proceeding.",
     "confirm": "Confirm & Proceed",
@@ -462,7 +462,7 @@
       "restore_point_title": "Windows System Restore Point",
       "restore_point_desc": "Creates an official Windows safety backup before applying changes. If anything goes wrong, you can restore your whole PC back to today.",
       "restore_point_dry_note": "In DRY-RUN simulation mode, this is simulated only and never touches Windows.",
-      "json_backup_title": "AegisWin Quick Backup (1-Click Undo)",
+      "json_backup_title": "WinUtility DB Quick Backup (1-Click Undo)",
       "json_backup_desc": "Saves each setting's exact prior value so you can undo instantly with 'Revert Changes' without leaving the app.",
       "skip_warning": "Warning: if you skip both backups, 'Revert Changes' will not be able to automatically undo this session.",
       "extreme_checkbox": "I understand the Extreme profile (Tier 5) disables advanced features and confirm proceeding.",
@@ -502,7 +502,7 @@
   },
   "errors": {
     "view_crashed_title": "This section encountered an unexpected error",
-    "view_crashed_desc": "AegisWin isolated the crash to prevent a black screen. You can reload this section or switch tabs.",
+    "view_crashed_desc": "WinUtility DB isolated the crash to prevent a black screen. You can reload this section or switch tabs.",
     "reload_view": "Reload section"
   },
   "toasts": {

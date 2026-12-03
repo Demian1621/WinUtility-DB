@@ -1,6 +1,6 @@
 #![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
-//! AegisWin core transactional engine: compatibility evaluation, snapshot/WAL rollback,
+//! WinUtility DB core transactional engine: compatibility evaluation, snapshot/WAL rollback,
 //! hardware controls, power plans, maintenance, and Windows Update profiles.
 
 pub mod backends;

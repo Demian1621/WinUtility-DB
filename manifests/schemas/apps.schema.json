@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://aegiswin.dev/schemas/apps.schema.json",
-  "title": "AegisWin App Hub Catalog Manifest",
+  "$id": "https://winutility-db.dev/schemas/apps.schema.json",
+  "title": "WinUtility DB App Hub Catalog Manifest",
   "type": "object",
   "required": ["version", "packs", "apps"],
   "properties": {

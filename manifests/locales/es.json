@@ -1,6 +1,6 @@
 {
   "app": {
-    "name": "AegisWin",
+    "name": "WinUtility DB",
     "subtitle": "Optimizador de Precisión para Windows 10 y 11",
     "dry_run_badge": "MODO SIMULACIÓN (DRY-RUN)",
     "live_badge": "MODO LIVE (REAL)",
@@ -13,11 +13,11 @@
     "reduce_motion": "Reducir Animaciones",
     "revert_changes": "Revertir cambios",
     "relaunch_admin": "Reiniciar como Admin",
-    "relaunch_admin_tip": "Clic para relanzar AegisWin con permisos de Administrador (UAC)",
+    "relaunch_admin_tip": "Clic para relanzar WinUtility DB con permisos de Administrador (UAC)",
     "elevation_banner_title": "Modo LIVE activo sin permisos de Administrador",
     "elevation_banner_desc": "Los cambios en Registro (HKLM), Servicios, Updates y Reparaciones fallarán con Acceso Denegado hasta elevar permisos.",
     "version_mismatch_title": "Binario de fondo desactualizado detectado",
-    "version_mismatch_desc": "La interfaz es más nueva que el ejecutable AegisWin en ejecución. Recompilá o abrí el binario actualizado para evitar errores.",
+    "version_mismatch_desc": "La interfaz es más nueva que el ejecutable WinUtility DB en ejecución. Recompilá o abrí el binario actualizado para evitar errores.",
     "wal_banner_title": "Sesión interrumpida detectada (WAL Recovery)",
     "wal_banner_desc": "Se encontró un registro de una ejecución Live anterior que no finalizó limpiamente. Podés revertir automáticamente las mutaciones aplicadas.",
     "wal_recover_btn": "Revertir sesión interrumpida",
@@ -182,11 +182,11 @@
     }
   },
   "power_ui": {
-    "title": "Motor de Planes de Energía Propios ([AegisWin])",
+    "title": "Motor de Planes de Energía Propios ([WinUtility DB])",
     "subtitle": "Clonación segura con plantilla por arquitectura (Equilibrado en Ryzen X3D/Intel Híbrido), respaldo .pow y separación AC/DC.",
     "active_scheme": "Plan activo:",
     "rollback_btn": "Revertir Plan (.pow)",
-    "cleanup_orphans_btn": "Limpiar planes [AegisWin] huérfanos",
+    "cleanup_orphans_btn": "Limpiar planes [WinUtility DB] huérfanos",
     "s3_supported": "ACPI S3: Soportado",
     "s0_only": "Modern Standby (S0ix)",
     "arc_guard_badge": "Intel Arc Guard (ASPM ON)",
@@ -386,7 +386,7 @@
     "pause_100y_warning": "Pausa extendida hasta 2099 (36.500 días) usando las claves nativas de Windows Update (compatible con Win10 y Win11 24H2/25H2). Windows Defender sigue recibiendo definiciones y podés reanudar o revertir en 1 clic, pero no recibirás parches de seguridad mientras esté activa.",
     "disable_warning": "Desactivar Windows Update bloquea parches de seguridad críticos. Usalo solo en entornos técnicos controlados.",
     "profiles": {
-      "recommended": { "title": "Recomendado (AegisWin)", "desc": "Pospone actualizaciones de características 365 días, calidad 4 días, excluye drivers y notifica antes de instalar." },
+      "recommended": { "title": "Recomendado (WinUtility DB)", "desc": "Pospone actualizaciones de características 365 días, calidad 4 días, excluye drivers y notifica antes de instalar." },
       "security_no_gpu_drivers": { "title": "Solo Seguridad + Bloqueo Drivers GPU", "desc": "Recibe parches de seguridad al día (calidad 0 días), pospone cambios de versión 365 días y bloquea drivers por Windows Update." },
       "controlled_pause_35d": { "title": "Pausa Controlada (35 días)", "desc": "Pausa temporalmente actualizaciones de calidad y características durante 35 días sin romper servicios." },
       "extended_pause_100y": { "title": "Pausa Extendida (~100 años / 2099)", "desc": "Congela actualizaciones de calidad y características hasta 2099 mediante claves UX\\Settings sin romper Configuración ni Windows Defender. Reversible en 1 clic." },
@@ -449,7 +449,7 @@
   },
   "modals": {
     "live_mode_title": "¿Activar Modo LIVE (Escritura Real en Windows)?",
-    "live_mode_body": "En modo LIVE, AegisWin aplicará cambios reales en el Registro y Servicios de Windows (pudiendo generar un Snapshot JSON previo para revertir en 1 clic).",
+    "live_mode_body": "En modo LIVE, WinUtility DB aplicará cambios reales en el Registro y Servicios de Windows (pudiendo generar un Snapshot JSON previo para revertir en 1 clic).",
     "extreme_title": "Confirmación Doble — Perfil Extremo (Nivel 5)",
     "extreme_body": "El perfil Extremo modifica programación de procesos, efectos visuales, mitigaciones de virtualización y servicios avanzados. Verificá tu opción de respaldo antes de continuar.",
     "confirm": "Confirmar y Continuar",
@@ -462,7 +462,7 @@
       "restore_point_title": "Punto de Restauración de Windows",
       "restore_point_desc": "Crea un respaldo oficial de Windows antes de aplicar los cambios. Si algo falla o no te convence, podés restaurar tu PC entera a como estaba hoy.",
       "restore_point_dry_note": "En modo Simulación (DRY-RUN) esto solo se simula y no toca tu Windows.",
-      "json_backup_title": "Copia rápida de AegisWin (Deshacer en 1 clic)",
+      "json_backup_title": "Copia rápida de WinUtility DB (Deshacer en 1 clic)",
       "json_backup_desc": "Guarda cómo estaba cada ajuste antes de cambiarlo para volver atrás al instante con el botón 'Revertir cambios' sin salir de la app.",
       "skip_warning": "Atención: si salteás las dos copias, no vas a poder usar 'Revertir cambios' para volver atrás automáticamente.",
       "extreme_checkbox": "Entiendo que el perfil Extremo (Nivel 5) desactiva funciones avanzadas y acepto continuar.",
@@ -479,7 +479,7 @@
       "reversible_title": "Qué SÍ se puede revertir en 1 clic",
       "reversible_desc": "Claves de Registro, máscaras de bits y tipos de inicio de Servicios aplicados con copia de seguridad (Snapshot JSON): vuelven exactamente a su valor previo o se eliminan si no existían.",
       "non_reversible_title": "Qué NO es reversible automáticamente",
-      "non_reversible_desc": "Cambios aplicados salteando la copia de seguridad, paquetes AppX desinstalados, archivos temporales/caché eliminados o modificaciones realizadas fuera de AegisWin.",
+      "non_reversible_desc": "Cambios aplicados salteando la copia de seguridad, paquetes AppX desinstalados, archivos temporales/caché eliminados o modificaciones realizadas fuera de WinUtility DB.",
       "active_sessions_title": "Sesiones disponibles para revertir",
       "empty_active": "No hay sesiones activas con copia de seguridad pendientes de revertir.",
       "skipped_backup_reminder": "Si aplicaste un perfil salteando el respaldo, no figurará aquí.",
@@ -502,7 +502,7 @@
   },
   "errors": {
     "view_crashed_title": "Esta sección encontró un error inesperado",
-    "view_crashed_desc": "AegisWin aisló el fallo para evitar una pantalla en negro. Podés recargar la sección o cambiar de pestaña.",
+    "view_crashed_desc": "WinUtility DB aisló el fallo para evitar una pantalla en negro. Podés recargar la sección o cambiar de pestaña.",
     "reload_view": "Recargar sección"
   },
   "toasts": {

@@ -9,7 +9,7 @@ import {
   Terminal,
   X,
 } from "lucide-react";
-import type { EvaluatedTweak, TweakDefinition } from "../types/aegiswin";
+import type { EvaluatedTweak, TweakDefinition } from "../types/winutility";
 import { formatActionForDisplay, tr, type LocaleDict } from "../lib/i18n";
 
 interface InspectorDrawerProps {

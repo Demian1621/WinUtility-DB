@@ -28,17 +28,17 @@
   <rect width="1200" height="360" rx="20" fill="url(#glow2)"/>
   <rect x="1.5" y="1.5" width="1197" height="357" rx="19" fill="none" stroke="#FFFFFF" stroke-opacity="0.09" stroke-width="1.5"/>
 
-  <!-- Shield Emblem -->
+  <!-- Shield Emblem (DB Monogram) -->
   <g transform="translate(86, 84)">
     <rect x="0" y="0" width="168" height="168" rx="34" fill="#13171D" stroke="url(#shieldStroke)" stroke-width="2.5"/>
-    <path d="M84 28 L132 48 V88 C132 118 110 138 84 148 C58 138 36 118 36 88 V48 Z" fill="#0B0D10" stroke="url(#shieldStroke)" stroke-width="3"/>
-    <path d="M64 96 L84 54 L104 96 M71 84 H97" fill="none" stroke="#22D3EE" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/>
-    <circle cx="84" cy="116" r="5" fill="#10B981"/>
+    <path d="M84 26 L134 46 V88 C134 119 111 139 84 150 C57 139 34 119 34 88 V46 Z" fill="#0B0D10" stroke="url(#shieldStroke)" stroke-width="3"/>
+    <text x="84" y="102" text-anchor="middle" font-family="Segoe UI, Inter, system-ui, sans-serif" font-size="42" font-weight="800" fill="#22D3EE" letter-spacing="-1">DB</text>
+    <circle cx="84" cy="126" r="4.5" fill="#10B981"/>
   </g>
 
   <!-- Title & Tagline -->
-  <text x="292" y="138" font-family="Segoe UI, Inter, system-ui, sans-serif" font-size="62" font-weight="800" fill="#F2F4F8" letter-spacing="-1.5">
-    Aegis<tspan fill="#22D3EE">Win</tspan>
+  <text x="292" y="138" font-family="Segoe UI, Inter, system-ui, sans-serif" font-size="60" font-weight="800" fill="#F2F4F8" letter-spacing="-1.5">
+    WinUtility <tspan fill="#22D3EE">DB</tspan>
   </text>
   <text x="294" y="182" font-family="Segoe UI, Inter, system-ui, sans-serif" font-size="22" font-weight="500" fill="#9AA5B5">
     Hardware-Aware Windows 10 &amp; 11 Precision Optimizer · Auditable Rust Core

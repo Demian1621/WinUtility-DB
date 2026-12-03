@@ -161,6 +161,7 @@ fn check_normalized(norm: &str, original_display: &str) -> Result<(), ProtectedP
         || path_is_within(trimmed, r"c:\windows\winsxs")
         || path_is_within(trimmed, r"c:\program files")
         || path_is_within(trimmed, r"c:\program files (x86)")
+        || path_is_within(trimmed, r"c:\programdata\winutilitydb")
         || path_is_within(trimmed, r"c:\programdata\aegiswin")
         || path_is_within(trimmed, r"c:\programdata\winforge")
     {

@@ -1,6 +1,6 @@
 ﻿<#
 .SYNOPSIS
-    AegisWin Custom Power Plans PowerShell CLI (power.ps1) — Windows PowerShell 5.1+
+    WinUtility DB Custom Power Plans PowerShell CLI (power.ps1) — Windows PowerShell 5.1+
     Consumes manifests/power_plans.json with strict Dry-Run by default, .pow backup,
     and identical CPU (X3D/Hybrid) / Laptop / Intel Arc guardrails as power_engine.rs.
 #>
@@ -54,7 +54,7 @@ $isDualX3d = ($cpuName -match '7900X3D|7950X3D|9900X3D|9950X3D')
 $hasBattery = [bool](Get-CimInstance Win32_Battery -ErrorAction SilentlyContinue)
 $hasArc = [bool](Get-CimInstance Win32_VideoController -ErrorAction SilentlyContinue | Where-Object { $_.Name -match 'Intel.*Arc' })
 
-Write-Host "=== AegisWin Power Engine CLI (DryRun=$IsDryRun | X3D=$isDualX3d | Laptop=$hasBattery | Arc=$hasArc) ===" -ForegroundColor Cyan
+Write-Host "=== WinUtility DB Power Engine CLI (DryRun=$IsDryRun | X3D=$isDualX3d | Laptop=$hasBattery | Arc=$hasArc) ===" -ForegroundColor Cyan
 
 if ($ListOnly) {
     foreach ($p in $manifest.plans) {
@@ -65,9 +65,9 @@ if ($ListOnly) {
     exit 0
 }
 
-$backupDir = Join-Path $env:LOCALAPPDATA "AegisWin\power_backups"
+$backupDir = Join-Path $env:LOCALAPPDATA "WinUtilityDB\power_backups"
 if (-not [string]::IsNullOrWhiteSpace($env:ProgramData)) {
-    $progBackup = Join-Path $env:ProgramData "AegisWin\power_backups"
+    $progBackup = Join-Path $env:ProgramData "WinUtilityDB\power_backups"
     if ($IsDryRun -and -not (Test-Path $progBackup)) {
         $backupDir = $progBackup
     } else {
@@ -101,7 +101,7 @@ if ($Rollback) {
 if ($CleanupOrphans) {
     $lines = powercfg.exe /list
     foreach ($line in $lines) {
-        if ($line -match '([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})' -and ($line -match '\[AegisWin\]' -or $line -match '\[WinForge\]') -and -not $line.TrimEnd().EndsWith('*')) {
+        if ($line -match '([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})' -and ($line -match '\[WinUtility DB\]' -or $line -match '\[AegisWin\]' -or $line -match '\[WinForge\]') -and -not $line.TrimEnd().EndsWith('*')) {
             $g = $matches[1]
             if ($IsDryRun) {
                 Write-Host "[DRY-RUN] powercfg /delete $g" -ForegroundColor DarkCyan

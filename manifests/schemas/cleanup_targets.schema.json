@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://aegiswin.dev/schemas/cleanup_targets.schema.json",
-  "title": "AegisWin Cleanup & Debloat Manifest",
+  "$id": "https://winutility-db.dev/schemas/cleanup_targets.schema.json",
+  "title": "WinUtility DB Cleanup & Debloat Manifest",
   "type": "object",
   "required": ["schema_version", "targets", "appx_catalog", "profile_presets"],
   "properties": {

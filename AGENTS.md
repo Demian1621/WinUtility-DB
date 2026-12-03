@@ -1,4 +1,4 @@
-# AegisWin — Project Guidelines (`AGENTS.md`)
+# WinUtility DB — Project Guidelines (`AGENTS.md`)
 
 ## Stack
 - **Workspace Rust (MSVC):** `stable-x86_64-pc-windows-msvc` (`rust-toolchain.toml`)
@@ -30,8 +30,8 @@ cargo test --workspace
 cargo test -p hardware-probe probe_system_smoke -- --nocapture
 cargo clippy --workspace --all-targets -- -D warnings
 npm --prefix ui run build
-cargo build --bin aegiswin
-cargo check -p aegiswin --features uac-admin
+cargo build --bin winutility-db
+cargo check -p winutility-db --features uac-admin
 ```
 
 ## Estado de Fases

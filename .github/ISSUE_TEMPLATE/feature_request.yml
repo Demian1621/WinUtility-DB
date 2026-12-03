@@ -7,7 +7,7 @@ body:
     id: summary
     attributes:
       label: Proposal Summary
-      description: Describe what you want to add or improve and why it helps AegisWin users.
+      description: Describe what you want to add or improve and why it helps WinUtility DB users.
     validations:
       required: true
   - type: textarea

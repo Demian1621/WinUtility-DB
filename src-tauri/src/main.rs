@@ -3,5 +3,5 @@
 
 fn main() {
     core_engine::win32_raii::harden_dll_search_order();
-    aegiswin::run();
+    winutility_db::run();
 }

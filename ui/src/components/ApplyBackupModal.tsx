@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { AlertTriangle, Check, ChevronDown, Code2, Loader2, ShieldCheck, SkipForward, X } from "lucide-react";
-import type { TweakDiffPreview } from "../types/aegiswin";
+import type { TweakDiffPreview } from "../types/winutility";
 import { previewTweakDiff } from "../lib/tauriBridge";
 import { tr, type LocaleDict } from "../lib/i18n";
 
@@ -178,7 +178,7 @@ export function ApplyBackupModal({
             </div>
           </button>
 
-          {/* Option 2: AegisWin Quick 1-Click Undo Backup */}
+          {/* Option 2: WinUtility DB Quick 1-Click Undo Backup */}
           <button
             type="button"
             onClick={() => setCreateBackup((v) => !v)}

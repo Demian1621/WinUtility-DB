@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { Search, SlidersHorizontal, Sparkles } from "lucide-react";
-import type { NavSection, ProfileDefinition, TweakDefinition } from "../types/aegiswin";
+import type { NavSection, ProfileDefinition, TweakDefinition } from "../types/winutility";
 import { tr, type LocaleDict } from "../lib/i18n";
 
 interface CommandPaletteProps {

@@ -581,7 +581,7 @@ $out = foreach ($p in $pts) {
 
 pub fn create_restore_point(label: &str, dry_run: bool) -> MaintenanceActionResult {
     let clean = crate::executor::sanitize_restore_point_label(label);
-    let desc = format!("AegisWin - {}", clean);
+    let desc = format!("WinUtility DB - {}", clean);
     if dry_run {
         return MaintenanceActionResult {
             action_id: "create_restore_point".into(),

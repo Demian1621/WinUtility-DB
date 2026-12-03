@@ -77,10 +77,13 @@ impl SessionSnapshot {
 fn migrate_legacy_winforge_backups(dst: &Path) {
     let mut legacy_dirs = Vec::new();
     if let Ok(program_data) = std::env::var("ProgramData") {
-        legacy_dirs.push(PathBuf::from(program_data).join("WinForge").join("backups"));
+        let base = PathBuf::from(&program_data);
+        legacy_dirs.push(base.join("WinForge").join("backups"));
+        legacy_dirs.push(base.join("AegisWin").join("backups"));
     }
     if let Some(local) = dirs::data_local_dir() {
         legacy_dirs.push(local.join("WinForge").join("backups"));
+        legacy_dirs.push(local.join("AegisWin").join("backups"));
     }
 
     for src in legacy_dirs {
@@ -115,7 +118,7 @@ fn migrate_legacy_winforge_backups(dst: &Path) {
 
 pub fn default_backup_dir() -> PathBuf {
     if let Ok(program_data) = std::env::var("ProgramData") {
-        let candidate = PathBuf::from(program_data).join("AegisWin").join("backups");
+        let candidate = PathBuf::from(program_data).join("WinUtilityDB").join("backups");
         if std::fs::create_dir_all(&candidate).is_ok() {
             let probe = candidate.join(".write_test");
             if std::fs::write(&probe, b"ok").is_ok() {
@@ -128,7 +131,7 @@ pub fn default_backup_dir() -> PathBuf {
 
     let local = dirs::data_local_dir()
         .unwrap_or_else(std::env::temp_dir)
-        .join("AegisWin")
+        .join("WinUtilityDB")
         .join("backups");
     let _ = std::fs::create_dir_all(&local);
     migrate_legacy_winforge_backups(&local);

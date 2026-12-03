@@ -1,14 +1,14 @@
 <div align="center">
 
-<img src="docs/assets/aegiswin-banner.svg" alt="AegisWin — Optimizador de Precisión para Windows 10/11" width="100%" />
+<img src="docs/assets/winutility-db-banner.svg" alt="WinUtility DB — Optimizador de Precisión para Windows 10/11" width="100%" />
 
 <p>
-  <a href="README.md">English</a> · <strong>Español</strong> · <a href="https://demian1621.github.io/AegisWin/">🌐 Sitio Web</a> · <a href="https://github.com/Demian1621/AegisWin/releases/latest">⬇️ Última Versión</a>
+  <a href="README.md">English</a> · <strong>Español</strong> · <a href="https://demian1621.github.io/WinUtility-DB/">🌐 Sitio Web</a> · <a href="https://github.com/Demian1621/WinUtility-DB/releases/latest">⬇️ Última Versión</a>
 </p>
 
 <p>
-  <a href="https://github.com/Demian1621/AegisWin/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/Demian1621/AegisWin/ci.yml?branch=main&style=flat-square&logo=githubactions&label=CI" alt="CI Status" /></a>
-  <a href="https://github.com/Demian1621/AegisWin/releases"><img src="https://img.shields.io/github/v/release/Demian1621/AegisWin?style=flat-square&color=06B6D4" alt="Latest Release" /></a>
+  <a href="https://github.com/Demian1621/WinUtility-DB/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/Demian1621/WinUtility-DB/ci.yml?branch=main&style=flat-square&logo=githubactions&label=CI" alt="CI Status" /></a>
+  <a href="https://github.com/Demian1621/WinUtility-DB/releases"><img src="https://img.shields.io/github/v/release/Demian1621/WinUtility-DB?style=flat-square&color=06B6D4" alt="Latest Release" /></a>
   <img src="https://img.shields.io/badge/Windows-10%20%7C%2011%20(x64)-0078D4?style=flat-square&logo=windows" alt="Windows 10/11" />
   <img src="https://img.shields.io/badge/Rust-Stable%20MSVC-DEA584?style=flat-square&logo=rust" alt="Rust" />
   <img src="https://img.shields.io/badge/Tauri-v2%20%2B%20React%2019-24C8DB?style=flat-square&logo=tauri" alt="Tauri v2" />
@@ -19,9 +19,9 @@
 
 ---
 
-**AegisWin** es un optimizador, debloater, gestor unificado de aplicaciones y creador de ISOs para **Windows 10 (22H2 / LTSC)** y **Windows 11 (23H2 / 24H2 / 25H2+)** construido en **Rust + Tauri v2 + React 19**.
+**WinUtility DB** es un optimizador, debloater, gestor unificado de aplicaciones y creador de ISOs para **Windows 10 (22H2 / LTSC)** y **Windows 11 (23H2 / 24H2 / 25H2+)** construido en **Rust + Tauri v2 + React 19**.
 
-A diferencia de scripts opacos o falsos "aceleradores de FPS", AegisWin detecta tu hardware real (`RtlGetVersion`, `CPUID`, `DXGI`, `SMBIOS`, `PCI AllocConfig`) y ejecuta cada cambio desde manifiestos JSON declarativos con **simulación Dry-Run**, **recuperación WAL ante cortes** y **Rollback atómico en 1 clic**.
+A diferencia de scripts opacos o falsos "aceleradores de FPS", WinUtility DB detecta tu hardware real (`RtlGetVersion`, `CPUID`, `DXGI`, `SMBIOS`, `PCI AllocConfig`) y ejecuta cada cambio desde manifiestos JSON declarativos con **simulación Dry-Run**, **recuperación WAL ante cortes** y **Rollback atómico en 1 clic**.
 
 ---
 
@@ -30,7 +30,7 @@ A diferencia de scripts opacos o falsos "aceleradores de FPS", AegisWin detecta 
 ### Opción 1 — Lanzador Dual en PowerShell (1 línea)
 
 ```powershell
-irm https://raw.githubusercontent.com/Demian1621/AegisWin/main/powershell/bootstrap.ps1 | iex
+irm https://raw.githubusercontent.com/Demian1621/WinUtility-DB/main/powershell/bootstrap.ps1 | iex
 ```
 
 `bootstrap.ps1` descarga y verifica el checksum contra `SHA256SUMS.txt` sobre TLS 1.2, o ejecuta la **TUI pura en PowerShell (`-NoBinary`)** leyendo los mismos `manifests/*.json`:
@@ -42,7 +42,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File powershell\bootstrap.ps1 -No
 
 ### Opción 2 — Ejecutable Portable
 
-Descargá `aegiswin-x86_64-windows.exe` desde [**GitHub Releases**](https://github.com/Demian1621/AegisWin/releases/latest) y verificá su hash SHA-256 con `SHA256SUMS.txt`.
+Descargá `winutility-db-x86_64-windows.exe` desde [**GitHub Releases**](https://github.com/Demian1621/WinUtility-DB/releases/latest) y verificá su hash SHA-256 con `SHA256SUMS.txt`.
 
 ---
 
@@ -84,10 +84,10 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 
 # 3. Ejecutar en modo desarrollo (Dry-Run seguro por defecto)
-cargo run --bin aegiswin
+cargo run --bin winutility-db
 
 # 4. Compilar binario standalone de producción (custom-protocol + UAC Admin)
-cargo build --release --bin aegiswin --features custom-protocol,uac-admin
+cargo build --release --bin winutility-db --features custom-protocol,uac-admin
 ```
 
 Consultá [docs/TESTING_MATRIX.md](docs/TESTING_MATRIX.md) para el checklist de validación en VM/hardware, [SECURITY.md](SECURITY.md) para política de seguridad y [CONTRIBUTING.md](CONTRIBUTING.md) para contribuir.

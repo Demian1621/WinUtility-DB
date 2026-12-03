@@ -1,6 +1,6 @@
 import esFallback from "@manifests/locales/es.json";
 import enFallback from "@manifests/locales/en.json";
-import type { TweakDefinition } from "../types/aegiswin";
+import type { TweakDefinition } from "../types/winutility";
 
 export type LocaleDict = Record<string, unknown>;
 

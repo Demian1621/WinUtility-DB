@@ -1,4 +1,4 @@
-name: AegisWin Release
+name: WinUtility DB Release
 
 on:
   push:
@@ -35,14 +35,14 @@ jobs:
       - uses: Swatinem/rust-cache@v2
 
       - name: Build Reproducible Release Binary (UAC Admin, no UPX)
-        run: cargo build --release --bin aegiswin --features custom-protocol,uac-admin
+        run: cargo build --release --bin winutility-db --features custom-protocol,uac-admin
 
       - name: Package Artifacts & Generate SHA256SUMS.txt
         shell: powershell
         run: |
           $ErrorActionPreference = "Stop"
           New-Item -ItemType Directory -Path dist -Force | Out-Null
-          Copy-Item "target/release/aegiswin.exe" "dist/aegiswin-x86_64-windows.exe"
+          Copy-Item "target/release/winutility-db.exe" "dist/winutility-db-x86_64-windows.exe"
           Copy-Item "powershell/bootstrap.ps1" "dist/bootstrap.ps1"
           Copy-Item "powershell/fallback-tui.ps1" "dist/fallback-tui.ps1"
           Copy-Item "powershell/clean.ps1" "dist/clean.ps1"
@@ -59,7 +59,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: |
-            dist/aegiswin-x86_64-windows.exe
+            dist/winutility-db-x86_64-windows.exe
             dist/bootstrap.ps1
             dist/fallback-tui.ps1
             dist/clean.ps1

@@ -1,6 +1,6 @@
-# Contributing to AegisWin
+# Contributing to WinUtility DB
 
-Thank you for your interest in improving **AegisWin**!
+Thank you for your interest in improving **WinUtility DB**!
 
 ## Engineering Rules
 
@@ -19,7 +19,7 @@ Before opening a Pull Request, verify all checks locally:
 npm --prefix ui run build
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
-cargo check -p aegiswin --features custom-protocol,uac-admin
+cargo check -p winutility-db --features custom-protocol,uac-admin
 ```
 
 See [AGENTS.md](AGENTS.md) for the complete architecture overview.

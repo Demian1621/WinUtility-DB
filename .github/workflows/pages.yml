@@ -1,4 +1,4 @@
-name: Deploy AegisWin Website to GitHub Pages
+name: Deploy WinUtility DB Website to GitHub Pages
 
 on:
   push:
