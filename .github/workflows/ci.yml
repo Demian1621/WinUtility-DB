@@ -126,11 +126,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Install cargo-deny
+        uses: taiki-e/install-action@cargo-deny
+
       - name: Cargo Deny (Licenses, Bans & Sources)
-        uses: EmbarkStudios/cargo-deny-action@v2
-        with:
-          command: check
-          command-arguments: --hide-inclusion-graph licenses bans sources
+        run: cargo deny check --hide-inclusion-graph licenses bans sources
 
       - name: RustSec Security Audit
         uses: rustsec/audit-check@v2
