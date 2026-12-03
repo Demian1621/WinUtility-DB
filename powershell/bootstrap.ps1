@@ -1,11 +1,14 @@
 <#
 .SYNOPSIS
-    WinUtility DB Dual Launcher (bootstrap.ps1) - Compatible with Windows PowerShell 5.1+
-    1) Standard Mode: Downloads portable Rust binary from GitHub Releases, verifies SHA-256, runs & cleans temp binary.
-    2) -NoBinary Mode: Runs pure PowerShell bilingual TUI reading the exact same manifests/*.json.
+    WinUtility DB Launcher (bootstrap.ps1) - Compatible with Windows PowerShell 5.1+
+    1) Portable Mode: Downloads portable Rust binary from GitHub Releases, verifies SHA-256, runs and cleans temp binary.
+    2) -Install Mode: Installs WinUtility DB to Program Files, adds Start Menu / Windows Search shortcut, and launches it.
+    3) -NoBinary Mode: Runs pure PowerShell bilingual TUI reading the exact same manifests/*.json.
 #>
 [CmdletBinding()]
 param(
+    [switch]$Install,
+    [switch]$Uninstall,
     [switch]$NoBinary,
     [switch]$DryRun,
     [string]$Repo = "Demian1621/WinUtility-DB",
@@ -94,6 +97,8 @@ if (-not $DryRun -and -not (Test-IsAdmin)) {
     }
 
     $argList = @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "`"$scriptPath`"")
+    if ($Install) { $argList += "-Install" }
+    if ($Uninstall) { $argList += "-Uninstall" }
     if ($NoBinary) { $argList += "-NoBinary" }
     if ($DryRun) { $argList += "-DryRun" }
     if (-not [string]::IsNullOrWhiteSpace($Repo)) { $argList += @("-Repo", "`"$Repo`"") }
@@ -110,20 +115,105 @@ if (-not $DryRun -and -not (Test-IsAdmin)) {
     exit 0
 }
 
-if (-not $NoBinary -and -not $DryRun) {
+function Remove-WinUtilityDbInstallation {
+    param([switch]$IsDryRun)
+    $dirs = @(
+        (Join-Path $env:ProgramFiles "WinUtility DB"),
+        (Join-Path $env:LOCALAPPDATA "Programs\WinUtility DB")
+    )
+    $shortcuts = @(
+        (Join-Path $env:ProgramData "Microsoft\Windows\Start Menu\Programs\WinUtility DB.lnk"),
+        (Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\WinUtility DB.lnk")
+    )
+    $regKeys = @(
+        "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\WinUtilityDB",
+        "HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\WinUtilityDB"
+    )
+    if ($IsDryRun) {
+        Write-Host "[DRY-RUN] Would remove WinUtility DB install directories, Start Menu shortcuts, and Uninstall registry entry" -ForegroundColor Yellow
+        return
+    }
+    foreach ($sc in $shortcuts) {
+        if (Test-Path $sc) { Remove-Item -Path $sc -Force -ErrorAction SilentlyContinue }
+    }
+    foreach ($d in $dirs) {
+        if (Test-Path $d) { Remove-Item -Path $d -Recurse -Force -ErrorAction SilentlyContinue }
+    }
+    foreach ($rk in $regKeys) {
+        if (Test-Path $rk) { Remove-Item -Path $rk -Recurse -Force -ErrorAction SilentlyContinue }
+    }
+    if ($uiLang -eq "es") {
+        Write-Host "[OK] WinUtility DB desinstalado del sistema y del Menu Inicio." -ForegroundColor Green
+    } else {
+        Write-Host "[OK] WinUtility DB uninstalled from system and Start Menu." -ForegroundColor Green
+    }
+}
+
+function Install-WinUtilityDbBinary {
+    param([string]$SourceExePath, [switch]$IsDryRun)
+    $installDir = Join-Path $env:ProgramFiles "WinUtility DB"
+    $targetExe = Join-Path $installDir "winutility-db.exe"
+    $startMenuLink = Join-Path $env:ProgramData "Microsoft\Windows\Start Menu\Programs\WinUtility DB.lnk"
+    $uninstallReg = "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\WinUtilityDB"
+
+    if ($IsDryRun) {
+        Write-Host "[DRY-RUN] Would install binary to $targetExe and create Start Menu shortcut $startMenuLink" -ForegroundColor Yellow
+        return $targetExe
+    }
+
+    New-Item -ItemType Directory -Path $installDir -Force | Out-Null
+    Copy-Item -Path $SourceExePath -Destination $targetExe -Force
+
+    $wsh = New-Object -ComObject WScript.Shell
+    $sc = $wsh.CreateShortcut($startMenuLink)
+    $sc.TargetPath = $targetExe
+    $sc.WorkingDirectory = $installDir
+    $sc.IconLocation = "$targetExe,0"
+    $sc.Description = "WinUtility DB - Windows 10/11 Precision Optimizer"
+    $sc.Save()
+
+    New-Item -Path $uninstallReg -Force | Out-Null
+    Set-ItemProperty -Path $uninstallReg -Name "DisplayName" -Value "WinUtility DB"
+    Set-ItemProperty -Path $uninstallReg -Name "DisplayVersion" -Value ($Version.TrimStart("v"))
+    Set-ItemProperty -Path $uninstallReg -Name "Publisher" -Value "WinUtility DB Contributors"
+    Set-ItemProperty -Path $uninstallReg -Name "DisplayIcon" -Value $targetExe
+    Set-ItemProperty -Path $uninstallReg -Name "InstallLocation" -Value $installDir
+    Set-ItemProperty -Path $uninstallReg -Name "NoModify" -Value 1 -Type DWord
+    Set-ItemProperty -Path $uninstallReg -Name "NoRepair" -Value 1 -Type DWord
+    $uninstCmd = "powershell.exe -NoProfile -ExecutionPolicy Bypass -Command `"Remove-Item -LiteralPath '$startMenuLink' -Force -ErrorAction SilentlyContinue; Remove-Item -LiteralPath '$installDir' -Recurse -Force -ErrorAction SilentlyContinue; Remove-Item -Path '$uninstallReg' -Recurse -Force -ErrorAction SilentlyContinue`""
+    Set-ItemProperty -Path $uninstallReg -Name "UninstallString" -Value $uninstCmd
+
+    if ($uiLang -eq "es") {
+        Write-Host "[OK] Instalado en $targetExe y registrado en el Menu Inicio (ya aparece en la busqueda de Windows)." -ForegroundColor Green
+    } else {
+        Write-Host "[OK] Installed to $targetExe and registered in Start Menu (indexed by Windows Search)." -ForegroundColor Green
+    }
+    return $targetExe
+}
+
+if ($Uninstall) {
+    Remove-WinUtilityDbInstallation -IsDryRun:$DryRun
+    exit 0
+}
+
+if (-not $NoBinary -and -not $Install -and -not $DryRun) {
     Write-Host ""
     if ($uiLang -eq "es") {
-        Write-Host "=== WinUtility DB Lanzador Dual ===" -ForegroundColor Cyan
-        Write-Host "1) Modo Estandar (Binario portable Rust + verificacion SHA-256)"
-        Write-Host "2) Modo Puro PowerShell TUI (-NoBinary, sin descargar .exe)"
-        $choice = Read-Host "Elegi una opcion [1/2] (Enter = 1)"
+        Write-Host "=== WinUtility DB Lanzador ===" -ForegroundColor Cyan
+        Write-Host "1) Ejecutar ahora (Binario portable Rust + verificacion SHA-256)"
+        Write-Host "2) Instalar en Windows (Program Files + acceso en Menu Inicio / Busqueda)"
+        Write-Host "3) Modo Puro PowerShell TUI (-NoBinary, sin descargar .exe)"
+        $choice = Read-Host "Elegi una opcion [1/2/3] (Enter = 1)"
     } else {
-        Write-Host "=== WinUtility DB Dual Launcher ===" -ForegroundColor Cyan
-        Write-Host "1) Standard Mode (Portable Rust binary + SHA-256 verification)"
-        Write-Host "2) Pure PowerShell TUI Mode (-NoBinary, zero .exe download)"
-        $choice = Read-Host "Choose an option [1/2] (Enter = 1)"
+        Write-Host "=== WinUtility DB Launcher ===" -ForegroundColor Cyan
+        Write-Host "1) Run now (Portable Rust binary + SHA-256 verification)"
+        Write-Host "2) Install to Windows (Program Files + Start Menu / Windows Search shortcut)"
+        Write-Host "3) Pure PowerShell TUI Mode (-NoBinary, zero .exe download)"
+        $choice = Read-Host "Choose an option [1/2/3] (Enter = 1)"
     }
     if ($choice -eq "2") {
+        $Install = $true
+    } elseif ($choice -eq "3") {
         $NoBinary = $true
     }
 }
@@ -189,6 +279,9 @@ $sumsPath = Join-Path $tempDir $sumsName
 try {
     if ($DryRun) {
         Write-Host "[DRY-RUN] Would download $releaseBase/$exeName and verify against $sumsName" -ForegroundColor Yellow
+        if ($Install) {
+            $null = Install-WinUtilityDbBinary -SourceExePath $exePath -IsDryRun
+        }
         exit 0
     }
 
@@ -203,6 +296,11 @@ try {
     $actualHash = Assert-DownloadedSha256 -SumsFile $sumsPath -FilePath $exePath -AssetName $exeName
 
     Write-Host "[OK] SHA-256 verified: $actualHash" -ForegroundColor Green
+    if ($Install) {
+        $installedExe = Install-WinUtilityDbBinary -SourceExePath $exePath
+        Start-Process -FilePath $installedExe
+        exit 0
+    }
     $proc = Start-Process -FilePath $exePath -Wait -PassThru
     exit $proc.ExitCode
 } finally {

@@ -57,7 +57,7 @@ Download `winutility-db-x86_64-windows.exe` from [**GitHub Releases**](https://g
 | **Power Engine & Deep Hardware** | 10 hardware-calibrated power schemes (`.pow` backup before apply), automatic AC/DC & game-boost switcher, **Laptop Shield** (blocks `Ultimate Performance` / `powercfg -h off` on laptops), **Intel Arc ASPM** protection, 3-mode MPO, CPU Boost mode, PCIe MSI, and OLED idle guardrail. |
 | **Windows Update & Repairs** | Selective Windows Update pause/deferral profiles, strict **GPU driver block** via WU policies, 7 SFC/DISM/network repair workflows, Windows Features toggles, GPU shader cleaner, and 14 classic Windows control panels. |
 | **ISO Studio (`iso-studio`)** | Streaming SHA-256 verification, hardened `autounattend.xml` generator (SAM username sanitization, TPM/MS-Account bypass options), and offline `DISM / oscdimg` builder protecting WebView2 and Game Bar. |
-| **Snapshots + WAL Rollback** | Optional Windows System Restore Point + atomic JSON snapshot backups (`Write-Through` + `MoveFileExW`), startup crash recovery banner (WAL), and non-destructive migration from legacy `%ProgramData%\WinForge\backups`. |
+| **Snapshots + WAL Rollback** | Optional Windows System Restore Point + atomic JSON snapshot backups (`Write-Through` + `MoveFileExW`), startup crash recovery banner (WAL), and atomic 1-click full restore from `%ProgramData%\WinUtilityDB\backups`. |
 
 ---
 
