@@ -1,6 +1,6 @@
-﻿<#
+<#
 .SYNOPSIS
-    WinUtility DB Pure PowerShell Fallback TUI (fallback-tui.ps1) — Windows PowerShell 5.1+
+    WinUtility DB Pure PowerShell Fallback TUI (fallback-tui.ps1) - Windows PowerShell 5.1+
     Reads the exact same manifests/tweaks.json, profiles.json and locales/*.json as the Rust engine.
 #>
 [CmdletBinding()]

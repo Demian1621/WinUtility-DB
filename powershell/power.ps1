@@ -1,6 +1,6 @@
-﻿<#
+<#
 .SYNOPSIS
-    WinUtility DB Custom Power Plans PowerShell CLI (power.ps1) — Windows PowerShell 5.1+
+    WinUtility DB Custom Power Plans PowerShell CLI (power.ps1) - Windows PowerShell 5.1+
     Consumes manifests/power_plans.json with strict Dry-Run by default, .pow backup,
     and identical CPU (X3D/Hybrid) / Laptop / Intel Arc guardrails as power_engine.rs.
 #>

@@ -1,6 +1,6 @@
-﻿<#
+<#
 .SYNOPSIS
-    WinUtility DB Dual Launcher (bootstrap.ps1) — Compatible with Windows PowerShell 5.1+
+    WinUtility DB Dual Launcher (bootstrap.ps1) - Compatible with Windows PowerShell 5.1+
     1) Standard Mode: Downloads portable Rust binary from GitHub Releases, verifies SHA-256, runs & cleans temp binary.
     2) -NoBinary Mode: Runs pure PowerShell bilingual TUI reading the exact same manifests/*.json.
 #>
@@ -158,7 +158,17 @@ if ($NoBinary) {
         $verified = Assert-DownloadedSha256 -SumsFile $sumsPath -FilePath $tempPs -AssetName $tuiName
         Write-Host "[OK] fallback-tui.ps1 SHA-256 verified: $verified" -ForegroundColor Green
 
-        $params = @{ Lang = $uiLang }
+        $manifestTemp = Join-Path $tempDir "manifests"
+        $localesTemp = Join-Path $manifestTemp "locales"
+        New-Item -ItemType Directory -Path $localesTemp -Force | Out-Null
+        $rawRef = if ($Version -eq "latest") { "main" } else { $Version }
+        $rawManifestBase = "https://raw.githubusercontent.com/$Repo/$rawRef/manifests"
+        Invoke-WebRequest -Uri "$rawManifestBase/tweaks.json" -OutFile (Join-Path $manifestTemp "tweaks.json") -UseBasicParsing
+        Invoke-WebRequest -Uri "$rawManifestBase/profiles.json" -OutFile (Join-Path $manifestTemp "profiles.json") -UseBasicParsing
+        Invoke-WebRequest -Uri "$rawManifestBase/locales/es.json" -OutFile (Join-Path $localesTemp "es.json") -UseBasicParsing
+        Invoke-WebRequest -Uri "$rawManifestBase/locales/en.json" -OutFile (Join-Path $localesTemp "en.json") -UseBasicParsing
+
+        $params = @{ Lang = $uiLang; ManifestDir = $manifestTemp }
         if ($DryRun) { $params["DryRun"] = $true }
         & $tempPs @params
     } finally {

@@ -97,6 +97,10 @@ jobs:
             "powershell/power.ps1"
           )
           foreach ($f in $scripts) {
+            $rawBytes = [System.IO.File]::ReadAllBytes((Resolve-Path $f).Path)
+            if ($rawBytes.Length -ge 3 -and $rawBytes[0] -eq 0xEF -and $rawBytes[1] -eq 0xBB -and $rawBytes[2] -eq 0xBF) {
+              throw "UTF-8 BOM detected in $f (breaks Windows PowerShell 5.1 irm | iex)"
+            }
             $tokens = $null
             $errs = $null
             [void][System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $f).Path, [ref]$tokens, [ref]$errs)

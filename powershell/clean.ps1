@@ -1,6 +1,6 @@
-﻿<#
+<#
 .SYNOPSIS
-    WinUtility DB Cleanup & Debloat PowerShell CLI (clean.ps1) — Windows PowerShell 5.1+
+    WinUtility DB Cleanup & Debloat PowerShell CLI (clean.ps1) - Windows PowerShell 5.1+
     Consumes the shared declarative manifests/cleanup_targets.json with strict Dry-Run by default
     and identical ProtectedPaths & ReparsePoint guardrails as the Rust cleanup-engine crate.
 #>
