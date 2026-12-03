@@ -1,0 +1,648 @@
+{
+  "schema_version": "1.0.0",
+  "targets": [
+    {
+      "id": "user_temp",
+      "category": "temp_routine",
+      "level": 1,
+      "risk_level": "safe",
+      "default_selected": true,
+      "requires_admin": false,
+      "requires_service_stop": [],
+      "paths": ["%TEMP%", "%LOCALAPPDATA%\\Temp"],
+      "min_age_hours": 24,
+      "skip_reparse_points": true,
+      "special_kind": null,
+      "i18n": {
+        "es": {
+          "name": "Temporales de Usuario",
+          "info_drawer": "Limpia %TEMP% y %LOCALAPPDATA%\\Temp omitiendo archivos bloqueados o modificados en las últimas 24 h para no romper instaladores activos."
+        },
+        "en": {
+          "name": "User Temporary Files",
+          "info_drawer": "Cleans %TEMP% and %LOCALAPPDATA%\\Temp while skipping locked files or anything modified in the last 24h to keep active installers safe."
+        }
+      }
+    },
+    {
+      "id": "system_temp",
+      "category": "temp_routine",
+      "level": 1,
+      "risk_level": "safe",
+      "default_selected": true,
+      "requires_admin": true,
+      "requires_service_stop": [],
+      "paths": ["C:\\Windows\\Temp"],
+      "min_age_hours": 24,
+      "skip_reparse_points": true,
+      "special_kind": null,
+      "i18n": {
+        "es": {
+          "name": "Temporales del Sistema (Windows\\Temp)",
+          "info_drawer": "Requiere Administrador. Borra únicamente contenido interno con más de 24 h sin eliminar jamás la carpeta raíz."
+        },
+        "en": {
+          "name": "System Temporary Files (Windows\\Temp)",
+          "info_drawer": "Requires Administrator privileges. Deletes interior files older than 24h without ever removing the root folder."
+        }
+      }
+    },
+    {
+      "id": "wer_reports",
+      "category": "temp_routine",
+      "level": 1,
+      "risk_level": "safe",
+      "default_selected": true,
+      "requires_admin": false,
+      "requires_service_stop": [],
+      "paths": [
+        "%LOCALAPPDATA%\\Microsoft\\Windows\\WER",
+        "C:\\ProgramData\\Microsoft\\Windows\\WER"
+      ],
+      "min_age_hours": 0,
+      "skip_reparse_points": true,
+      "special_kind": null,
+      "i18n": {
+        "es": {
+          "name": "Reportes de Errores de Windows (WER)",
+          "info_drawer": "Libera informes y volcados antiguos de Windows Error Reporting acumulados tras cierres inesperados."
+        },
+        "en": {
+          "name": "Windows Error Reports (WER)",
+          "info_drawer": "Clears accumulated Windows Error Reporting crash logs and diagnostic dumps."
+        }
+      }
+    },
+    {
+      "id": "minidump_memory_dump",
+      "category": "temp_routine",
+      "level": 1,
+      "risk_level": "safe",
+      "default_selected": true,
+      "requires_admin": true,
+      "requires_service_stop": [],
+      "paths": ["C:\\Windows\\Minidump", "C:\\Windows\\MEMORY.DMP"],
+      "min_age_hours": 0,
+      "skip_reparse_points": true,
+      "special_kind": "minidump",
+      "i18n": {
+        "es": {
+          "name": "Volcados de Memoria / BSOD",
+          "info_drawer": "Elimina C:\\Windows\\Minidump y MEMORY.DMP. Muestra la fecha del último pantallazo azul (BSOD) antes de borrar por si estás diagnosticando un fallo."
+        },
+        "en": {
+          "name": "Memory Dumps / BSOD",
+          "info_drawer": "Cleans C:\\Windows\\Minidump and MEMORY.DMP. Displays the latest BSOD timestamp beforehand in case you are still troubleshooting a crash."
+        }
+      }
+    },
+    {
+      "id": "delivery_optimization",
+      "category": "temp_routine",
+      "level": 1,
+      "risk_level": "safe",
+      "default_selected": true,
+      "requires_admin": true,
+      "requires_service_stop": ["DoSvc"],
+      "paths": [
+        "%LOCALAPPDATA%\\Microsoft\\Windows\\DeliveryOptimization\\Cache",
+        "C:\\Windows\\ServiceProfiles\\NetworkService\\AppData\\Local\\Microsoft\\Windows\\DeliveryOptimization\\Cache"
+      ],
+      "min_age_hours": 0,
+      "skip_reparse_points": true,
+      "special_kind": null,
+      "i18n": {
+        "es": {
+          "name": "Caché de Delivery Optimization",
+          "info_drawer": "Detiene temporalmente DoSvc con restauración automática (RAII Drop) y vacía la caché de distribución P2P de Usuario y NetworkService."
+        },
+        "en": {
+          "name": "Delivery Optimization Cache",
+          "info_drawer": "Safely stops DoSvc via RAII service guard, cleans User and NetworkService Delivery Optimization caches, and restores the service state."
+        }
+      }
+    },
+    {
+      "id": "thumbnail_cache",
+      "category": "temp_routine",
+      "level": 1,
+      "risk_level": "safe",
+      "default_selected": false,
+      "requires_admin": false,
+      "requires_service_stop": [],
+      "paths": ["%LOCALAPPDATA%\\Microsoft\\Windows\\Explorer"],
+      "min_age_hours": 0,
+      "skip_reparse_points": true,
+      "special_kind": "thumbnail_cache",
+      "i18n": {
+        "es": {
+          "name": "Caché de Miniaturas e Iconos",
+          "info_drawer": "Borra Explorer\\thumbcache_*.db (opcional). Windows regenera las miniaturas automáticamente sin pérdida de datos."
+        },
+        "en": {
+          "name": "Thumbnails & Icon Cache",
+          "info_drawer": "Removes Explorer\\thumbcache_*.db files (optional). Windows rebuilds thumbnails automatically with zero data loss."
+        }
+      }
+    },
+    {
+      "id": "inet_cache_legacy",
+      "category": "temp_routine",
+      "level": 1,
+      "risk_level": "safe",
+      "default_selected": true,
+      "requires_admin": false,
+      "requires_service_stop": [],
+      "paths": ["%LOCALAPPDATA%\\Microsoft\\Windows\\INetCache"],
+      "min_age_hours": 0,
+      "skip_reparse_points": true,
+      "special_kind": null,
+      "i18n": {
+        "es": {
+          "name": "Caché Internet Legacy (INetCache)",
+          "info_drawer": "Limpia únicamente archivos temporales web de WinINet; nunca toca cookies, contraseñas ni sesiones."
+        },
+        "en": {
+          "name": "Legacy Internet Cache (INetCache)",
+          "info_drawer": "Deletes temporary WinINet web cache files only; never touches cookies, credentials or saved sessions."
+        }
+      }
+    },
+    {
+      "id": "recycle_bin",
+      "category": "temp_routine",
+      "level": 1,
+      "risk_level": "safe",
+      "default_selected": false,
+      "requires_admin": false,
+      "requires_service_stop": [],
+      "paths": [],
+      "min_age_hours": 0,
+      "skip_reparse_points": true,
+      "special_kind": "recycle_bin",
+      "i18n": {
+        "es": {
+          "name": "Papelera de Reciclaje (API Nativa)",
+          "info_drawer": "Muestra el tamaño exacto mediante SHQueryRecycleBinW y vacía vía SHEmptyRecycleBinW. Desmarcada por defecto en modo conservador."
+        },
+        "en": {
+          "name": "Recycle Bin (Native Win32 API)",
+          "info_drawer": "Reports exact size via SHQueryRecycleBinW and empties using SHEmptyRecycleBinW. Unchecked by default in conservative mode."
+        }
+      }
+    },
+    {
+      "id": "win_update_cache",
+      "category": "system_deep",
+      "level": 2,
+      "risk_level": "moderate",
+      "default_selected": false,
+      "requires_admin": true,
+      "requires_service_stop": ["wuauserv", "bits"],
+      "paths": ["C:\\Windows\\SoftwareDistribution\\Download"],
+      "min_age_hours": 0,
+      "skip_reparse_points": true,
+      "special_kind": "win_update_cache",
+      "i18n": {
+        "es": {
+          "name": "Caché de Windows Update",
+          "info_drawer": "Detiene temporalmente wuauserv y bits (restauración automática RAII Drop) para vaciar SoftwareDistribution\\Download si no hay reinicio pendiente, sin eliminar parches ya instalados."
+        },
+        "en": {
+          "name": "Windows Update Cache",
+          "info_drawer": "Temporarily stops wuauserv and bits (with RAII Drop restore guard) to empty SoftwareDistribution\\Download when no reboot is pending, preserving installed patches."
+        }
+      }
+    },
+    {
+      "id": "browser_caches",
+      "category": "browsers_apps",
+      "level": 2,
+      "risk_level": "moderate",
+      "default_selected": false,
+      "requires_admin": false,
+      "requires_service_stop": [],
+      "paths": [],
+      "min_age_hours": 0,
+      "skip_reparse_points": true,
+      "special_kind": "browsers_multi",
+      "i18n": {
+        "es": {
+          "name": "Cachés de Navegadores (Multi-perfil)",
+          "info_drawer": "Limpia solo Cache, Code Cache, GPUCache y cache2\\entries de Chrome, Edge, Brave, Firefox, Vivaldi, Zen y LibreWolf si están cerrados. Prohibido tocar Cookies, Login Data, Bookmarks o History."
+        },
+        "en": {
+          "name": "Multi-Profile Browser Caches",
+          "info_drawer": "Cleans only Cache, Code Cache, GPUCache and cache2\\entries for Chrome, Edge, Brave, Firefox, Vivaldi, Zen and LibreWolf when closed. Never touches Cookies, Login Data, Bookmarks or History."
+        }
+      }
+    },
+    {
+      "id": "heavy_apps_cache",
+      "category": "browsers_apps",
+      "level": 2,
+      "risk_level": "moderate",
+      "default_selected": false,
+      "requires_admin": false,
+      "requires_service_stop": [],
+      "paths": [],
+      "min_age_hours": 0,
+      "skip_reparse_points": true,
+      "special_kind": "heavy_apps",
+      "i18n": {
+        "es": {
+          "name": "Cachés de Apps Pesadas (Discord / Spotify / Steam / Epic / VS Code)",
+          "info_drawer": "Purga opcional de cachés web pesadas (Discord, Spotify Browser\\Cache, Steam htmlcache, Epic webcache, VS Code CachedData). Omite apps que estén abiertas y conserva descargas offline de Spotify."
+        },
+        "en": {
+          "name": "Heavy App Caches (Discord / Spotify / Steam / Epic / VS Code)",
+          "info_drawer": "Opt-in purge of heavy web/CEF caches (Discord, Spotify Browser\\Cache, Steam htmlcache, Epic webcache, VS Code CachedData). Skips running apps and preserves Spotify offline downloads."
+        }
+      }
+    },
+    {
+      "id": "dev_build_caches",
+      "category": "dev_tools",
+      "level": 2,
+      "risk_level": "moderate",
+      "default_selected": false,
+      "requires_admin": false,
+      "requires_service_stop": [],
+      "paths": [],
+      "min_age_hours": 0,
+      "skip_reparse_points": true,
+      "special_kind": "dev_caches",
+      "i18n": {
+        "es": {
+          "name": "Cachés de Compilación Dev (npm / pip / Cargo / NuGet)",
+          "info_drawer": "Limpia cachés locales de paquetes de desarrollo agrupadas (npm-cache, pip\\Cache, .cargo\\registry\\cache y NuGet v3-cache). Ideal para Creadores / Dev."
+        },
+        "en": {
+          "name": "Developer Package Caches (npm / pip / Cargo / NuGet)",
+          "info_drawer": "Cleans grouped local developer package caches (npm-cache, pip\\Cache, .cargo\\registry\\cache and NuGet v3-cache)."
+        }
+      }
+    },
+    {
+      "id": "hiberfil_desktop",
+      "category": "system_deep",
+      "level": 2,
+      "risk_level": "moderate",
+      "default_selected": false,
+      "requires_admin": true,
+      "requires_service_stop": [],
+      "paths": [],
+      "min_age_hours": 0,
+      "skip_reparse_points": true,
+      "special_kind": "hiberfil_desktop",
+      "i18n": {
+        "es": {
+          "name": "Eliminar hiberfil.sys (Solo Desktop)",
+          "info_drawer": "Ejecuta powercfg -h off para liberar varios GB de hibernación en PCs de escritorio. Bloqueado automáticamente en Laptops por Escudo Laptop."
+        },
+        "en": {
+          "name": "Remove hiberfil.sys (Desktop Only)",
+          "info_drawer": "Runs powercfg -h off to reclaim multi-GB hibernation storage on desktop PCs. Automatically blocked on laptops by Laptop Shield."
+        }
+      }
+    },
+    {
+      "id": "shader_caches_hw",
+      "category": "shaders_diagnostic",
+      "level": 3,
+      "risk_level": "diagnostic",
+      "default_selected": false,
+      "requires_admin": false,
+      "requires_service_stop": [],
+      "paths": [],
+      "min_age_hours": 0,
+      "skip_reparse_points": true,
+      "special_kind": "shader_cache",
+      "i18n": {
+        "es": {
+          "name": "Reiniciar Caché de Shaders (Solo si hay stuttering tras actualizar drivers)",
+          "info_drawer": "Solo diagnóstico — nunca parte de limpieza rutinaria. Filtrado según tu GPU real (DirectX, NVIDIA DX/GL/Compute, AMD Dx/Dxc/Vk, Intel, Vulkan)."
+        },
+        "en": {
+          "name": "Reset GPU Shader Cache (Only if stuttering after driver updates)",
+          "info_drawer": "Diagnostic only — never run in routine cleanups. Filtered to your detected GPU hardware (DirectX, NVIDIA, AMD, Intel, Vulkan)."
+        }
+      }
+    }
+  ],
+  "appx_catalog": [
+    {
+      "id": "candy_crush",
+      "tier": 1,
+      "patterns": ["king.com.CandyCrush", "king.com.BubbleWitch", "king.com.FarmHeroes"],
+      "default_selected": true,
+      "onedrive_sync_guard": false,
+      "policy_actions": [],
+      "i18n": {
+        "es": { "name": "Juegos Patrocinados (Candy Crush / King)", "desc": "Juegos promocionales preinstalados en imágenes estándar de Windows." },
+        "en": { "name": "Sponsored Games (Candy Crush / King)", "desc": "Promotional preinstalled King games bundled with stock Windows." }
+      }
+    },
+    {
+      "id": "solitaire",
+      "tier": 1,
+      "patterns": ["Microsoft.MicrosoftSolitaireCollection"],
+      "default_selected": true,
+      "onedrive_sync_guard": false,
+      "policy_actions": [],
+      "i18n": {
+        "es": { "name": "Microsoft Solitaire Collection", "desc": "Colección de solitario con publicidad integrada." },
+        "en": { "name": "Microsoft Solitaire Collection", "desc": "Ad-supported preinstalled solitaire game suite." }
+      }
+    },
+    {
+      "id": "bing_suite",
+      "tier": 1,
+      "patterns": ["Microsoft.BingNews", "Microsoft.BingWeather", "Microsoft.BingFinance", "Microsoft.BingSports", "Microsoft.BingSearch"],
+      "default_selected": true,
+      "onedrive_sync_guard": false,
+      "policy_actions": [],
+      "i18n": {
+        "es": { "name": "Suite MSN / Bing (Noticias, Clima, Finanzas)", "desc": "Apps de feeds MSN y telemetría Bing en segundo plano." },
+        "en": { "name": "MSN / Bing Suite (News, Weather, Finance)", "desc": "Background MSN news, weather and finance feed apps." }
+      }
+    },
+    {
+      "id": "clipchamp",
+      "tier": 1,
+      "patterns": ["Clipchamp.Clipchamp"],
+      "default_selected": true,
+      "onedrive_sync_guard": false,
+      "policy_actions": [],
+      "i18n": {
+        "es": { "name": "Clipchamp", "desc": "Editor de video web preinstalado con cuentas y anuncios freemium." },
+        "en": { "name": "Clipchamp", "desc": "Preinstalled web-based video editor with cloud upsells." }
+      }
+    },
+    {
+      "id": "tips_getstarted",
+      "tier": 1,
+      "patterns": ["Microsoft.Getstarted"],
+      "default_selected": true,
+      "onedrive_sync_guard": false,
+      "policy_actions": [],
+      "i18n": {
+        "es": { "name": "Sugerencias (Tips / Get Started)", "desc": "App de tutoriales y notificaciones de bienvenida." },
+        "en": { "name": "Microsoft Tips (Get Started)", "desc": "Onboarding tutorials and Windows promo notifications." }
+      }
+    },
+    {
+      "id": "feedback_hub",
+      "tier": 1,
+      "patterns": ["Microsoft.WindowsFeedbackHub"],
+      "default_selected": true,
+      "onedrive_sync_guard": false,
+      "policy_actions": [],
+      "i18n": {
+        "es": { "name": "Centro de Opiniones (Feedback Hub)", "desc": "Envío manual/automático de diagnósticos y reportes a Microsoft." },
+        "en": { "name": "Feedback Hub", "desc": "Diagnostic and feedback reporting client." }
+      }
+    },
+    {
+      "id": "people",
+      "tier": 1,
+      "patterns": ["Microsoft.People"],
+      "default_selected": true,
+      "onedrive_sync_guard": false,
+      "policy_actions": [],
+      "i18n": {
+        "es": { "name": "Contactos (Microsoft People)", "desc": "Libreta de contactos heredada integrada con cuentas MS." },
+        "en": { "name": "Microsoft People", "desc": "Legacy contacts integration app." }
+      }
+    },
+    {
+      "id": "get_help",
+      "tier": 1,
+      "patterns": ["Microsoft.GetHelp"],
+      "default_selected": true,
+      "onedrive_sync_guard": false,
+      "policy_actions": [],
+      "i18n": {
+        "es": { "name": "Obtener Ayuda (Get Help)", "desc": "Asistente web de soporte técnico de Windows." },
+        "en": { "name": "Get Help", "desc": "Web-wrapped Windows support troubleshooter." }
+      }
+    },
+    {
+      "id": "3d_viewer_mixed_reality",
+      "tier": 1,
+      "patterns": ["Microsoft.Microsoft3DViewer", "Microsoft.MixedReality.Portal"],
+      "default_selected": true,
+      "onedrive_sync_guard": false,
+      "policy_actions": [],
+      "i18n": {
+        "es": { "name": "Visor 3D y Mixed Reality Portal", "desc": "Visores heredados 3D y VR Windows Mixed Reality discontinuados." },
+        "en": { "name": "3D Viewer & Mixed Reality Portal", "desc": "Legacy 3D viewer and deprecated Windows Mixed Reality portal." }
+      }
+    },
+    {
+      "id": "cortana",
+      "tier": 1,
+      "patterns": ["Microsoft.549981C3F5F10"],
+      "default_selected": true,
+      "onedrive_sync_guard": false,
+      "policy_actions": [],
+      "i18n": {
+        "es": { "name": "Cortana (Windows 10 / 11 Legacy)", "desc": "Paquete AppX heredado de asistente de voz Cortana." },
+        "en": { "name": "Cortana (Legacy AppX)", "desc": "Legacy Cortana assistant AppX package." }
+      }
+    },
+    {
+      "id": "dev_home",
+      "tier": 1,
+      "patterns": ["Microsoft.Windows.DevHome"],
+      "default_selected": true,
+      "onedrive_sync_guard": false,
+      "policy_actions": [],
+      "i18n": {
+        "es": { "name": "Dev Home", "desc": "Panel de Microsoft con servicios y widgets en segundo plano." },
+        "en": { "name": "Dev Home", "desc": "Microsoft dashboard app with background widget providers." }
+      }
+    },
+    {
+      "id": "quick_assist_family",
+      "tier": 2,
+      "patterns": ["MicrosoftCorporationII.QuickAssist", "MicrosoftCorporationII.MicrosoftFamily"],
+      "default_selected": false,
+      "onedrive_sync_guard": false,
+      "policy_actions": [],
+      "i18n": {
+        "es": { "name": "Asistencia Rápida y Family Safety", "desc": "Utilidades de soporte remoto y control parental en segundo plano. Opcional." },
+        "en": { "name": "Quick Assist & Family Safety", "desc": "Preinstalled remote help and Microsoft Family client. Optional." }
+      }
+    },
+    {
+      "id": "phone_link",
+      "tier": 2,
+      "patterns": ["Microsoft.YourPhone"],
+      "default_selected": false,
+      "onedrive_sync_guard": false,
+      "policy_actions": [],
+      "i18n": {
+        "es": { "name": "Enlace Móvil (Phone Link)", "desc": "Sincroniza notificaciones, SMS y llamadas con tu teléfono. Opcional." },
+        "en": { "name": "Phone Link", "desc": "Syncs phone notifications, SMS and calls. Optional." }
+      }
+    },
+    {
+      "id": "teams_consumer",
+      "tier": 2,
+      "patterns": ["MSTeams"],
+      "default_selected": false,
+      "onedrive_sync_guard": false,
+      "policy_actions": [],
+      "i18n": {
+        "es": { "name": "Microsoft Teams (Consumo)", "desc": "Cliente Teams personal preinstalado con arranque automático en Win11." },
+        "en": { "name": "Microsoft Teams (Consumer)", "desc": "Preinstalled personal Teams client." }
+      }
+    },
+    {
+      "id": "onedrive_appx",
+      "tier": 2,
+      "patterns": ["Microsoft.OneDrive", "Microsoft.OneDriveSync"],
+      "default_selected": false,
+      "onedrive_sync_guard": true,
+      "policy_actions": [],
+      "i18n": {
+        "es": { "name": "Microsoft OneDrive (Con Escudo de Archivos)", "desc": "Se bloquea la eliminación automática si detecta archivos locales sincronizados en %USERPROFILE%\\OneDrive." },
+        "en": { "name": "Microsoft OneDrive (File Guard)", "desc": "Automatic removal is blocked whenever local files exist inside %USERPROFILE%\\OneDrive." }
+      }
+    },
+    {
+      "id": "outlook_new",
+      "tier": 2,
+      "patterns": ["Microsoft.OutlookForWindows", "microsoft.windowscommunicationsapps"],
+      "default_selected": false,
+      "onedrive_sync_guard": false,
+      "policy_actions": [],
+      "i18n": {
+        "es": { "name": "Outlook New / Correo y Calendario", "desc": "Cliente de correo web PWA de Microsoft con anuncios." },
+        "en": { "name": "Outlook New / Mail & Calendar", "desc": "Microsoft PWA web-wrapped mail client." }
+      }
+    },
+    {
+      "id": "paint3d_maps_notes",
+      "tier": 2,
+      "patterns": ["Microsoft.WindowsMaps"],
+      "default_selected": false,
+      "onedrive_sync_guard": false,
+      "policy_actions": [],
+      "i18n": {
+        "es": { "name": "Mapas de Windows", "desc": "Aplicación opcional de mapas offline de Microsoft (Paint y Notas Rápidas permanecen protegidos)." },
+        "en": { "name": "Windows Maps", "desc": "Optional Microsoft offline maps app (Paint and Sticky Notes stay untouched)." }
+      }
+    },
+    {
+      "id": "copilot_ai",
+      "tier": 3,
+      "patterns": ["Microsoft.Copilot"],
+      "default_selected": false,
+      "onedrive_sync_guard": false,
+      "policy_actions": [
+        { "path": "SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsCopilot", "name": "TurnOffWindowsCopilot", "dword": 1 }
+      ],
+      "i18n": {
+        "es": { "name": "Windows Copilot (Paquete + Política)", "desc": "Desinstala el paquete AppX de Copilot y aplica TurnOffWindowsCopilot=1 en el registro." },
+        "en": { "name": "Windows Copilot (Package + Policy)", "desc": "Removes Copilot AppX package and writes TurnOffWindowsCopilot=1 policy." }
+      }
+    },
+    {
+      "id": "windows_recall_ai",
+      "tier": 3,
+      "patterns": [],
+      "default_selected": false,
+      "onedrive_sync_guard": false,
+      "policy_actions": [
+        { "path": "SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsAI", "name": "DisableAIDataAnalysis", "dword": 1 }
+      ],
+      "i18n": {
+        "es": { "name": "Windows Recall / Análisis IA", "desc": "Bloquea capturas automáticas de Windows Recall mediante DisableAIDataAnalysis=1." },
+        "en": { "name": "Windows Recall / AI Snapshots", "desc": "Blocks Windows Recall automatic screen indexing via DisableAIDataAnalysis=1." }
+      }
+    },
+    {
+      "id": "widgets_webexperience",
+      "tier": 3,
+      "patterns": ["MicrosoftWindows.Client.WebExperience", "Microsoft.WidgetsPlatformRuntime"],
+      "default_selected": false,
+      "onedrive_sync_guard": false,
+      "policy_actions": [
+        { "path": "SOFTWARE\\Policies\\Microsoft\\Dsh", "name": "AllowNewsAndInterests", "dword": 0 }
+      ],
+      "i18n": {
+        "es": { "name": "Widgets de Windows 11 (WebExperiencePack)", "desc": "Elimina el paquete de Widgets y deshabilita AllowNewsAndInterests=0 para ahorrar RAM en segundo plano." },
+        "en": { "name": "Windows 11 Widgets (WebExperiencePack)", "desc": "Removes Widgets package and sets AllowNewsAndInterests=0 to eliminate background feed RAM usage." }
+      }
+    },
+    {
+      "id": "start_spotlight_ads",
+      "tier": 3,
+      "patterns": [],
+      "default_selected": false,
+      "onedrive_sync_guard": false,
+      "policy_actions": [
+        { "path": "SOFTWARE\\Policies\\Microsoft\\Windows\\CloudContent", "name": "DisableWindowsSpotlightFeatures", "dword": 1 },
+        { "path": "SOFTWARE\\Policies\\Microsoft\\Windows\\CloudContent", "name": "DisableConsumerAccountStateContent", "dword": 1 }
+      ],
+      "i18n": {
+        "es": { "name": "Sugerencias de Inicio y Windows Spotlight", "desc": "Desactiva publicidad en Inicio y pantalla de bloqueo vía CloudContent Policies." },
+        "en": { "name": "Start Recommendations & Windows Spotlight", "desc": "Disables Start promo suggestions and lockscreen Spotlight ads via CloudContent policies." }
+      }
+    }
+  ],
+  "profile_presets": {
+    "essential": {
+      "target_ids": ["user_temp", "wer_reports", "minidump_memory_dump", "delivery_optimization", "inet_cache_legacy"],
+      "appx_ids": [],
+      "servicing_actions": []
+    },
+    "light": {
+      "target_ids": ["user_temp", "system_temp", "wer_reports", "minidump_memory_dump", "delivery_optimization", "inet_cache_legacy"],
+      "appx_ids": [],
+      "servicing_actions": []
+    },
+    "standard": {
+      "target_ids": ["user_temp", "system_temp", "wer_reports", "minidump_memory_dump", "delivery_optimization", "inet_cache_legacy"],
+      "appx_ids": ["candy_crush", "solitaire", "bing_suite", "clipchamp", "tips_getstarted", "feedback_hub", "people", "get_help", "3d_viewer_mixed_reality", "cortana", "dev_home"],
+      "servicing_actions": ["winsxs_safe"]
+    },
+    "laptop_battery": {
+      "target_ids": ["user_temp", "system_temp", "wer_reports", "minidump_memory_dump", "delivery_optimization", "inet_cache_legacy"],
+      "appx_ids": ["candy_crush", "solitaire", "bing_suite", "clipchamp", "tips_getstarted", "feedback_hub", "people", "get_help", "3d_viewer_mixed_reality", "cortana", "dev_home"],
+      "servicing_actions": ["winsxs_safe"]
+    },
+    "gaming": {
+      "target_ids": ["user_temp", "system_temp", "wer_reports", "minidump_memory_dump", "delivery_optimization", "inet_cache_legacy", "browser_caches"],
+      "appx_ids": ["candy_crush", "solitaire", "bing_suite", "clipchamp", "tips_getstarted", "feedback_hub", "people", "get_help", "3d_viewer_mixed_reality", "cortana", "dev_home"],
+      "servicing_actions": []
+    },
+    "advanced": {
+      "target_ids": ["user_temp", "system_temp", "wer_reports", "minidump_memory_dump", "delivery_optimization", "thumbnail_cache", "inet_cache_legacy", "win_update_cache", "browser_caches", "heavy_apps_cache"],
+      "appx_ids": ["candy_crush", "solitaire", "bing_suite", "clipchamp", "tips_getstarted", "feedback_hub", "people", "get_help", "3d_viewer_mixed_reality", "cortana", "dev_home", "quick_assist_family", "copilot_ai", "windows_recall_ai", "widgets_webexperience", "start_spotlight_ads"],
+      "servicing_actions": ["winsxs_safe"]
+    },
+    "extreme": {
+      "target_ids": ["user_temp", "system_temp", "wer_reports", "minidump_memory_dump", "delivery_optimization", "thumbnail_cache", "inet_cache_legacy", "win_update_cache", "browser_caches", "heavy_apps_cache"],
+      "appx_ids": ["candy_crush", "solitaire", "bing_suite", "clipchamp", "tips_getstarted", "feedback_hub", "people", "get_help", "3d_viewer_mixed_reality", "cortana", "dev_home", "quick_assist_family", "copilot_ai", "windows_recall_ai", "widgets_webexperience", "start_spotlight_ads"],
+      "servicing_actions": ["winsxs_safe"]
+    },
+    "privacy_anti_ai": {
+      "target_ids": ["user_temp", "system_temp", "wer_reports", "minidump_memory_dump", "delivery_optimization", "thumbnail_cache", "inet_cache_legacy", "win_update_cache", "browser_caches"],
+      "appx_ids": ["candy_crush", "solitaire", "bing_suite", "clipchamp", "tips_getstarted", "feedback_hub", "people", "get_help", "3d_viewer_mixed_reality", "cortana", "dev_home", "quick_assist_family", "copilot_ai", "windows_recall_ai", "widgets_webexperience", "start_spotlight_ads"],
+      "servicing_actions": []
+    },
+    "creators_dev": {
+      "target_ids": ["user_temp", "system_temp", "wer_reports", "minidump_memory_dump", "delivery_optimization", "inet_cache_legacy", "dev_build_caches"],
+      "appx_ids": ["candy_crush", "solitaire", "bing_suite", "clipchamp", "tips_getstarted", "feedback_hub", "people", "get_help", "3d_viewer_mixed_reality", "cortana", "dev_home", "quick_assist_family"],
+      "servicing_actions": []
+    },
+    "low_spec": {
+      "target_ids": ["user_temp", "system_temp", "wer_reports", "minidump_memory_dump", "delivery_optimization", "thumbnail_cache", "inet_cache_legacy", "win_update_cache", "hiberfil_desktop"],
+      "appx_ids": ["candy_crush", "solitaire", "bing_suite", "clipchamp", "tips_getstarted", "feedback_hub", "people", "get_help", "3d_viewer_mixed_reality", "cortana", "dev_home", "quick_assist_family"],
+      "servicing_actions": ["winsxs_safe"]
+    }
+  }
+}

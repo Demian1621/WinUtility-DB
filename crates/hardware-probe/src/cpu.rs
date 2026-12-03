@@ -70,11 +70,13 @@ fn detect_intel_hybrid_topology() -> (bool, usize, usize) {
         return (cpuid_hybrid, 0, 0);
     }
 
-    let mut buffer = vec![0u8; len as usize];
+    let word_len = (len as usize).div_ceil(8);
+    let mut aligned = vec![0u64; word_len];
+    let raw_ptr = aligned.as_mut_ptr() as *mut u8;
     let ok = unsafe {
         GetLogicalProcessorInformationEx(
             RelationProcessorCore,
-            Some(buffer.as_mut_ptr() as *mut SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX),
+            Some(raw_ptr as *mut SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX),
             &mut len,
         )
     };
@@ -85,12 +87,16 @@ fn detect_intel_hybrid_topology() -> (bool, usize, usize) {
     let mut p_cores = 0usize;
     let mut e_cores = 0usize;
     let mut offset = 0usize;
+    let header_min = std::mem::size_of::<SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX>();
 
-    while offset + std::mem::size_of::<SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX>() <= len as usize {
+    while offset + header_min <= len as usize {
         let info = unsafe {
-            &*(buffer.as_ptr().add(offset) as *const SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX)
+            std::ptr::read_unaligned(
+                raw_ptr.add(offset) as *const SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX
+            )
         };
-        if info.Size == 0 {
+        let entry_size = info.Size as usize;
+        if entry_size < header_min || offset + entry_size > len as usize {
             break;
         }
         if info.Relationship == RelationProcessorCore {
@@ -101,7 +107,7 @@ fn detect_intel_hybrid_topology() -> (bool, usize, usize) {
                 e_cores += 1;
             }
         }
-        offset += info.Size as usize;
+        offset += entry_size;
     }
 
     let is_hybrid = cpuid_hybrid || (p_cores > 0 && e_cores > 0);

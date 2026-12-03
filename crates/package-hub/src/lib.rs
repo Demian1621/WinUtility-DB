@@ -1,5 +1,7 @@
+#![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
+
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashSet};
 use std::os::windows::process::CommandExt;
 use std::process::Command;
 use thiserror::Error;
@@ -34,11 +36,28 @@ pub struct AppEntry {
     pub name: String,
     pub category: String,
     pub foss: bool,
+    #[serde(default)]
+    pub optimized: bool,
+    #[serde(default)]
+    pub replaces: Option<String>,
+    #[serde(default)]
+    pub ram_estimate: Option<String>,
+    #[serde(default)]
+    pub footprint: Option<String>,
+    #[serde(default)]
+    pub icon: Option<String>,
     pub winget_id: Option<String>,
     pub choco_id: Option<String>,
     pub scoop_id: Option<String>,
     pub description_es: String,
     pub description_en: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AppPackTiers {
+    pub lite: Vec<String>,
+    pub base: Vec<String>,
+    pub full: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -48,6 +67,14 @@ pub struct AppPack {
     pub name_en: String,
     pub description_es: String,
     pub description_en: String,
+    #[serde(default)]
+    pub group: Option<String>,
+    #[serde(default)]
+    pub badge_es: Option<String>,
+    #[serde(default)]
+    pub badge_en: Option<String>,
+    #[serde(default)]
+    pub tiers: Option<AppPackTiers>,
     pub app_ids: Vec<String>,
 }
 
@@ -113,9 +140,34 @@ pub fn detect_managers() -> PackageManagersStatus {
     }
 }
 
+/// Matches exact whitespace-delimited WinGet package IDs to avoid substring false positives
+/// (e.g. `Mozilla.Firefox.ESR` must not match `Mozilla.Firefox`).
+pub fn match_winget_list_output(stdout: &str, manifest: &AppsManifest) -> Vec<String> {
+    let tokens: HashSet<String> = stdout
+        .split_whitespace()
+        .map(|tok| tok.to_ascii_lowercase())
+        .collect();
+
+    manifest
+        .apps
+        .iter()
+        .filter(|app| {
+            app.winget_id
+                .as_ref()
+                .map(|wid| tokens.contains(&wid.to_ascii_lowercase()))
+                .unwrap_or(false)
+        })
+        .map(|app| app.id.clone())
+        .collect()
+}
+
 pub fn detect_installed_winget_ids(manifest: &AppsManifest) -> Vec<String> {
     let out = match Command::new("winget")
-        .args(["list", "--accept-source-agreements"])
+        .args([
+            "list",
+            "--accept-source-agreements",
+            "--disable-interactivity",
+        ])
         .creation_flags(CREATE_NO_WINDOW)
         .output()
     {
@@ -123,18 +175,8 @@ pub fn detect_installed_winget_ids(manifest: &AppsManifest) -> Vec<String> {
         _ => return Vec::new(),
     };
 
-    let text = String::from_utf8_lossy(&out.stdout).to_ascii_lowercase();
-    manifest
-        .apps
-        .iter()
-        .filter(|app| {
-            app.winget_id
-                .as_ref()
-                .map(|wid| text.contains(&wid.to_ascii_lowercase()))
-                .unwrap_or(false)
-        })
-        .map(|app| app.id.clone())
-        .collect()
+    let text = String::from_utf8_lossy(&out.stdout);
+    match_winget_list_output(&text, manifest)
 }
 
 pub fn build_package_command(
@@ -152,6 +194,7 @@ pub fn build_package_command(
                     pkg,
                     "-e".into(),
                     "--silent".into(),
+                    "--disable-interactivity".into(),
                     "--accept-package-agreements".into(),
                     "--accept-source-agreements".into(),
                 ],
@@ -161,6 +204,7 @@ pub fn build_package_command(
                     pkg,
                     "-e".into(),
                     "--silent".into(),
+                    "--disable-interactivity".into(),
                     "--accept-package-agreements".into(),
                     "--accept-source-agreements".into(),
                 ],
@@ -170,6 +214,7 @@ pub fn build_package_command(
                     pkg,
                     "-e".into(),
                     "--silent".into(),
+                    "--disable-interactivity".into(),
                 ],
             };
             Some(("winget".into(), args))
@@ -290,15 +335,129 @@ mod tests {
     #[test]
     fn apps_manifest_integrity_and_packs_valid() {
         let manifest = load_embedded_apps_manifest().expect("apps.json parses");
-        assert!(manifest.apps.len() >= 30);
-        assert_eq!(manifest.packs.len(), 5);
+        assert!(
+            manifest.apps.len() >= 300,
+            "Expected at least 300 apps, got {}",
+            manifest.apps.len()
+        );
+        assert!(
+            manifest.packs.len() >= 12,
+            "Expected at least 12 packs, got {}",
+            manifest.packs.len()
+        );
 
-        let ids: BTreeSet<&str> = manifest.apps.iter().map(|a| a.id.as_str()).collect();
+        let valid_categories: BTreeSet<&str> = [
+            "browsers",
+            "communications",
+            "development",
+            "document",
+            "games",
+            "multimedia",
+            "utilities",
+            "drivers_hardware",
+            "system_privacy",
+            "runtimes_ms",
+        ]
+        .into_iter()
+        .collect();
+
+        let valid_footprints: BTreeSet<&str> =
+            ["minimal", "low", "medium", "heavy"].into_iter().collect();
+
+        let mut ids: BTreeSet<&str> = BTreeSet::new();
+        for app in &manifest.apps {
+            assert!(
+                ids.insert(app.id.as_str()),
+                "Duplicate app id '{}'",
+                app.id
+            );
+            assert!(
+                valid_categories.contains(app.category.as_str()),
+                "Invalid category '{}' for app '{}'",
+                app.category,
+                app.id
+            );
+            assert!(
+                app.icon.as_deref().map(|s| !s.is_empty()).unwrap_or(false),
+                "Missing icon filename for app '{}'",
+                app.id
+            );
+            assert!(
+                app.ram_estimate
+                    .as_deref()
+                    .map(|s| !s.is_empty())
+                    .unwrap_or(false),
+                "Missing ram_estimate for app '{}'",
+                app.id
+            );
+            assert!(
+                app.footprint
+                    .as_deref()
+                    .map(|f| valid_footprints.contains(f))
+                    .unwrap_or(false),
+                "Invalid footprint for app '{}'",
+                app.id
+            );
+            assert!(
+                app.winget_id.is_some() || app.choco_id.is_some() || app.scoop_id.is_some(),
+                "App '{}' has no package manager ID",
+                app.id
+            );
+        }
+
         for pack in &manifest.packs {
             assert!(!pack.app_ids.is_empty());
             for id in &pack.app_ids {
                 assert!(ids.contains(id.as_str()), "Broken app id '{}' in pack '{}'", id, pack.id);
             }
+            let tiers = pack
+                .tiers
+                .as_ref()
+                .unwrap_or_else(|| panic!("Pack '{}' missing tiers (lite/base/full)", pack.id));
+            assert!(
+                tiers.lite.len() < tiers.base.len() && tiers.base.len() < tiers.full.len(),
+                "Pack '{}' tiers must satisfy lite < base < full ({} < {} < {})",
+                pack.id,
+                tiers.lite.len(),
+                tiers.base.len(),
+                tiers.full.len()
+            );
+            for (tier_name, tier_list) in [
+                ("lite", &tiers.lite),
+                ("base", &tiers.base),
+                ("full", &tiers.full),
+            ] {
+                let mut seen_tier: BTreeSet<&str> = BTreeSet::new();
+                for id in tier_list {
+                    assert!(
+                        ids.contains(id.as_str()),
+                        "Broken app id '{}' in pack '{}' tier '{}'",
+                        id,
+                        pack.id,
+                        tier_name
+                    );
+                    assert!(
+                        seen_tier.insert(id.as_str()),
+                        "Duplicate app id '{}' in pack '{}' tier '{}'",
+                        id,
+                        pack.id,
+                        tier_name
+                    );
+                }
+            }
+        }
+
+        for req_id in ["lol_las", "valorant_latam", "directx_runtime"] {
+            let entry = manifest
+                .apps
+                .iter()
+                .find(|a| a.id == req_id)
+                .unwrap_or_else(|| panic!("Missing required app '{}'", req_id));
+            assert!(
+                entry.winget_id.as_deref().map(|s| !s.is_empty()).unwrap_or(false),
+                "App '{}' missing winget_id",
+                req_id
+            );
         }
     }
 
@@ -311,6 +470,7 @@ mod tests {
         assert_eq!(prog, "winget");
         assert!(args.contains(&"Mozilla.Firefox".to_string()));
         assert!(args.contains(&"--silent".to_string()));
+        assert!(args.contains(&"--disable-interactivity".to_string()));
 
         let res = execute_package_batch(
             &["firefox".into(), "7zip".into()],
@@ -322,5 +482,30 @@ mod tests {
         assert!(res.dry_run);
         assert_eq!(res.succeeded, 2);
         assert!(res.logs.iter().all(|l| l.command_line.starts_with("[DRY-RUN] scoop install")));
+    }
+
+    #[test]
+    fn winget_exact_token_matching_avoids_substring_false_positives() {
+        let manifest = load_embedded_apps_manifest().unwrap();
+        let fake_stdout = "\
+Name               Id                        Version   Source
+--------------------------------------------------------------
+Firefox ESR        Mozilla.Firefox.ESR       128.0     winget
+GitHub Desktop     Git.GitHubDesktop         3.4.0     winget
+";
+        let matched = match_winget_list_output(fake_stdout, &manifest);
+        assert!(
+            !matched.contains(&"firefox".to_string()),
+            "Substring false positive: Mozilla.Firefox.ESR matched firefox!"
+        );
+        assert!(
+            !matched.contains(&"git".to_string()),
+            "Substring false positive: Git.GitHubDesktop matched git!"
+        );
+
+        let exact_stdout = "Firefox   Mozilla.Firefox   130.0   winget\nGit   Git.Git   2.46.0   winget\n";
+        let matched_exact = match_winget_list_output(exact_stdout, &manifest);
+        assert!(matched_exact.contains(&"firefox".to_string()));
+        assert!(matched_exact.contains(&"git".to_string()));
     }
 }

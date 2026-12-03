@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 360" width="1200" height="360">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0B0D10"/>
+      <stop offset="60%" stop-color="#11161E"/>
+      <stop offset="100%" stop-color="#0C1720"/>
+    </linearGradient>
+    <radialGradient id="glow1" cx="0.18" cy="0.5" r="0.55">
+      <stop offset="0%" stop-color="#06B6D4" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#06B6D4" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glow2" cx="0.88" cy="0.22" r="0.5">
+      <stop offset="0%" stop-color="#10B981" stop-opacity="0.15"/>
+      <stop offset="100%" stop-color="#10B981" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="shieldStroke" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#22D3EE"/>
+      <stop offset="100%" stop-color="#10B981"/>
+    </linearGradient>
+    <pattern id="grid" width="36" height="36" patternUnits="userSpaceOnUse">
+      <path d="M 36 0 L 0 0 0 36" fill="none" stroke="#FFFFFF" stroke-opacity="0.035" stroke-width="1"/>
+    </pattern>
+  </defs>
+
+  <rect width="1200" height="360" rx="20" fill="url(#bg)"/>
+  <rect width="1200" height="360" rx="20" fill="url(#grid)"/>
+  <rect width="1200" height="360" rx="20" fill="url(#glow1)"/>
+  <rect width="1200" height="360" rx="20" fill="url(#glow2)"/>
+  <rect x="1.5" y="1.5" width="1197" height="357" rx="19" fill="none" stroke="#FFFFFF" stroke-opacity="0.09" stroke-width="1.5"/>
+
+  <!-- Shield Emblem -->
+  <g transform="translate(86, 84)">
+    <rect x="0" y="0" width="168" height="168" rx="34" fill="#13171D" stroke="url(#shieldStroke)" stroke-width="2.5"/>
+    <path d="M84 28 L132 48 V88 C132 118 110 138 84 148 C58 138 36 118 36 88 V48 Z" fill="#0B0D10" stroke="url(#shieldStroke)" stroke-width="3"/>
+    <path d="M64 96 L84 54 L104 96 M71 84 H97" fill="none" stroke="#22D3EE" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="84" cy="116" r="5" fill="#10B981"/>
+  </g>
+
+  <!-- Title & Tagline -->
+  <text x="292" y="138" font-family="Segoe UI, Inter, system-ui, sans-serif" font-size="62" font-weight="800" fill="#F2F4F8" letter-spacing="-1.5">
+    Aegis<tspan fill="#22D3EE">Win</tspan>
+  </text>
+  <text x="294" y="182" font-family="Segoe UI, Inter, system-ui, sans-serif" font-size="22" font-weight="500" fill="#9AA5B5">
+    Hardware-Aware Windows 10 &amp; 11 Precision Optimizer · Auditable Rust Core
+  </text>
+
+  <!-- Feature Pills -->
+  <g transform="translate(292, 214)" font-family="Consolas, JetBrains Mono, monospace" font-size="13" font-weight="600">
+    <rect x="0" y="0" width="144" height="32" rx="8" fill="#13171D" stroke="#22D3EE" stroke-opacity="0.45"/>
+    <text x="72" y="21" text-anchor="middle" fill="#22D3EE">RUST + TAURI V2</text>
+
+    <rect x="158" y="0" width="164" height="32" rx="8" fill="#13171D" stroke="#FFFFFF" stroke-opacity="0.14"/>
+    <text x="240" y="21" text-anchor="middle" fill="#E2E8F0">10 MASTER PROFILES</text>
+
+    <rect x="336" y="0" width="196" height="32" rx="8" fill="#13171D" stroke="#FFFFFF" stroke-opacity="0.14"/>
+    <text x="434" y="21" text-anchor="middle" fill="#E2E8F0">305+ APPS / 12 PACKS</text>
+
+    <rect x="546" y="0" width="166" height="32" rx="8" fill="#13171D" stroke="#10B981" stroke-opacity="0.45"/>
+    <text x="629" y="21" text-anchor="middle" fill="#34D399">WAL + 1-CLICK UNDO</text>
+  </g>
+
+  <text x="294" y="286" font-family="Consolas, JetBrains Mono, monospace" font-size="13" fill="#64748B">
+    DRY-RUN SANDBOX · RYZEN X3D &amp; LAPTOP SHIELD · ANTI-MYTH GUARDRAILS · ISO STUDIO · POWERSHELL TUI
+  </text>
+</svg>

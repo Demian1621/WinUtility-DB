@@ -1,0 +1,104 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aegiswin.dev/schemas/tweaks.schema.json",
+  "title": "AegisWin Tweaks Manifest",
+  "type": "object",
+  "required": ["version", "tweaks"],
+  "properties": {
+    "version": { "type": "string", "minLength": 1 },
+    "tweaks": {
+      "type": "array",
+      "minItems": 30,
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "category",
+          "os_support",
+          "hardware_filter",
+          "risk_level",
+          "requires_reboot",
+          "tags",
+          "impact",
+          "actions",
+          "i18n_key"
+        ],
+        "properties": {
+          "id": { "type": "string", "pattern": "^[a-z0-9_]+$" },
+          "category": {
+            "type": "string",
+            "enum": [
+              "essentials",
+              "gaming",
+              "privacy_ai",
+              "ui_ux",
+              "network_latency",
+              "debloat_appx",
+              "advanced"
+            ]
+          },
+          "os_support": {
+            "type": "array",
+            "minItems": 1,
+            "items": { "type": "string", "enum": ["win10", "win11"] }
+          },
+          "min_build": { "type": ["integer", "null"], "minimum": 10240 },
+          "max_build": { "type": ["integer", "null"], "minimum": 10240 },
+          "hardware_filter": {
+            "type": "object",
+            "properties": {
+              "gpu_vendor": { "type": "array", "items": { "type": "string" } },
+              "cpu_vendor": { "type": "array", "items": { "type": "string" } },
+              "form_factor": { "type": "array", "items": { "type": "string" } },
+              "exclude_form_factors": { "type": "array", "items": { "type": "string" } }
+            }
+          },
+          "guard": { "type": ["string", "null"] },
+          "risk_level": {
+            "type": "string",
+            "enum": ["none", "very_low", "low", "medium_low", "medium", "high"]
+          },
+          "requires_reboot": { "type": "boolean" },
+          "reversible": { "type": "boolean" },
+          "warning": { "type": ["string", "null"] },
+          "tags": { "type": "array", "items": { "type": "string" } },
+          "impact": {
+            "type": "object",
+            "required": ["performance", "latency", "battery", "privacy"],
+            "properties": {
+              "performance": { "type": "integer", "minimum": -5, "maximum": 5 },
+              "latency": { "type": "integer", "minimum": -5, "maximum": 5 },
+              "battery": { "type": "integer", "minimum": -5, "maximum": 5 },
+              "privacy": { "type": "integer", "minimum": -5, "maximum": 5 }
+            }
+          },
+          "actions": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "required": ["type"],
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "enum": ["registry", "registry_bitmask", "registry_gpu_class", "service"]
+                },
+                "hive": { "type": "string", "enum": ["HKLM", "HKCU"] },
+                "path": { "type": "string" },
+                "value_name": { "type": "string" },
+                "value_type": { "type": "string", "enum": ["dword", "qword", "sz", "expand_sz"] },
+                "mask": { "type": "integer", "minimum": 0 },
+                "set_bits": { "type": "boolean" },
+                "only_if_exists": { "type": "boolean" },
+                "vendor_match": { "type": ["string", "null"] },
+                "service_name": { "type": "string" },
+                "apply_startup": { "type": "string", "enum": ["automatic", "manual", "disabled"] }
+              }
+            }
+          },
+          "i18n_key": { "type": "string", "pattern": "^tweaks\\." }
+        }
+      }
+    }
+  }
+}

@@ -34,7 +34,8 @@ pub enum SnapshotEntry {
         path: String,
         value_name: String,
         previous_value: Option<StoredRegistryValue>,
-        new_value: StoredRegistryValue,
+        #[serde(default)]
+        new_value: Option<StoredRegistryValue>,
     },
     Service {
         tweak_id: String,
@@ -73,13 +74,53 @@ impl SessionSnapshot {
     }
 }
 
+fn migrate_legacy_winforge_backups(dst: &Path) {
+    let mut legacy_dirs = Vec::new();
+    if let Ok(program_data) = std::env::var("ProgramData") {
+        legacy_dirs.push(PathBuf::from(program_data).join("WinForge").join("backups"));
+    }
+    if let Some(local) = dirs::data_local_dir() {
+        legacy_dirs.push(local.join("WinForge").join("backups"));
+    }
+
+    for src in legacy_dirs {
+        if !src.exists() {
+            continue;
+        }
+        let Ok(entries) = std::fs::read_dir(&src) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let p = entry.path();
+            if !p.is_file() {
+                continue;
+            }
+            let is_backup_ext = p
+                .extension()
+                .and_then(|e| e.to_str())
+                .map(|e| e.eq_ignore_ascii_case("json") || e.eq_ignore_ascii_case("pow"))
+                .unwrap_or(false);
+            if !is_backup_ext {
+                continue;
+            }
+            if let Some(fname) = p.file_name() {
+                let target = dst.join(fname);
+                if !target.exists() {
+                    let _ = std::fs::copy(&p, &target);
+                }
+            }
+        }
+    }
+}
+
 pub fn default_backup_dir() -> PathBuf {
     if let Ok(program_data) = std::env::var("ProgramData") {
-        let candidate = PathBuf::from(program_data).join("WinForge").join("backups");
+        let candidate = PathBuf::from(program_data).join("AegisWin").join("backups");
         if std::fs::create_dir_all(&candidate).is_ok() {
             let probe = candidate.join(".write_test");
             if std::fs::write(&probe, b"ok").is_ok() {
                 let _ = std::fs::remove_file(&probe);
+                migrate_legacy_winforge_backups(&candidate);
                 return candidate;
             }
         }
@@ -87,22 +128,89 @@ pub fn default_backup_dir() -> PathBuf {
 
     let local = dirs::data_local_dir()
         .unwrap_or_else(std::env::temp_dir)
-        .join("WinForge")
+        .join("AegisWin")
         .join("backups");
     let _ = std::fs::create_dir_all(&local);
+    migrate_legacy_winforge_backups(&local);
     local
+}
+
+pub fn atomic_write_string(path: &Path, content: &str) -> Result<(), std::io::Error> {
+    use std::io::Write;
+    use std::os::windows::ffi::OsStrExt;
+    use windows::core::PCWSTR;
+    use windows::Win32::Storage::FileSystem::{
+        MoveFileExW, MOVEFILE_REPLACE_EXISTING, MOVEFILE_WRITE_THROUGH,
+    };
+
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+
+    let tmp_name = format!(
+        "{}.{}.tmp",
+        path.file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("snapshot"),
+        Uuid::new_v4()
+    );
+    let tmp_path = path.with_file_name(tmp_name);
+
+    {
+        let mut f = std::fs::File::create(&tmp_path)?;
+        f.write_all(content.as_bytes())?;
+        f.sync_all()?;
+    }
+
+    let src_w: Vec<u16> = tmp_path
+        .as_os_str()
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect();
+    let dst_w: Vec<u16> = path
+        .as_os_str()
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect();
+
+    let moved = unsafe {
+        MoveFileExW(
+            PCWSTR(src_w.as_ptr()),
+            PCWSTR(dst_w.as_ptr()),
+            MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH,
+        )
+    };
+    if let Err(err) = moved {
+        let _ = std::fs::remove_file(&tmp_path);
+        return Err(std::io::Error::other(format!(
+            "Atomic MoveFileExW failed: {}",
+            err
+        )));
+    }
+    Ok(())
 }
 
 pub fn save_snapshot(dir: &Path, snapshot: &SessionSnapshot) -> Result<PathBuf, SnapshotError> {
     std::fs::create_dir_all(dir)?;
+    let short_id: String = snapshot
+        .id
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '-')
+        .take(8)
+        .collect();
+    let short_id = if short_id.is_empty() {
+        "snap".to_string()
+    } else {
+        short_id
+    };
     let filename = format!(
         "{}_{}.json",
         snapshot.created_at.format("%Y%m%d_%H%M%S"),
-        &snapshot.id[..8]
+        short_id
     );
     let path = dir.join(filename);
     let content = serde_json::to_string_pretty(snapshot)?;
-    std::fs::write(&path, content)?;
+    atomic_write_string(&path, &content)?;
     Ok(path)
 }
 
@@ -114,6 +222,10 @@ pub fn list_snapshots(dir: &Path) -> Result<Vec<SessionSnapshot>, SnapshotError>
     for entry in std::fs::read_dir(dir)? {
         let entry = entry?;
         let path = entry.path();
+        let fname = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+        if fname == crate::wal::WAL_FILENAME || fname.ends_with(".tmp") {
+            continue;
+        }
         if path.extension().and_then(|e| e.to_str()) == Some("json") {
             let raw = std::fs::read_to_string(&path)?;
             if let Ok(snap) = serde_json::from_str::<SessionSnapshot>(&raw) {
@@ -140,13 +252,17 @@ where
     for entry in std::fs::read_dir(dir)? {
         let entry = entry?;
         let path = entry.path();
+        let fname = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+        if fname == crate::wal::WAL_FILENAME || fname.ends_with(".tmp") {
+            continue;
+        }
         if path.extension().and_then(|e| e.to_str()) == Some("json") {
             let raw = std::fs::read_to_string(&path)?;
             if let Ok(mut snap) = serde_json::from_str::<SessionSnapshot>(&raw) {
                 if snap.id == snapshot_id {
                     update(&mut snap);
                     let updated = serde_json::to_string_pretty(&snap)?;
-                    std::fs::write(&path, updated)?;
+                    atomic_write_string(&path, &updated)?;
                     return Ok(snap);
                 }
             }

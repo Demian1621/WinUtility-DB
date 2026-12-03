@@ -1,9 +1,15 @@
 use serde::{Deserialize, Serialize};
+use std::os::windows::fs::MetadataExt;
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x0400;
+
+fn is_reparse_entry(meta: &std::fs::Metadata) -> bool {
+    meta.file_type().is_symlink() || (meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT) != 0
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ShaderCacheTarget {
@@ -26,7 +32,10 @@ pub struct MaintenanceActionResult {
 }
 
 fn dir_stats(path: &Path) -> (u64, usize) {
-    if !path.exists() {
+    let Ok(root_meta) = std::fs::symlink_metadata(path) else {
+        return (0, 0);
+    };
+    if is_reparse_entry(&root_meta) {
         return (0, 0);
     }
     let mut bytes = 0u64;
@@ -36,11 +45,17 @@ fn dir_stats(path: &Path) -> (u64, usize) {
     };
     for entry in entries.flatten() {
         let p = entry.path();
-        if p.is_dir() {
+        let Ok(meta) = std::fs::symlink_metadata(&p) else {
+            continue;
+        };
+        if is_reparse_entry(&meta) {
+            continue;
+        }
+        if meta.is_dir() {
             let (b, c) = dir_stats(&p);
             bytes += b;
             count += c;
-        } else if let Ok(meta) = entry.metadata() {
+        } else if meta.is_file() {
             bytes += meta.len();
             count += 1;
         }
@@ -49,7 +64,10 @@ fn dir_stats(path: &Path) -> (u64, usize) {
 }
 
 fn clean_dir_contents(path: &Path) -> (usize, usize) {
-    if !path.exists() {
+    let Ok(root_meta) = std::fs::symlink_metadata(path) else {
+        return (0, 0);
+    };
+    if is_reparse_entry(&root_meta) {
         return (0, 0);
     }
     let mut deleted = 0usize;
@@ -59,15 +77,23 @@ fn clean_dir_contents(path: &Path) -> (usize, usize) {
     };
     for entry in entries.flatten() {
         let p = entry.path();
-        if p.is_dir() {
+        let Ok(meta) = std::fs::symlink_metadata(&p) else {
+            continue;
+        };
+        if is_reparse_entry(&meta) {
+            continue;
+        }
+        if meta.is_dir() {
             let (d, l) = clean_dir_contents(&p);
             deleted += d;
             locked += l;
             let _ = std::fs::remove_dir(&p);
-        } else if std::fs::remove_file(&p).is_ok() {
-            deleted += 1;
-        } else {
-            locked += 1;
+        } else if meta.is_file() {
+            if std::fs::remove_file(&p).is_ok() {
+                deleted += 1;
+            } else {
+                locked += 1;
+            }
         }
     }
     (deleted, locked)
@@ -123,6 +149,10 @@ pub fn clean_shader_caches_in(
     let mut total_deleted = 0usize;
     let mut total_locked = 0usize;
 
+    if target_ids.is_empty() {
+        logs.push("No shader cache files detected to clean on this system.".to_string());
+    }
+
     for (id, name, _, path) in locations {
         if !target_ids.iter().any(|t| t == id) {
             continue;
@@ -165,10 +195,22 @@ pub fn clean_shader_caches_in(
     }
 }
 
-fn repair_commands(repair_id: &str) -> Option<Vec<(&'static str, Vec<&'static str>)>> {
+fn format_output_snippet(stdout: &[u8], stderr: &[u8], max_chars: usize) -> String {
+    let out_s = String::from_utf8_lossy(stdout).trim().to_string();
+    let err_s = String::from_utf8_lossy(stderr).trim().to_string();
+    let combined = match (out_s.is_empty(), err_s.is_empty()) {
+        (false, false) => format!("{} | {}", out_s, err_s),
+        (false, true) => out_s,
+        (true, false) => err_s,
+        (true, true) => String::new(),
+    };
+    combined.chars().take(max_chars).collect()
+}
+
+pub fn repair_commands(repair_id: &str) -> Option<Vec<(&'static str, Vec<&'static str>)>> {
     match repair_id {
         "sfc_dism" => Some(vec![
-            ("dism.exe", vec!["/Online", "/Cleanup-Image", "/RestoreHealth"]),
+            ("dism.exe", vec!["/English", "/Online", "/Cleanup-Image", "/RestoreHealth"]),
             ("sfc.exe", vec!["/scannow"]),
         ]),
         "network_reset" => Some(vec![
@@ -176,12 +218,15 @@ fn repair_commands(repair_id: &str) -> Option<Vec<(&'static str, Vec<&'static st
             ("netsh.exe", vec!["winsock", "reset"]),
             ("netsh.exe", vec!["int", "ip", "reset"]),
         ]),
-        "wu_reset" => Some(vec![
-            ("net.exe", vec!["stop", "wuauserv"]),
-            ("net.exe", vec!["stop", "bits"]),
-            ("net.exe", vec!["start", "bits"]),
-            ("net.exe", vec!["start", "wuauserv"]),
-        ]),
+        "wu_reset" => Some(vec![(
+            "powershell.exe",
+            vec![
+                "-NoProfile",
+                "-NonInteractive",
+                "-Command",
+                "Stop-Service -Name wuauserv,bits -Force -ErrorAction SilentlyContinue; Start-Service -Name bits; Start-Service -Name wuauserv",
+            ],
+        )]),
         "ms_store_repair" => Some(vec![("wsreset.exe", vec![])]),
         "winget_reinstall" => Some(vec![(
             "powershell.exe",
@@ -194,7 +239,7 @@ fn repair_commands(repair_id: &str) -> Option<Vec<(&'static str, Vec<&'static st
         )]),
         "winsxs_cleanup" => Some(vec![(
             "dism.exe",
-            vec!["/Online", "/Cleanup-Image", "/StartComponentCleanup"],
+            vec!["/English", "/Online", "/Cleanup-Image", "/StartComponentCleanup"],
         )]),
         "registry_daily_backup" => Some(vec![(
             "reg.exe",
@@ -209,6 +254,14 @@ fn repair_commands(repair_id: &str) -> Option<Vec<(&'static str, Vec<&'static st
                 "1",
                 "/f",
             ],
+        )]),
+        "hpet_cleanup" => Some(vec![(
+            "bcdedit.exe",
+            vec!["/deletevalue", "useplatformclock"],
+        )]),
+        "enable_ssd_trim" => Some(vec![(
+            "fsutil.exe",
+            vec!["behavior", "set", "DisableDeleteNotify", "0"],
         )]),
         _ => None,
     }
@@ -247,10 +300,7 @@ pub fn run_repair(repair_id: &str, dry_run: bool) -> MaintenanceActionResult {
                         "{} -> exit {:?} {}",
                         cmd_line,
                         out.status.code(),
-                        String::from_utf8_lossy(&out.stdout)
-                            .chars()
-                            .take(200)
-                            .collect::<String>()
+                        format_output_snippet(&out.stdout, &out.stderr, 240)
                     ));
                 }
                 Err(e) => {
@@ -276,27 +326,94 @@ pub fn run_repair(repair_id: &str, dry_run: bool) -> MaintenanceActionResult {
     }
 }
 
-fn feature_command(feature_id: &str, enable: bool) -> Option<(&'static str, Vec<&'static str>)> {
+pub fn feature_commands(
+    feature_id: &str,
+    enable: bool,
+) -> Option<Vec<(&'static str, Vec<&'static str>)>> {
     let action_flag = if enable { "/Enable-Feature" } else { "/Disable-Feature" };
-    let dism_feature = match feature_id {
-        "netfx3" => "NetFx3",
-        "hyper_v" => "Microsoft-Hyper-V-All",
-        "sandbox" => "Containers-DisposableClientVM",
-        "wsl2" => "Microsoft-Windows-Subsystem-Linux",
-        "directplay" => "DirectPlay",
-        "nfs" => "ServicesForNFS-ClientOnly",
+    let dism_names: Vec<&'static str> = match feature_id {
+        "netfx3" => vec!["NetFx3"],
+        "hyper_v" => vec!["Microsoft-Hyper-V-All"],
+        "sandbox" => vec!["Containers-DisposableClientVM"],
+        "wsl2" => vec![
+            "Microsoft-Windows-Subsystem-Linux",
+            "VirtualMachinePlatform",
+        ],
+        "directplay" => vec!["DirectPlay"],
+        "nfs" => vec!["ServicesForNFS-ClientOnly"],
         "legacy_f8_boot" => {
             let policy = if enable { "Legacy" } else { "Standard" };
-            return Some(("bcdedit.exe", vec!["/set", "{default}", "bootmenupolicy", policy]));
+            return Some(vec![(
+                "bcdedit.exe",
+                vec!["/set", "{default}", "bootmenupolicy", policy],
+            )]);
+        }
+        "openssh_server" => {
+            let cap_action = if enable {
+                "/Add-Capability"
+            } else {
+                "/Remove-Capability"
+            };
+            return Some(vec![(
+                "dism.exe",
+                vec![
+                    "/English",
+                    "/Online",
+                    cap_action,
+                    "/CapabilityName:OpenSSH.Server~~~~0.0.1.0",
+                    "/NoRestart",
+                ],
+            )]);
         }
         _ => return None,
     };
 
-    let mut args = vec!["/Online", action_flag, "/FeatureName", dism_feature, "/NoRestart"];
-    if enable {
-        args.push("/All");
-    }
-    Some(("dism.exe", args))
+    Some(
+        dism_names
+            .into_iter()
+            .map(|feat| {
+                let mut args = vec!["/English", "/Online", action_flag, "/FeatureName", feat, "/NoRestart"];
+                if enable {
+                    args.push("/All");
+                }
+                ("dism.exe", args)
+            })
+            .collect(),
+    )
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WindowsFeatureState {
+    pub id: String,
+    pub enabled: Option<bool>,
+}
+
+pub fn probe_windows_features() -> Vec<WindowsFeatureState> {
+    use winreg::enums::HKEY_LOCAL_MACHINE;
+    use winreg::RegKey;
+    let hklm = RegKey::predef(HKEY_LOCAL_MACHINE);
+
+    let key_exists = |path: &str| hklm.open_subkey(path).is_ok();
+    let netfx3 = hklm
+        .open_subkey("SOFTWARE\\Microsoft\\NET Framework Setup\\NDP\\v3.5")
+        .and_then(|k| k.get_value::<u32, _>("Install"))
+        .map(|v| v == 1)
+        .ok();
+    let wsl = Some(key_exists("SYSTEM\\CurrentControlSet\\Services\\LxssManager"));
+    let hyper_v = Some(key_exists("SYSTEM\\CurrentControlSet\\Services\\vmms"));
+    let nfs = Some(key_exists("SYSTEM\\CurrentControlSet\\Services\\NfsClnt"));
+    let openssh = Some(key_exists("SYSTEM\\CurrentControlSet\\Services\\sshd"));
+
+    vec![
+        WindowsFeatureState { id: "wsl2".into(), enabled: wsl },
+        WindowsFeatureState { id: "sandbox".into(), enabled: None },
+        WindowsFeatureState { id: "hyper_v".into(), enabled: hyper_v },
+        WindowsFeatureState { id: "netfx3".into(), enabled: netfx3 },
+        WindowsFeatureState { id: "directplay".into(), enabled: None },
+        WindowsFeatureState { id: "nfs".into(), enabled: nfs },
+        WindowsFeatureState { id: "legacy_f8_boot".into(), enabled: None },
+        WindowsFeatureState { id: "openssh_server".into(), enabled: openssh },
+    ]
 }
 
 pub fn toggle_windows_feature(
@@ -304,7 +421,7 @@ pub fn toggle_windows_feature(
     enable: bool,
     dry_run: bool,
 ) -> MaintenanceActionResult {
-    let Some((prog, args)) = feature_command(feature_id, enable) else {
+    let Some(steps) = feature_commands(feature_id, enable) else {
         return MaintenanceActionResult {
             action_id: feature_id.to_string(),
             dry_run,
@@ -314,36 +431,49 @@ pub fn toggle_windows_feature(
         };
     };
 
-    let cmd_line = format!("{} {}", prog, args.join(" "));
-    if dry_run {
-        return MaintenanceActionResult {
-            action_id: feature_id.to_string(),
-            dry_run: true,
-            success: true,
-            summary: format!("[DRY-RUN] {}", cmd_line),
-            logs: vec![format!("[DRY-RUN] {}", cmd_line)],
-        };
+    let mut logs = Vec::new();
+    let mut all_ok = true;
+    for (prog, args) in steps {
+        let cmd_line = format!("{} {}", prog, args.join(" "));
+        if dry_run {
+            logs.push(format!("[DRY-RUN] {}", cmd_line));
+            continue;
+        }
+        match Command::new(prog)
+            .args(&args)
+            .creation_flags(CREATE_NO_WINDOW)
+            .output()
+        {
+            Ok(out) => {
+                if !out.status.success() {
+                    all_ok = false;
+                }
+                logs.push(format!(
+                    "{} -> exit {:?} {}",
+                    cmd_line,
+                    out.status.code(),
+                    format_output_snippet(&out.stdout, &out.stderr, 300)
+                ));
+            }
+            Err(e) => {
+                all_ok = false;
+                logs.push(format!("{} -> {}", cmd_line, e));
+            }
+        }
     }
 
-    match Command::new(prog)
-        .args(&args)
-        .creation_flags(CREATE_NO_WINDOW)
-        .output()
-    {
-        Ok(out) => MaintenanceActionResult {
-            action_id: feature_id.to_string(),
-            dry_run: false,
-            success: out.status.success(),
-            summary: format!("{} -> exit {:?}", cmd_line, out.status.code()),
-            logs: vec![String::from_utf8_lossy(&out.stdout).chars().take(400).collect()],
+    MaintenanceActionResult {
+        action_id: feature_id.to_string(),
+        dry_run,
+        success: all_ok,
+        summary: if dry_run {
+            format!("[DRY-RUN] Simulated feature '{}' ({})", feature_id, if enable { "ON" } else { "OFF" })
+        } else if all_ok {
+            format!("Feature '{}' updated ({})", feature_id, if enable { "ON" } else { "OFF" })
+        } else {
+            format!("Feature '{}' failed (Administrator privileges may be required)", feature_id)
         },
-        Err(e) => MaintenanceActionResult {
-            action_id: feature_id.to_string(),
-            dry_run: false,
-            success: false,
-            summary: e.to_string(),
-            logs: vec![e.to_string()],
-        },
+        logs,
     }
 }
 
@@ -368,12 +498,334 @@ pub fn legacy_panel_command(panel_id: &str) -> Option<(&'static str, &'static st
 }
 
 pub fn open_legacy_panel(panel_id: &str) -> Result<(), String> {
+    use std::ffi::OsStr;
+    use std::os::windows::ffi::OsStrExt;
+    use windows::core::{w, PCWSTR};
+    use windows::Win32::UI::Shell::ShellExecuteW;
+    use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+
     let (prog, arg) = legacy_panel_command(panel_id)
         .ok_or_else(|| format!("Panel '{}' is not in whitelist", panel_id))?;
-    let mut cmd = Command::new(prog);
-    if !arg.is_empty() {
-        cmd.arg(arg);
+
+    let prog_w: Vec<u16> = OsStr::new(prog).encode_wide().chain(std::iter::once(0)).collect();
+    let arg_w: Vec<u16> = if arg.is_empty() {
+        Vec::new()
+    } else {
+        OsStr::new(arg).encode_wide().chain(std::iter::once(0)).collect()
+    };
+    let params_ptr = if arg_w.is_empty() {
+        PCWSTR::null()
+    } else {
+        PCWSTR(arg_w.as_ptr())
+    };
+
+    let res = unsafe {
+        ShellExecuteW(
+            None,
+            w!("open"),
+            PCWSTR(prog_w.as_ptr()),
+            params_ptr,
+            PCWSTR::null(),
+            SW_SHOWNORMAL,
+        )
+    };
+    if (res.0 as isize) <= 32 {
+        return Err(format!(
+            "Failed to open '{}' (ShellExecuteW code {})",
+            prog, res.0 as isize
+        ));
     }
-    cmd.spawn().map_err(|e| e.to_string())?;
     Ok(())
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SystemRestorePoint {
+    pub sequence_number: u32,
+    pub description: String,
+    pub creation_time: String,
+    pub restore_point_type: String,
+}
+
+pub fn list_restore_points() -> Result<Vec<SystemRestorePoint>, String> {
+    let script = r#"
+$pts = Get-ComputerRestorePoint -ErrorAction SilentlyContinue
+if (-not $pts) { '[]'; exit 0 }
+$out = foreach ($p in $pts) {
+  [PSCustomObject]@{
+    sequence_number = [uint32]$p.SequenceNumber
+    description = [string]$p.Description
+    creation_time = try { $p.ConvertToDateTime($p.CreationTime).ToString('yyyy-MM-dd HH:mm') } catch { [string]$p.CreationTime }
+    restore_point_type = [string]$p.RestorePointType
+  }
+}
+@($out) | ConvertTo-Json -Compress
+"#;
+    let out = Command::new("powershell.exe")
+        .args(["-NoProfile", "-NonInteractive", "-Command", script])
+        .creation_flags(CREATE_NO_WINDOW)
+        .output()
+        .map_err(|e| e.to_string())?;
+
+    let raw = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    if raw.is_empty() || raw == "[]" {
+        return Ok(Vec::new());
+    }
+    if raw.starts_with('{') {
+        let one: SystemRestorePoint = serde_json::from_str(&raw).map_err(|e| e.to_string())?;
+        return Ok(vec![one]);
+    }
+    let mut items: Vec<SystemRestorePoint> = serde_json::from_str(&raw).map_err(|e| e.to_string())?;
+    items.sort_by_key(|p| std::cmp::Reverse(p.sequence_number));
+    Ok(items)
+}
+
+pub fn create_restore_point(label: &str, dry_run: bool) -> MaintenanceActionResult {
+    let clean = crate::executor::sanitize_restore_point_label(label);
+    let desc = format!("AegisWin - {}", clean);
+    if dry_run {
+        return MaintenanceActionResult {
+            action_id: "create_restore_point".into(),
+            dry_run: true,
+            success: true,
+            summary: format!("[DRY-RUN] Simulated System Restore Point '{}'", desc),
+            logs: vec![format!(
+                "[DRY-RUN] Checkpoint-Computer -Description '{}' -RestorePointType MODIFY_SETTINGS",
+                desc
+            )],
+        };
+    }
+
+    match crate::win32_raii::create_restore_point_native(&desc) {
+        Ok(seq) => MaintenanceActionResult {
+            action_id: "create_restore_point".into(),
+            dry_run: false,
+            success: true,
+            summary: format!("Created Restore Point '{}' (#{})", desc, seq),
+            logs: vec![format!(
+                "SRSetRestorePointW '{}' -> OK (sequence #{})",
+                desc, seq
+            )],
+        },
+        Err(err) => MaintenanceActionResult {
+            action_id: "create_restore_point".into(),
+            dry_run: false,
+            success: false,
+            summary: "Could not create Restore Point (requires Admin & System Protection enabled)".into(),
+            logs: vec![err],
+        },
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SsdTrimStatus {
+    pub ntfs_trim_enabled: Option<bool>,
+    pub refs_trim_enabled: Option<bool>,
+    pub raw_output: String,
+}
+
+/// Parses `fsutil behavior query DisableDeleteNotify` output (0 = TRIM enabled, 1 = disabled).
+pub fn parse_fsutil_trim_output(raw: &str) -> SsdTrimStatus {
+    let mut ntfs = None;
+    let mut refs = None;
+
+    for line in raw.lines() {
+        let up = line.to_ascii_uppercase();
+        let val = line
+            .split('=')
+            .nth(1)
+            .and_then(|rhs| rhs.split_whitespace().next())
+            .and_then(|tok| tok.parse::<u32>().ok());
+        if let Some(num) = val {
+            if up.contains("NTFS") {
+                ntfs = Some(num == 0);
+            } else if up.contains("REFS") {
+                refs = Some(num == 0);
+            }
+        }
+    }
+
+    SsdTrimStatus {
+        ntfs_trim_enabled: ntfs,
+        refs_trim_enabled: refs,
+        raw_output: raw.trim().to_string(),
+    }
+}
+
+pub fn probe_ssd_trim_status() -> SsdTrimStatus {
+    match Command::new("fsutil.exe")
+        .args(["behavior", "query", "DisableDeleteNotify"])
+        .creation_flags(CREATE_NO_WINDOW)
+        .output()
+    {
+        Ok(out) => {
+            let txt = String::from_utf8_lossy(&out.stdout).to_string();
+            parse_fsutil_trim_output(&txt)
+        }
+        Err(e) => SsdTrimStatus {
+            ntfs_trim_enabled: None,
+            refs_trim_enabled: None,
+            raw_output: e.to_string(),
+        },
+    }
+}
+
+/// Validates a folder before allowing it as a safe Windows Defender exclusion (game library folders only).
+pub fn validate_defender_exclusion_folder(folder: &str) -> Result<String, String> {
+    let trimmed = folder.trim().trim_end_matches(['\\', '/']);
+    if trimmed.is_empty() || trimmed.len() > 260 {
+        return Err("Folder path cannot be empty or exceed 260 characters.".into());
+    }
+    if trimmed
+        .chars()
+        .any(|c| c == '\0' || c.is_control() || matches!(c, '\'' | '"' | '`' | '$' | ';' | '|' | '&' | '<' | '>'))
+    {
+        return Err("Folder path contains unsafe or disallowed characters.".into());
+    }
+    if trimmed.contains("..") {
+        return Err("Path traversal ('..') is not allowed.".into());
+    }
+
+    let normalized = trimmed.replace('/', "\\");
+    let b = normalized.as_bytes();
+    let valid_drive_sub =
+        b.len() >= 4 && b[0].is_ascii_alphabetic() && b[1] == b':' && b[2] == b'\\';
+    if !valid_drive_sub {
+        return Err("Expected an absolute drive subfolder path (e.g. D:\\SteamLibrary).".into());
+    }
+
+    let low = normalized.to_ascii_lowercase();
+    let blocked_exact = [
+        r"c:\windows",
+        r"c:\program files",
+        r"c:\program files (x86)",
+        r"c:\users",
+        r"c:\programdata",
+    ];
+    if blocked_exact.contains(&low.as_str())
+        || low.starts_with(r"c:\windows\")
+        || low.contains(r"\desktop")
+        || low.contains(r"\downloads")
+        || low.contains(r"\documents")
+        || low.ends_with(r"\temp")
+        || low.contains(r"\temp\")
+        || low.contains(r"\appdata\local\temp")
+    {
+        return Err("Unsafe system, user-document, or temp directory rejected by Defender guardrail.".into());
+    }
+
+    Ok(normalized)
+}
+
+pub fn list_defender_exclusions() -> Result<Vec<String>, String> {
+    let out = Command::new("powershell.exe")
+        .args([
+            "-NoProfile",
+            "-NonInteractive",
+            "-Command",
+            "$p = (Get-MpPreference -ErrorAction SilentlyContinue).ExclusionPath; if ($p) { @($p) | ConvertTo-Json -Compress } else { '[]' }",
+        ])
+        .creation_flags(CREATE_NO_WINDOW)
+        .output()
+        .map_err(|e| e.to_string())?;
+
+    if !out.status.success() {
+        return Ok(Vec::new());
+    }
+    let raw = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    if raw.is_empty() || raw == "[]" {
+        return Ok(Vec::new());
+    }
+    if raw.starts_with('"') {
+        let single: String = serde_json::from_str(&raw).map_err(|e| e.to_string())?;
+        return Ok(vec![single]);
+    }
+    serde_json::from_str::<Vec<String>>(&raw).map_err(|e| e.to_string())
+}
+
+pub fn sanitize_defender_removal_path(folder: &str) -> Result<String, String> {
+    let trimmed = folder.trim();
+    if trimmed.is_empty() || trimmed.len() > 260 {
+        return Err("Folder path cannot be empty or exceed 260 characters.".into());
+    }
+    if trimmed
+        .chars()
+        .any(|c| c == '\0' || c.is_control() || matches!(c, '\'' | '"' | '`' | '$' | ';' | '|' | '&' | '<' | '>'))
+    {
+        return Err("Folder path contains unsafe or disallowed characters.".into());
+    }
+    Ok(trimmed.replace('/', "\\"))
+}
+
+pub fn manage_defender_exclusion(
+    folder: &str,
+    add: bool,
+    dry_run: bool,
+) -> MaintenanceActionResult {
+    let validated = if add {
+        validate_defender_exclusion_folder(folder)
+    } else {
+        sanitize_defender_removal_path(folder)
+    };
+    let clean = match validated {
+        Ok(c) => c,
+        Err(reason) => {
+            return MaintenanceActionResult {
+                action_id: "defender_exclusion".into(),
+                dry_run,
+                success: false,
+                summary: reason.clone(),
+                logs: vec![reason],
+            };
+        }
+    };
+
+    let cmdlet = if add {
+        "Add-MpPreference"
+    } else {
+        "Remove-MpPreference"
+    };
+    if dry_run {
+        return MaintenanceActionResult {
+            action_id: "defender_exclusion".into(),
+            dry_run: true,
+            success: true,
+            summary: format!("[DRY-RUN] {} -ExclusionPath '{}'", cmdlet, clean),
+            logs: vec![format!(
+                "[DRY-RUN] {} -ExclusionPath '{}' (Windows Defender stays ACTIVE)",
+                cmdlet, clean
+            )],
+        };
+    }
+
+    let script = format!("{} -ExclusionPath '{}'", cmdlet, clean);
+    match Command::new("powershell.exe")
+        .args(["-NoProfile", "-NonInteractive", "-Command", &script])
+        .creation_flags(CREATE_NO_WINDOW)
+        .output()
+    {
+        Ok(out) if out.status.success() => MaintenanceActionResult {
+            action_id: "defender_exclusion".into(),
+            dry_run: false,
+            success: true,
+            summary: format!("{} '{}' -> OK", cmdlet, clean),
+            logs: vec![format!("{} -ExclusionPath '{}' -> OK", cmdlet, clean)],
+        },
+        Ok(out) => {
+            let msg = format_output_snippet(&out.stdout, &out.stderr, 240);
+            MaintenanceActionResult {
+                action_id: "defender_exclusion".into(),
+                dry_run: false,
+                success: false,
+                summary: format!("{} failed (Administrator privileges may be required)", cmdlet),
+                logs: vec![msg],
+            }
+        }
+        Err(e) => MaintenanceActionResult {
+            action_id: "defender_exclusion".into(),
+            dry_run: false,
+            success: false,
+            summary: e.to_string(),
+            logs: vec![e.to_string()],
+        },
+    }
 }

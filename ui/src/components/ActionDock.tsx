@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { AlertTriangle, CheckCircle2, ChevronUp, Loader2, RotateCcw, Terminal, X } from "lucide-react";
-import type { ExecutionStepLog } from "../types/winforge";
+import type { ExecutionStepLog } from "../types/aegiswin";
 import { tr, type LocaleDict } from "../lib/i18n";
 
 interface ActionDockProps {
@@ -10,6 +10,8 @@ interface ActionDockProps {
   dryRun: boolean;
   backupCreated: boolean;
   lastSnapshotId: string | null;
+  taskTitle?: string | null;
+  hasErrors?: boolean;
   logs: ExecutionStepLog[];
   onUndoLast: (snapshotId: string) => void;
   onClose: () => void;
@@ -23,6 +25,8 @@ export function ActionDock({
   dryRun,
   backupCreated,
   lastSnapshotId,
+  taskTitle,
+  hasErrors = false,
   logs,
   onUndoLast,
   onClose,
@@ -42,13 +46,23 @@ export function ActionDock({
           className="fixed bottom-4 left-64 right-6 z-30 rounded-xl border shadow-2xl overflow-hidden"
           style={{
             backgroundColor: "var(--bg-panel-elevated)",
-            borderColor: accentColor,
+            borderColor: !running && hasErrors ? "#F43F5E" : accentColor,
           }}
         >
+          {running && (
+            <div className="h-1 w-full bg-white/5 overflow-hidden">
+              <div
+                className="h-full progress-indeterminate-bar"
+                style={{ backgroundColor: accentColor }}
+              />
+            </div>
+          )}
           <div className="px-4 py-3 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2.5 text-sm font-medium min-w-0">
               {running ? (
                 <Loader2 className="w-4 h-4 animate-spin shrink-0" style={{ color: accentColor }} />
+              ) : hasErrors ? (
+                <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />
               ) : !backupCreated ? (
                 <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
               ) : (
@@ -56,7 +70,9 @@ export function ActionDock({
               )}
               <span className="truncate">
                 {running
-                  ? tr(dict, "dock.running")
+                  ? taskTitle || tr(dict, "dock.running")
+                  : hasErrors
+                  ? tr(dict, "dock.done_with_errors")
                   : !backupCreated
                   ? tr(dict, "dock.done_no_backup")
                   : dryRun
@@ -112,7 +128,10 @@ export function ActionDock({
             >
               {logs.map((l, idx) => (
                 <div key={idx} className="truncate">
-                  <span className="text-emerald-400">✓</span> [{l.tweak_id}] {l.action_summary}
+                  <span className={l.success ? "text-emerald-400" : "text-rose-400"}>
+                    {l.success ? "✓" : "✗"}
+                  </span>{" "}
+                  [{l.tweak_id}] {l.action_summary}
                 </div>
               ))}
             </div>

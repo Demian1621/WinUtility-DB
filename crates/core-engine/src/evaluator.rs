@@ -101,6 +101,14 @@ pub fn check_compatibility(
         return (CompatibilityState::NotApplicableHardware, None, None);
     }
 
+    if tweak.guard.as_deref() == Some("ryzen_x3d") && system.cpu.ryzen_x3d_protection_active {
+        return (
+            CompatibilityState::BlockedByGuard,
+            Some("ryzen_x3d".to_string()),
+            None,
+        );
+    }
+
     if !tweak.hardware_filter.cpu_vendor.is_empty() {
         let cpu_str = match system.cpu.vendor {
             CpuVendor::Intel => "intel",
@@ -202,17 +210,23 @@ pub fn probe_live_state(
             TweakAction::RegistryGpuClass {
                 vendor_match,
                 value_name,
+                only_if_exists,
                 apply_value,
                 ..
             } => {
                 if let Ok(subkeys) = reg.find_gpu_class_subkeys(vendor_match) {
                     for sub in subkeys {
-                        if let Ok(Some(cur)) = reg.read_value(RegistryHive::Hklm, &sub, value_name)
-                        {
-                            total += 1;
-                            if cur == StoredRegistryValue::Dword(*apply_value) {
-                                matched += 1;
+                        match reg.read_value(RegistryHive::Hklm, &sub, value_name) {
+                            Ok(Some(cur)) => {
+                                total += 1;
+                                if cur == StoredRegistryValue::Dword(*apply_value) {
+                                    matched += 1;
+                                }
                             }
+                            Ok(None) if !*only_if_exists => {
+                                total += 1;
+                            }
+                            _ => {}
                         }
                     }
                 }

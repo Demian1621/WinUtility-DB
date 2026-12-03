@@ -13,6 +13,8 @@ pub struct BatteryHealthInfo {
     pub full_charged_capacity_mwh: Option<u32>,
     pub wear_level_percent: Option<f32>,
     pub discharge_rate_mw: Option<i32>,
+    #[serde(default)]
+    pub cycle_count: Option<u32>,
     pub oem_manufacturer: String,
     pub recommended_charge_limit_tool: String,
 }
@@ -52,6 +54,7 @@ pub fn probe_battery_health(has_battery: bool) -> BatteryHealthInfo {
             full_charged_capacity_mwh: None,
             wear_level_percent: None,
             discharge_rate_mw: None,
+            cycle_count: None,
             oem_manufacturer: oem,
             recommended_charge_limit_tool: tool,
         };
@@ -61,16 +64,19 @@ pub fn probe_battery_health(has_battery: bool) -> BatteryHealthInfo {
 $s = Get-CimInstance -Namespace root\wmi -ClassName BatteryStaticData -ErrorAction SilentlyContinue | Select-Object -First 1
 $f = Get-CimInstance -Namespace root\wmi -ClassName BatteryFullChargedCapacity -ErrorAction SilentlyContinue | Select-Object -First 1
 $st = Get-CimInstance -Namespace root\wmi -ClassName BatteryStatus -ErrorAction SilentlyContinue | Select-Object -First 1
+$c = Get-CimInstance -Namespace root\wmi -ClassName BatteryCycleCount -ErrorAction SilentlyContinue | Select-Object -First 1
 [PSCustomObject]@{
   designed = if ($s) { $s.DesignedCapacity } else { $null }
   full = if ($f) { $f.FullChargedCapacity } else { $null }
   rate = if ($st) { $st.DischargeRate } else { $null }
+  cycles = if ($c) { $c.CycleCount } else { $null }
 } | ConvertTo-Json -Compress
 "#;
 
     let mut designed: Option<u32> = None;
     let mut full: Option<u32> = None;
     let mut rate: Option<i32> = None;
+    let mut cycles: Option<u32> = None;
 
     if let Ok(out) = Command::new("powershell.exe")
         .args(["-NoProfile", "-NonInteractive", "-Command", script])
@@ -83,6 +89,11 @@ $st = Get-CimInstance -Namespace root\wmi -ClassName BatteryStatus -ErrorAction 
                 designed = val.get("designed").and_then(|v| v.as_u64()).map(|n| n as u32);
                 full = val.get("full").and_then(|v| v.as_u64()).map(|n| n as u32);
                 rate = val.get("rate").and_then(|v| v.as_i64()).map(|n| n as i32);
+                cycles = val
+                    .get("cycles")
+                    .and_then(|v| v.as_u64())
+                    .filter(|&n| n > 0)
+                    .map(|n| n as u32);
             }
         }
     }
@@ -101,6 +112,7 @@ $st = Get-CimInstance -Namespace root\wmi -ClassName BatteryStatus -ErrorAction 
         full_charged_capacity_mwh: full,
         wear_level_percent: wear,
         discharge_rate_mw: rate,
+        cycle_count: cycles,
         oem_manufacturer: oem,
         recommended_charge_limit_tool: tool,
     }

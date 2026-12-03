@@ -421,6 +421,7 @@
       "category": "gaming",
       "os_support": ["win10", "win11"],
       "hardware_filter": {},
+      "guard": "ryzen_x3d",
       "risk_level": "low",
       "requires_reboot": false,
       "tags": ["gaming", "safe"],
@@ -1004,12 +1005,13 @@
       "impact": { "performance": 0, "latency": 1, "battery": 0, "privacy": 0 },
       "actions": [
         {
-          "type": "registry",
+          "type": "registry_bitmask",
           "hive": "HKLM",
           "path": "SYSTEM\\CurrentControlSet\\Services\\Tcpip6\\Parameters",
           "value_name": "DisabledComponents",
-          "value_type": "dword",
-          "apply_value": 32
+          "mask": 32,
+          "set_bits": true,
+          "only_if_exists": false
         }
       ],
       "i18n_key": "tweaks.prefer_ipv4_over_ipv6"
@@ -1026,12 +1028,13 @@
       "impact": { "performance": 0, "latency": 1, "battery": 0, "privacy": 1 },
       "actions": [
         {
-          "type": "registry",
+          "type": "registry_bitmask",
           "hive": "HKLM",
           "path": "SYSTEM\\CurrentControlSet\\Services\\Tcpip6\\Parameters",
           "value_name": "DisabledComponents",
-          "value_type": "dword",
-          "apply_value": 1
+          "mask": 1,
+          "set_bits": true,
+          "only_if_exists": false
         }
       ],
       "i18n_key": "tweaks.teredo_disable"
@@ -1098,10 +1101,39 @@
       "actions": [
         { "type": "service", "service_name": "MapsBroker", "apply_startup": "manual" },
         { "type": "service", "service_name": "Fax", "apply_startup": "manual" },
-        { "type": "service", "service_name": "RemoteRegistry", "apply_startup": "disabled" },
-        { "type": "service", "service_name": "RetailDemo", "apply_startup": "disabled" },
+        { "type": "service", "service_name": "RemoteRegistry", "apply_startup": "manual" },
+        { "type": "service", "service_name": "RetailDemo", "apply_startup": "manual" },
         { "type": "service", "service_name": "WerSvc", "apply_startup": "manual" },
-        { "type": "service", "service_name": "WMPNetworkSvc", "apply_startup": "manual" }
+        { "type": "service", "service_name": "WMPNetworkSvc", "apply_startup": "manual" },
+        { "type": "service", "service_name": "lfsvc", "apply_startup": "manual" },
+        { "type": "service", "service_name": "wisvc", "apply_startup": "manual" },
+        { "type": "service", "service_name": "icssvc", "apply_startup": "manual" },
+        { "type": "service", "service_name": "PhoneSvc", "apply_startup": "manual" },
+        { "type": "service", "service_name": "SEMgrSvc", "apply_startup": "manual" },
+        { "type": "service", "service_name": "SCardSvr", "apply_startup": "manual" },
+        { "type": "service", "service_name": "ScDeviceEnum", "apply_startup": "manual" },
+        { "type": "service", "service_name": "SCPolicySvc", "apply_startup": "manual" },
+        { "type": "service", "service_name": "WalletService", "apply_startup": "manual" },
+        { "type": "service", "service_name": "AjRouter", "apply_startup": "manual" },
+        { "type": "service", "service_name": "ALG", "apply_startup": "manual" },
+        { "type": "service", "service_name": "BthAvctpSvc", "apply_startup": "manual" },
+        { "type": "service", "service_name": "BDESVC", "apply_startup": "manual" },
+        { "type": "service", "service_name": "CertPropSvc", "apply_startup": "manual" },
+        { "type": "service", "service_name": "DiagSvc", "apply_startup": "manual" },
+        { "type": "service", "service_name": "diagnosticshub.standardcollector.service", "apply_startup": "manual" },
+        { "type": "service", "service_name": "FrameServer", "apply_startup": "manual" },
+        { "type": "service", "service_name": "InstallService", "apply_startup": "manual" },
+        { "type": "service", "service_name": "NaturalAuthentication", "apply_startup": "manual" },
+        { "type": "service", "service_name": "NetTcpPortSharing", "apply_startup": "manual" },
+        { "type": "service", "service_name": "PcaSvc", "apply_startup": "manual" },
+        { "type": "service", "service_name": "RemoteAccess", "apply_startup": "manual" },
+        { "type": "service", "service_name": "SessionEnv", "apply_startup": "manual" },
+        { "type": "service", "service_name": "TermService", "apply_startup": "manual" },
+        { "type": "service", "service_name": "UmRdpService", "apply_startup": "manual" },
+        { "type": "service", "service_name": "SensorDataService", "apply_startup": "manual" },
+        { "type": "service", "service_name": "SensrSvc", "apply_startup": "manual" },
+        { "type": "service", "service_name": "SensorService", "apply_startup": "manual" },
+        { "type": "service", "service_name": "TapiSrv", "apply_startup": "manual" }
       ],
       "i18n_key": "tweaks.services_non_essential_manual"
     },
@@ -1227,6 +1259,86 @@
         }
       ],
       "i18n_key": "tweaks.utc_clock_dualboot"
+    },
+    {
+      "id": "edge_debloat_policies",
+      "category": "debloat_appx",
+      "os_support": ["win10", "win11"],
+      "hardware_filter": {},
+      "risk_level": "low",
+      "requires_reboot": false,
+      "tags": ["clean", "debloat", "privacy"],
+      "impact": { "performance": 2, "latency": 1, "battery": 1, "privacy": 3 },
+      "actions": [
+        { "type": "registry", "hive": "HKLM", "path": "SOFTWARE\\Policies\\Microsoft\\Edge", "value_name": "StartupBoostEnabled", "value_type": "dword", "apply_value": 0 },
+        { "type": "registry", "hive": "HKLM", "path": "SOFTWARE\\Policies\\Microsoft\\Edge", "value_name": "BackgroundModeEnabled", "value_type": "dword", "apply_value": 0 },
+        { "type": "registry", "hive": "HKLM", "path": "SOFTWARE\\Policies\\Microsoft\\Edge", "value_name": "HubsSidebarEnabled", "value_type": "dword", "apply_value": 0 },
+        { "type": "registry", "hive": "HKLM", "path": "SOFTWARE\\Policies\\Microsoft\\Edge", "value_name": "EdgeShoppingAssistantEnabled", "value_type": "dword", "apply_value": 0 },
+        { "type": "registry", "hive": "HKLM", "path": "SOFTWARE\\Policies\\Microsoft\\Edge", "value_name": "ShowRecommendationsEnabled", "value_type": "dword", "apply_value": 0 },
+        { "type": "registry", "hive": "HKLM", "path": "SOFTWARE\\Policies\\Microsoft\\Edge", "value_name": "PersonalizationReportingEnabled", "value_type": "dword", "apply_value": 0 },
+        { "type": "registry", "hive": "HKLM", "path": "SOFTWARE\\Policies\\Microsoft\\Edge", "value_name": "UserFeedbackAllowed", "value_type": "dword", "apply_value": 0 }
+      ],
+      "i18n_key": "tweaks.edge_debloat_policies"
+    },
+    {
+      "id": "mmcss_creators_responsiveness_20",
+      "category": "advanced",
+      "os_support": ["win10", "win11"],
+      "hardware_filter": {},
+      "risk_level": "low",
+      "requires_reboot": false,
+      "tags": ["performance", "latency", "dev"],
+      "impact": { "performance": 2, "latency": 2, "battery": 0, "privacy": 0 },
+      "actions": [
+        { "type": "registry", "hive": "HKLM", "path": "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Multimedia\\SystemProfile", "value_name": "SystemResponsiveness", "value_type": "dword", "apply_value": 20 },
+        { "type": "registry", "hive": "HKLM", "path": "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Multimedia\\SystemProfile\\Tasks\\Audio", "value_name": "Priority", "value_type": "dword", "apply_value": 6 },
+        { "type": "registry", "hive": "HKLM", "path": "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Multimedia\\SystemProfile\\Tasks\\Audio", "value_name": "Scheduling Category", "value_type": "sz", "apply_value": "High" },
+        { "type": "registry", "hive": "HKLM", "path": "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Multimedia\\SystemProfile\\Tasks\\Audio", "value_name": "SFIO Priority", "value_type": "sz", "apply_value": "High" }
+      ],
+      "i18n_key": "tweaks.mmcss_creators_responsiveness_20"
+    },
+    {
+      "id": "gpu_nvidia_p0_lock",
+      "category": "gaming",
+      "os_support": ["win10", "win11"],
+      "hardware_filter": { "gpu_vendor": ["nvidia"], "exclude_form_factors": ["laptop"] },
+      "guard": "laptop_shield",
+      "risk_level": "high",
+      "requires_reboot": true,
+      "tags": ["hardware", "gpu", "extreme"],
+      "impact": { "performance": 2, "latency": 2, "battery": -5, "privacy": 0 },
+      "actions": [
+        { "type": "registry_gpu_class", "vendor_match": "NVIDIA", "value_name": "DisableDynamicPstate", "only_if_exists": false, "apply_value": 1, "revert_value": 0 }
+      ],
+      "i18n_key": "tweaks.gpu_nvidia_p0_lock"
+    },
+    {
+      "id": "gpu_amd_varibright_disable",
+      "category": "gaming",
+      "os_support": ["win10", "win11"],
+      "hardware_filter": { "gpu_vendor": ["amd"] },
+      "risk_level": "low",
+      "requires_reboot": false,
+      "tags": ["hardware", "gpu", "laptop"],
+      "impact": { "performance": 0, "latency": 0, "battery": -1, "privacy": 0 },
+      "actions": [
+        { "type": "registry_gpu_class", "vendor_match": "AMD", "value_name": "PP_VariBrightFeatureEnable", "only_if_exists": false, "apply_value": 0, "revert_value": 1 }
+      ],
+      "i18n_key": "tweaks.gpu_amd_varibright_disable"
+    },
+    {
+      "id": "igpu_intel_psr_disable",
+      "category": "gaming",
+      "os_support": ["win10", "win11"],
+      "hardware_filter": { "gpu_vendor": ["intel"] },
+      "risk_level": "low",
+      "requires_reboot": true,
+      "tags": ["hardware", "gpu", "laptop"],
+      "impact": { "performance": 0, "latency": 2, "battery": -1, "privacy": 0 },
+      "actions": [
+        { "type": "registry_bitmask", "hive": "HKLM", "path": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0000", "value_name": "FeatureTestControl", "mask": 2, "set_bits": true, "only_if_exists": true, "vendor_match": "INTEL" }
+      ],
+      "i18n_key": "tweaks.igpu_intel_psr_disable"
     }
   ]
 }

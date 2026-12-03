@@ -80,11 +80,16 @@ fn query_s3_acpi_support() -> Option<bool> {
         .output()
         .ok()?;
     let stdout = String::from_utf8_lossy(&out.stdout).to_ascii_lowercase();
-    if stdout.contains("standby (s3)") || stdout.contains("suspensión (s3)") || stdout.contains("(s3)") {
-        // Check if S3 appears before "not available" section
+    if stdout.contains("standby (s3)") || stdout.contains("(s3)") {
+        // Check if S3 appears before "not available" section (handles English, Spanish CP850 lossy, DE, FR, IT, PT)
         let not_avail_idx = stdout
             .find("not available")
-            .or_else(|| stdout.find("no están disponibles"))
+            .or_else(|| stdout.find("no est"))
+            .or_else(|| stdout.find("nicht verf"))
+            .or_else(|| stdout.find("ne sont pas"))
+            .or_else(|| stdout.find("non sono disponibili"))
+            .or_else(|| stdout.find("nao est"))
+            .or_else(|| stdout.find("não est"))
             .unwrap_or(stdout.len());
         if let Some(s3_idx) = stdout.find("(s3)") {
             return Some(s3_idx < not_avail_idx);

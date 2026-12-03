@@ -11,7 +11,7 @@ import {
   ShieldCheck,
   Sparkles,
 } from "lucide-react";
-import type { ProfileDefinition, ProfilePreview, SystemProfile } from "../types/winforge";
+import type { ProfileDefinition, ProfilePreview, SystemProfile } from "../types/aegiswin";
 import { tr, type LocaleDict } from "../lib/i18n";
 import { HoverTooltip } from "./HoverTooltip";
 
@@ -22,6 +22,7 @@ interface DashboardViewProps {
   onSelectProfile: (id: string) => void;
   preview: ProfilePreview | null;
   onApplyProfile: (profile: ProfileDefinition) => void;
+  onOpenHardware?: () => void;
   scanPulseKey: number;
   lang: "es" | "en";
   dict: LocaleDict;
@@ -34,6 +35,7 @@ export function DashboardView({
   onSelectProfile,
   preview,
   onApplyProfile,
+  onOpenHardware,
   scanPulseKey,
   lang,
   dict,
@@ -79,8 +81,12 @@ export function DashboardView({
       value: primaryGpu ? primaryGpu.name : "N/A",
       sub: `${
         primaryGpu ? `${(primaryGpu.vram_mb / 1024).toFixed(1)} GB VRAM` : ""
-      }${integratedGpu && integratedGpu !== primaryGpu ? ` + iGPU` : ""} • MPO: ${
-        system.graphics.mpo_state
+      }${integratedGpu && integratedGpu !== primaryGpu ? ` + iGPU` : ""} • ReBAR: ${
+        system.graphics.rebar_status === "enabled"
+          ? system.graphics.rebar_bar_mb
+            ? `ON (${system.graphics.rebar_bar_mb} MB)`
+            : "ON"
+          : system.graphics.rebar_status
       }`,
     },
     {
@@ -381,6 +387,15 @@ export function DashboardView({
                   <span className="text-amber-400">
                     • {preview.blocked_tweak_ids.length} {tr(dict, "dashboard.preview_blocked_count")}
                   </span>
+                )}
+                {onOpenHardware && (
+                  <button
+                    type="button"
+                    onClick={onOpenHardware}
+                    className="text-cyan-400 hover:underline cursor-pointer"
+                  >
+                    • {tr(dict, "power_ui.dashboard_link")}
+                  </button>
                 )}
               </div>
             </div>

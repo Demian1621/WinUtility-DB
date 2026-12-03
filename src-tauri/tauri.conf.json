@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "WinForge",
+  "productName": "AegisWin",
   "version": "0.1.0",
-  "identifier": "dev.winforge.optimizer",
+  "identifier": "dev.aegiswin.optimizer",
   "build": {
     "beforeDevCommand": "npm --prefix ../ui run dev",
     "devUrl": "http://localhost:1420",
@@ -12,17 +12,19 @@
   "app": {
     "windows": [
       {
-        "title": "WinForge — Windows 10/11 Precision Optimizer",
+        "title": "AegisWin — Windows 10/11 Precision Optimizer",
         "width": 1280,
         "height": 820,
         "minWidth": 1024,
         "minHeight": 680,
         "resizable": true,
+        "decorations": false,
+        "shadow": true,
         "backgroundColor": "#0B0D10"
       }
     ],
     "security": {
-      "csp": null
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: asset: http://asset.localhost https://asset.localhost; font-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost https://ipc.localhost; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'"
     }
   },
   "bundle": {

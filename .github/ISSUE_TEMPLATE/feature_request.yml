@@ -1,0 +1,17 @@
+name: Feature / App Request
+description: Suggest a new feature, hardware guardrail, tweak, or verified WinGet package
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: Proposal Summary
+      description: Describe what you want to add or improve and why it helps AegisWin users.
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Technical Details / Verified Package IDs (if applicable)
+      description: For App Hub requests, include the exact WinGet ID (`Publisher.Package`), why it belongs, and whether it fits an existing pack.

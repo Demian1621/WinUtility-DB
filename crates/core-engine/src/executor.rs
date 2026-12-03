@@ -1,6 +1,5 @@
 use crate::backends::{
-    BackendError, CommandBackend, RegistryBackend, ServiceBackend, StoredRegistryValue,
-    WindowsCommandBackend,
+    BackendError, RegistryBackend, ServiceBackend, StoredRegistryValue,
 };
 use crate::evaluator::{check_compatibility, CompatibilityState};
 use crate::manifest::{LoadedManifests, RegistryHive, TweakAction};
@@ -88,94 +87,54 @@ pub struct ExportedConfig {
     pub tweak_ids: Vec<String>,
 }
 
-fn sanitize_restore_point_label(raw: &str) -> String {
-    let cleaned: String = raw
-        .chars()
-        .filter(|c| c.is_ascii_alphanumeric() || *c == ' ' || *c == '-' || *c == '_')
-        .take(64)
-        .collect();
-    let trimmed = cleaned.trim();
-    if trimmed.is_empty() {
-        "Session".to_string()
-    } else {
-        trimmed.to_string()
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TweakDiffEntry {
+    pub tweak_id: String,
+    pub target_kind: String,
+    pub target_path: String,
+    pub current_value: String,
+    pub proposed_value: String,
+    pub will_change: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TweakDiffPreview {
+    pub entries: Vec<TweakDiffEntry>,
+    pub changed_count: usize,
+    pub unchanged_count: usize,
+    pub skipped_count: usize,
+}
+
+fn format_opt_reg(val: &Option<StoredRegistryValue>) -> String {
+    match val {
+        None => "<not set>".to_string(),
+        Some(StoredRegistryValue::Dword(v)) => format!("DWORD {} (0x{:X})", v, v),
+        Some(StoredRegistryValue::Qword(v)) => format!("QWORD {}", v),
+        Some(StoredRegistryValue::Sz(s)) => format!("SZ \"{}\"", s),
+        Some(StoredRegistryValue::ExpandSz(s)) => format!("EXPAND_SZ \"{}\"", s),
     }
 }
 
-#[allow(clippy::too_many_arguments)]
-pub fn apply_tweaks(
+struct PlannedPlan {
+    entries: Vec<SnapshotEntry>,
+    executed_tweaks: Vec<String>,
+    skipped_count: usize,
+    logs: Vec<ExecutionStepLog>,
+}
+
+fn collect_planned_entries(
     tweak_ids: &[String],
-    session_label: &str,
-    options: ApplyOptions,
+    is_dry: bool,
     system: &SystemProfile,
     manifests: &LoadedManifests,
     reg: &dyn RegistryBackend,
     svc: &dyn ServiceBackend,
-    backup_dir: &Path,
-) -> Result<ApplyResult, ExecutionError> {
-    let is_dry = options.mode == ExecutionMode::DryRun;
+) -> Result<PlannedPlan, ExecutionError> {
     let mut entries: Vec<SnapshotEntry> = Vec::new();
     let mut logs: Vec<ExecutionStepLog> = Vec::new();
     let mut executed_tweaks: Vec<String> = Vec::new();
     let mut skipped_count = 0usize;
 
-    let mut restore_point_created = false;
-    let mut restore_point_note: Option<String> = None;
-
-    if options.create_restore_point {
-        let safe_label = sanitize_restore_point_label(session_label);
-        if is_dry {
-            restore_point_created = true;
-            restore_point_note = Some("Simulated in Dry-Run".to_string());
-            logs.push(ExecutionStepLog {
-                tweak_id: "backup".to_string(),
-                action_summary: format!(
-                    "[DRY-RUN] CREATE SYSTEM RESTORE POINT: WinForge - {}",
-                    safe_label
-                ),
-                success: true,
-                dry_run: true,
-            });
-        } else {
-            let cmd = WindowsCommandBackend;
-            let ps_script = format!(
-                "Checkpoint-Computer -Description 'WinForge - {}' -RestorePointType MODIFY_SETTINGS",
-                safe_label
-            );
-            match cmd.run(
-                "powershell.exe",
-                &["-NoProfile", "-NonInteractive", "-Command", &ps_script],
-            ) {
-                Ok(_) => {
-                    restore_point_created = true;
-                    logs.push(ExecutionStepLog {
-                        tweak_id: "backup".to_string(),
-                        action_summary: format!(
-                            "CREATED SYSTEM RESTORE POINT: WinForge - {}",
-                            safe_label
-                        ),
-                        success: true,
-                        dry_run: false,
-                    });
-                }
-                Err(err) => {
-                    let msg = err.to_string();
-                    restore_point_note = Some(msg.clone());
-                    logs.push(ExecutionStepLog {
-                        tweak_id: "backup".to_string(),
-                        action_summary: format!(
-                            "Restore Point skipped/failed (System Protection may be disabled): {}",
-                            msg
-                        ),
-                        success: false,
-                        dry_run: false,
-                    });
-                }
-            }
-        }
-    }
-
-    // Phase 1: Validate compatibility & capture exact pre-change state for rollback
     for tid in tweak_ids {
         let Some(tweak) = manifests.tweaks.tweaks.iter().find(|t| t.id == *tid) else {
             skipped_count += 1;
@@ -187,7 +146,11 @@ pub fn apply_tweaks(
             skipped_count += 1;
             logs.push(ExecutionStepLog {
                 tweak_id: tid.clone(),
-                action_summary: format!("Skipped ({:?}{})", compat, guard.map(|g| format!(": {}", g)).unwrap_or_default()),
+                action_summary: format!(
+                    "Skipped ({:?}{})",
+                    compat,
+                    guard.map(|g| format!(": {}", g)).unwrap_or_default()
+                ),
                 success: true,
                 dry_run: is_dry,
             });
@@ -213,7 +176,7 @@ pub fn apply_tweaks(
                         path: path.clone(),
                         value_name: value_name.clone(),
                         previous_value: prev,
-                        new_value: new_val,
+                        new_value: Some(new_val),
                     });
                     tweak_had_action = true;
                 }
@@ -245,7 +208,24 @@ pub fn apply_tweaks(
                             });
                             continue;
                         }
-                        let base = prev.as_ref().and_then(|v| v.as_u32()).unwrap_or(0);
+                        let prior_in_session = entries.iter().rev().find_map(|e| match e {
+                            SnapshotEntry::Registry {
+                                hive: eh,
+                                path: ep,
+                                value_name: ev,
+                                new_value: Some(nv),
+                                ..
+                            } if *eh == *hive
+                                && ep.eq_ignore_ascii_case(&target_path)
+                                && ev.eq_ignore_ascii_case(value_name) =>
+                            {
+                                nv.as_u32()
+                            }
+                            _ => None,
+                        });
+                        let base = prior_in_session
+                            .or_else(|| prev.as_ref().and_then(|v| v.as_u32()))
+                            .unwrap_or(0);
                         let updated = if *set_bits {
                             base | *mask
                         } else {
@@ -257,7 +237,7 @@ pub fn apply_tweaks(
                             path: target_path,
                             value_name: value_name.clone(),
                             previous_value: prev,
-                            new_value: StoredRegistryValue::Dword(updated),
+                            new_value: Some(StoredRegistryValue::Dword(updated)),
                         });
                         tweak_had_action = true;
                     }
@@ -281,7 +261,7 @@ pub fn apply_tweaks(
                             path: sub,
                             value_name: value_name.clone(),
                             previous_value: prev,
-                            new_value: StoredRegistryValue::Dword(*apply_value),
+                            new_value: Some(StoredRegistryValue::Dword(*apply_value)),
                         });
                         tweak_had_action = true;
                     }
@@ -318,6 +298,168 @@ pub fn apply_tweaks(
         }
     }
 
+    Ok(PlannedPlan {
+        entries,
+        executed_tweaks,
+        skipped_count,
+        logs,
+    })
+}
+
+pub fn preview_tweak_diff(
+    tweak_ids: &[String],
+    system: &SystemProfile,
+    manifests: &LoadedManifests,
+    reg: &dyn RegistryBackend,
+    svc: &dyn ServiceBackend,
+) -> Result<TweakDiffPreview, ExecutionError> {
+    let plan = collect_planned_entries(tweak_ids, true, system, manifests, reg, svc)?;
+    let mut entries = Vec::with_capacity(plan.entries.len());
+    let mut changed_count = 0usize;
+    let mut unchanged_count = 0usize;
+
+    for e in plan.entries {
+        match e {
+            SnapshotEntry::Registry {
+                tweak_id,
+                hive,
+                path,
+                value_name,
+                previous_value,
+                new_value,
+            } => {
+                let will_change = previous_value != new_value;
+                if will_change {
+                    changed_count += 1;
+                } else {
+                    unchanged_count += 1;
+                }
+                entries.push(TweakDiffEntry {
+                    tweak_id,
+                    target_kind: "registry".into(),
+                    target_path: format!("{:?}\\{}\\{}", hive, path, value_name),
+                    current_value: format_opt_reg(&previous_value),
+                    proposed_value: format_opt_reg(&new_value),
+                    will_change,
+                });
+            }
+            SnapshotEntry::Service {
+                tweak_id,
+                service_name,
+                previous_startup,
+                new_startup,
+            } => {
+                let will_change = previous_startup != Some(new_startup);
+                if will_change {
+                    changed_count += 1;
+                } else {
+                    unchanged_count += 1;
+                }
+                entries.push(TweakDiffEntry {
+                    tweak_id,
+                    target_kind: "service".into(),
+                    target_path: format!("Service\\{}", service_name),
+                    current_value: previous_startup
+                        .map(|s| format!("{:?}", s))
+                        .unwrap_or_else(|| "<not installed>".into()),
+                    proposed_value: format!("{:?}", new_startup),
+                    will_change,
+                });
+            }
+        }
+    }
+
+    Ok(TweakDiffPreview {
+        entries,
+        changed_count,
+        unchanged_count,
+        skipped_count: plan.skipped_count,
+    })
+}
+
+pub fn sanitize_restore_point_label(raw: &str) -> String {
+    let cleaned: String = raw
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || *c == ' ' || *c == '-' || *c == '_')
+        .take(64)
+        .collect();
+    let trimmed = cleaned.trim();
+    if trimmed.is_empty() {
+        "Session".to_string()
+    } else {
+        trimmed.to_string()
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn apply_tweaks(
+    tweak_ids: &[String],
+    session_label: &str,
+    options: ApplyOptions,
+    system: &SystemProfile,
+    manifests: &LoadedManifests,
+    reg: &dyn RegistryBackend,
+    svc: &dyn ServiceBackend,
+    backup_dir: &Path,
+) -> Result<ApplyResult, ExecutionError> {
+    let is_dry = options.mode == ExecutionMode::DryRun;
+    let mut logs: Vec<ExecutionStepLog> = Vec::new();
+
+    let mut restore_point_created = false;
+    let mut restore_point_note: Option<String> = None;
+
+    if options.create_restore_point {
+        let safe_label = sanitize_restore_point_label(session_label);
+        if is_dry {
+            restore_point_created = true;
+            restore_point_note = Some("Simulated in Dry-Run".to_string());
+            logs.push(ExecutionStepLog {
+                tweak_id: "backup".to_string(),
+                action_summary: format!(
+                    "[DRY-RUN] CREATE SYSTEM RESTORE POINT: AegisWin - {}",
+                    safe_label
+                ),
+                success: true,
+                dry_run: true,
+            });
+        } else {
+            let desc = format!("AegisWin - {}", safe_label);
+            match crate::win32_raii::create_restore_point_native(&desc) {
+                Ok(seq) => {
+                    restore_point_created = true;
+                    logs.push(ExecutionStepLog {
+                        tweak_id: "backup".to_string(),
+                        action_summary: format!(
+                            "CREATED SYSTEM RESTORE POINT: {} (#{})",
+                            desc, seq
+                        ),
+                        success: true,
+                        dry_run: false,
+                    });
+                }
+                Err(msg) => {
+                    restore_point_note = Some(msg.clone());
+                    logs.push(ExecutionStepLog {
+                        tweak_id: "backup".to_string(),
+                        action_summary: format!(
+                            "Restore Point skipped/failed (System Protection may be disabled): {}",
+                            msg
+                        ),
+                        success: false,
+                        dry_run: false,
+                    });
+                }
+            }
+        }
+    }
+
+    // Phase 1: Validate compatibility & capture exact pre-change state for rollback
+    let planned = collect_planned_entries(tweak_ids, is_dry, system, manifests, reg, svc)?;
+    let entries = planned.entries;
+    let executed_tweaks = planned.executed_tweaks;
+    let skipped_count = planned.skipped_count;
+    logs.extend(planned.logs);
+
     // Phase 2: Persist rollback snapshot BEFORE mutating Windows (if backup enabled)
     let (snapshot, backup_created) = if options.create_backup {
         let snap = SessionSnapshot::new(
@@ -340,53 +482,21 @@ pub fn apply_tweaks(
         (None, false)
     };
 
-    // Phase 3: Apply entries (only write to backends if Live)
-    for entry in &entries {
-        match entry {
-            SnapshotEntry::Registry {
-                tweak_id,
-                hive,
-                path,
-                value_name,
-                new_value,
-                ..
-            } => {
-                if !is_dry {
-                    reg.write_value(*hive, path, value_name, new_value)?;
-                }
-                let prefix = if is_dry { "[DRY-RUN] " } else { "" };
-                logs.push(ExecutionStepLog {
-                    tweak_id: tweak_id.clone(),
-                    action_summary: format!(
-                        "{}SET {:?}\\{}\\{} -> {:?}",
-                        prefix, hive, path, value_name, new_value
-                    ),
-                    success: true,
-                    dry_run: is_dry,
-                });
-            }
-            SnapshotEntry::Service {
-                tweak_id,
-                service_name,
-                new_startup,
-                ..
-            } => {
-                if !is_dry {
-                    svc.set_startup(service_name, *new_startup)?;
-                }
-                let prefix = if is_dry { "[DRY-RUN] " } else { "" };
-                logs.push(ExecutionStepLog {
-                    tweak_id: tweak_id.clone(),
-                    action_summary: format!(
-                        "{}SERVICE {} -> {:?}",
-                        prefix, service_name, new_startup
-                    ),
-                    success: true,
-                    dry_run: is_dry,
-                });
-            }
-        }
-    }
+    // Phase 3: Apply entries (only write to backends if Live), protected by WAL in Live mode
+    let session_id = snapshot
+        .as_ref()
+        .map(|s| s.id.clone())
+        .unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
+    let step_logs = crate::wal::execute_entries_with_wal(
+        is_dry,
+        session_id,
+        session_label,
+        &entries,
+        reg,
+        Some(svc),
+        backup_dir,
+    )?;
+    logs.extend(step_logs);
 
     Ok(ApplyResult {
         snapshot,

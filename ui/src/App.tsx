@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { AlertTriangle, ShieldAlert } from "lucide-react";
 import type {
@@ -8,16 +8,22 @@ import type {
   NavSection,
   ProfileDefinition,
   ProfilePreview,
+  ToastItem,
+  ToastTone,
   TweakDefinition,
-} from "./types/winforge";
+} from "./types/aegiswin";
 import {
+  EXPECTED_BACKEND_API_VERSION,
   applyTweaks,
+  dismissPendingWal,
   exportConfig,
   fetchBootstrap,
   importConfig,
   isTauriRuntime,
   previewProfile,
+  recoverPendingWal,
   refreshSystemProbe,
+  relaunchAsAdmin,
   rollbackAllActive,
   rollbackSnapshot,
 } from "./lib/tauriBridge";
@@ -25,18 +31,37 @@ import { mergeLocaleDict, tr, type LocaleDict } from "./lib/i18n";
 import { Sidebar } from "./components/Sidebar";
 import { TopBar } from "./components/TopBar";
 import { DashboardView } from "./components/DashboardView";
-import { AppHubView } from "./components/AppHubView";
-import { TweaksView } from "./components/TweaksView";
-import { HardwareView } from "./components/HardwareView";
-import { ConfigRepairView } from "./components/ConfigRepairView";
-import { UpdatesView } from "./components/UpdatesView";
-import { IsoStudioView } from "./components/IsoStudioView";
-import { RollbackView } from "./components/RollbackView";
+const AppHubView = lazy(() =>
+  import("./components/AppHubView").then((m) => ({ default: m.AppHubView }))
+);
+const TweaksView = lazy(() =>
+  import("./components/TweaksView").then((m) => ({ default: m.TweaksView }))
+);
+const CleanupDebloatView = lazy(() =>
+  import("./components/CleanupDebloatView").then((m) => ({ default: m.CleanupDebloatView }))
+);
+const HardwareView = lazy(() =>
+  import("./components/HardwareView").then((m) => ({ default: m.HardwareView }))
+);
+const ConfigRepairView = lazy(() =>
+  import("./components/ConfigRepairView").then((m) => ({ default: m.ConfigRepairView }))
+);
+const UpdatesView = lazy(() =>
+  import("./components/UpdatesView").then((m) => ({ default: m.UpdatesView }))
+);
+const IsoStudioView = lazy(() =>
+  import("./components/IsoStudioView").then((m) => ({ default: m.IsoStudioView }))
+);
+const RollbackView = lazy(() =>
+  import("./components/RollbackView").then((m) => ({ default: m.RollbackView }))
+);
 import { InspectorDrawer } from "./components/InspectorDrawer";
 import { ActionDock } from "./components/ActionDock";
 import { CommandPalette } from "./components/CommandPalette";
 import { ApplyBackupModal } from "./components/ApplyBackupModal";
 import { GlobalRevertModal } from "./components/GlobalRevertModal";
+import { ErrorBoundary } from "./components/ErrorBoundary";
+import { ToastCenter } from "./components/ToastCenter";
 
 export function App() {
   const [bootstrap, setBootstrap] = useState<BootstrapPayload | null>(null);
@@ -55,9 +80,12 @@ export function App() {
 
   const [dockVisible, setDockVisible] = useState(false);
   const [dockRunning, setDockRunning] = useState(false);
+  const [dockTaskTitle, setDockTaskTitle] = useState<string | null>(null);
   const [dockBackupCreated, setDockBackupCreated] = useState(true);
   const [dockLastSnapshotId, setDockLastSnapshotId] = useState<string | null>(null);
   const [dockLogs, setDockLogs] = useState<ExecutionStepLog[]>([]);
+  const [toasts, setToasts] = useState<ToastItem[]>([]);
+  const [elevating, setElevating] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [liveModalOpen, setLiveModalOpen] = useState(false);
   const [globalRevertOpen, setGlobalRevertOpen] = useState(false);
@@ -67,10 +95,23 @@ export function App() {
     requiresDoubleConfirm: boolean;
   } | null>(null);
 
+  const dismissToast = useCallback((id: string) => {
+    setToasts((prev) => prev.filter((t) => t.id !== id));
+  }, []);
+
+  const pushToast = useCallback((tone: ToastTone, title: string, detail?: string) => {
+    const id = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    setToasts((prev) => [...prev.slice(-4), { id, tone, title, detail }]);
+    const ttl = tone === "error" || tone === "warning" ? 7000 : 4500;
+    window.setTimeout(() => {
+      setToasts((prev) => prev.filter((t) => t.id !== id));
+    }, ttl);
+  }, []);
+
   useEffect(() => {
     if (!isTauriRuntime()) {
       setErrorMsg(
-        "WinForge UI must be opened inside the Tauri desktop binary (`cargo run --bin winforge` or `winforge.exe`)."
+        "AegisWin UI must be opened inside the Tauri desktop binary (`cargo run --bin aegiswin` or `aegiswin.exe`)."
       );
       return;
     }
@@ -139,8 +180,60 @@ export function App() {
       const fresh = await refreshSystemProbe();
       setBootstrap(fresh);
       setScanPulseKey((k) => k + 1);
+      pushToast("info", tr(dict, "toasts.probe_refreshed"));
+    } catch (err) {
+      pushToast("error", tr(dict, "toasts.apply_err"), String(err));
+      void fetchBootstrap().then(setBootstrap).catch(() => {});
     } finally {
       setRefreshing(false);
+    }
+  };
+
+  const startDockTask = useCallback((title: string) => {
+    setDockVisible(true);
+    setDockRunning(true);
+    setDockTaskTitle(title);
+    setDockBackupCreated(true);
+    setDockLastSnapshotId(null);
+    setDockLogs([]);
+  }, []);
+
+  const finishDockTask = useCallback(
+    (
+      logs: ExecutionStepLog[],
+      backupCreated = true,
+      snapId: string | null = null,
+      refreshBootstrap = false
+    ) => {
+      setDockVisible(true);
+      setDockRunning(false);
+      setDockTaskTitle(null);
+      setDockBackupCreated(backupCreated);
+      setDockLastSnapshotId(snapId);
+      setDockLogs(logs);
+      const hasFailures = logs.some((l) => !l.success);
+      if (hasFailures) {
+        pushToast("warning", tr(dict, "dock.done_with_errors"));
+      } else {
+        pushToast(
+          dryRun ? "info" : "success",
+          dryRun ? tr(dict, "toasts.apply_dry") : tr(dict, "toasts.apply_ok")
+        );
+      }
+      if (refreshBootstrap) {
+        void fetchBootstrap().then(setBootstrap).catch(() => {});
+      }
+    },
+    [dict, dryRun, pushToast]
+  );
+
+  const handleRelaunchAdmin = async () => {
+    setElevating(true);
+    try {
+      await relaunchAsAdmin();
+    } catch (err) {
+      pushToast("warning", tr(dict, "toasts.admin_cancelled"), String(err));
+      setElevating(false);
     }
   };
 
@@ -152,6 +245,7 @@ export function App() {
   ) => {
     setDockVisible(true);
     setDockRunning(true);
+    setDockTaskTitle(label);
     setDockBackupCreated(createBackup);
     setDockLastSnapshotId(null);
     setDockLogs([]);
@@ -168,6 +262,16 @@ export function App() {
       setDockLogs(res.logs);
       const updated = await fetchBootstrap();
       setBootstrap(updated);
+      const hasFailures = res.logs.some((l) => !l.success);
+      if (hasFailures) {
+        pushToast("warning", tr(dict, "dock.done_with_errors"), label);
+      } else {
+        pushToast(
+          dryRun ? "info" : "success",
+          dryRun ? tr(dict, "toasts.apply_dry") : tr(dict, "toasts.apply_ok"),
+          label
+        );
+      }
     } catch (err) {
       setDockLogs([
         {
@@ -177,8 +281,11 @@ export function App() {
           dry_run: dryRun,
         },
       ]);
+      pushToast("error", tr(dict, "toasts.apply_err"), String(err));
+      void fetchBootstrap().then(setBootstrap).catch(() => {});
     } finally {
       setDockRunning(false);
+      setDockTaskTitle(null);
     }
   };
 
@@ -195,6 +302,7 @@ export function App() {
   const handleRollback = async (snapshotId: string) => {
     setDockVisible(true);
     setDockRunning(true);
+    setDockTaskTitle(tr(dict, "rollback_ui.revert_btn"));
     setDockBackupCreated(true);
     setDockLastSnapshotId(null);
     try {
@@ -202,14 +310,32 @@ export function App() {
       setDockLogs(res.logs);
       const updated = await fetchBootstrap();
       setBootstrap(updated);
+      const hasFailures = res.logs.some((l) => !l.success);
+      pushToast(
+        hasFailures ? "warning" : "success",
+        hasFailures ? tr(dict, "dock.done_with_errors") : tr(dict, "toasts.rollback_ok")
+      );
+    } catch (err) {
+      setDockLogs([
+        {
+          tweak_id: "rollback",
+          action_summary: String(err),
+          success: false,
+          dry_run: dryRun,
+        },
+      ]);
+      pushToast("error", tr(dict, "toasts.apply_err"), String(err));
+      void fetchBootstrap().then(setBootstrap).catch(() => {});
     } finally {
       setDockRunning(false);
+      setDockTaskTitle(null);
     }
   };
 
   const handleRollbackAll = async () => {
     setDockVisible(true);
     setDockRunning(true);
+    setDockTaskTitle(tr(dict, "modals.global_revert.revert_all_btn"));
     setDockBackupCreated(true);
     setDockLastSnapshotId(null);
     try {
@@ -217,33 +343,94 @@ export function App() {
       setDockLogs(res.logs);
       const updated = await fetchBootstrap();
       setBootstrap(updated);
+      const hasFailures = res.logs.some((l) => !l.success);
+      pushToast(
+        hasFailures ? "warning" : "success",
+        hasFailures ? tr(dict, "dock.done_with_errors") : tr(dict, "toasts.rollback_ok")
+      );
+    } catch (err) {
+      setDockLogs([
+        {
+          tweak_id: "rollback_all",
+          action_summary: String(err),
+          success: false,
+          dry_run: dryRun,
+        },
+      ]);
+      pushToast("error", tr(dict, "toasts.apply_err"), String(err));
+      void fetchBootstrap().then(setBootstrap).catch(() => {});
     } finally {
       setDockRunning(false);
+      setDockTaskTitle(null);
+    }
+  };
+
+  const handleRecoverWal = async () => {
+    setDockVisible(true);
+    setDockRunning(true);
+    setDockTaskTitle(tr(dict, "app.wal_recover_btn"));
+    setDockBackupCreated(true);
+    setDockLastSnapshotId(null);
+    try {
+      const res = await recoverPendingWal();
+      if (res) {
+        setDockLogs(res.logs);
+      }
+      const updated = await fetchBootstrap();
+      setBootstrap(updated);
+      pushToast("success", tr(dict, "app.wal_recovered_toast"));
+    } catch (err) {
+      pushToast("error", tr(dict, "toasts.apply_err"), String(err));
+      void fetchBootstrap().then(setBootstrap).catch(() => {});
+    } finally {
+      setDockRunning(false);
+      setDockTaskTitle(null);
+    }
+  };
+
+  const handleDismissWal = async () => {
+    try {
+      await dismissPendingWal();
+      const updated = await fetchBootstrap();
+      setBootstrap(updated);
+      pushToast("info", tr(dict, "app.wal_dismissed_toast"));
+    } catch (err) {
+      pushToast("error", tr(dict, "toasts.apply_err"), String(err));
     }
   };
 
   const handleExport = async () => {
-    const ids =
-      selectedTweakIds.length > 0
-        ? selectedTweakIds
-        : profilePreview?.applicable_tweak_ids ?? [];
-    const json = await exportConfig(selectedProfileId, ids);
-    const blob = new Blob([json], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `winforge-${selectedProfileId}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
+    try {
+      const ids =
+        selectedTweakIds.length > 0
+          ? selectedTweakIds
+          : profilePreview?.applicable_tweak_ids ?? [];
+      const json = await exportConfig(selectedProfileId, ids);
+      const blob = new Blob([json], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `aegiswin-${selectedProfileId}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      pushToast("success", tr(dict, "toasts.export_ok"));
+    } catch (err) {
+      pushToast("error", tr(dict, "toasts.apply_err"), String(err));
+    }
   };
 
   const handleImport = async (rawJson: string) => {
-    const cfg = await importConfig(rawJson);
-    setSelectedTweakIds(cfg.tweak_ids);
-    if (cfg.profile_id) {
-      setSelectedProfileId(cfg.profile_id);
+    try {
+      const cfg = await importConfig(rawJson);
+      setSelectedTweakIds(cfg.tweak_ids);
+      if (cfg.profile_id) {
+        setSelectedProfileId(cfg.profile_id);
+      }
+      setSection("tweaks");
+      pushToast("success", tr(dict, "toasts.import_ok"));
+    } catch (err) {
+      pushToast("error", tr(dict, "toasts.apply_err"), String(err));
     }
-    setSection("tweaks");
   };
 
   if (errorMsg) {
@@ -258,7 +445,7 @@ export function App() {
         >
           <div className="flex items-center gap-2 text-amber-400 font-semibold">
             <AlertTriangle className="w-5 h-5" />
-            <span>WinForge Runtime Notice</span>
+            <span>AegisWin Runtime Notice</span>
           </div>
           <p className="text-sm font-mono-tech" style={{ color: "var(--text-secondary)" }}>
             {errorMsg}
@@ -304,6 +491,8 @@ export function App() {
             }
           }}
           isElevated={bootstrap.system.security.is_elevated}
+          elevating={elevating}
+          onRelaunchAdmin={() => void handleRelaunchAdmin()}
           revertibleCount={revertibleCount}
           onOpenGlobalRevert={() => setGlobalRevertOpen(true)}
           onOpenSearch={() => setSearchOpen(true)}
@@ -313,15 +502,101 @@ export function App() {
           accentColor={accentColor}
         />
 
-        <main className="flex-1 overflow-y-auto p-6 pb-24">
-          <AnimatePresence mode="wait">
+        {bootstrap.backend_api_version !== EXPECTED_BACKEND_API_VERSION && (
+          <div className="px-4 py-2.5 border-b border-rose-500/40 bg-rose-500/10 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="flex items-center gap-2 text-rose-300">
+              <AlertTriangle className="w-4 h-4 shrink-0" />
+              <div>
+                <span className="font-semibold">{tr(dict, "app.version_mismatch_title")}: </span>
+                <span style={{ color: "var(--text-secondary)" }}>
+                  {tr(dict, "app.version_mismatch_desc")}
+                </span>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {bootstrap.pending_wal && (
+          <div className="px-4 py-2.5 border-b border-amber-500/40 bg-amber-500/10 flex flex-wrap items-center justify-between gap-3 text-xs">
+            <div className="flex items-center gap-2 min-w-0">
+              <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
+              <div className="min-w-0">
+                <span className="font-semibold text-amber-300">
+                  {tr(dict, "app.wal_banner_title")}:{" "}
+                </span>
+                <span style={{ color: "var(--text-secondary)" }}>
+                  {tr(dict, "app.wal_banner_desc")} ({bootstrap.pending_wal.label} ·{" "}
+                  {bootstrap.pending_wal.applied_count}/{bootstrap.pending_wal.planned_count})
+                </span>
+              </div>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                onClick={() => void handleRecoverWal()}
+                className="px-3 py-1 rounded-lg bg-amber-400 text-black font-semibold text-xs cursor-pointer hover:bg-amber-300"
+              >
+                {tr(dict, "app.wal_recover_btn")}
+              </button>
+              <button
+                onClick={() => void handleDismissWal()}
+                className="px-2.5 py-1 rounded-lg border text-xs cursor-pointer hover:bg-white/5"
+                style={{ borderColor: "var(--border-subtle)", color: "var(--text-secondary)" }}
+              >
+                {tr(dict, "app.wal_dismiss_btn")}
+              </button>
+            </div>
+          </div>
+        )}
+
+        <AnimatePresence>
+          {!dryRun && !bootstrap.system.security.is_elevated && (
             <motion.div
+              initial={{ height: 0, opacity: 0 }}
+              animate={{ height: "auto", opacity: 1 }}
+              exit={{ height: 0, opacity: 0 }}
+              className="overflow-hidden border-b border-amber-500/40 bg-amber-500/10"
+            >
+              <div className="px-4 py-2 flex items-center justify-between gap-3 text-xs">
+                <div className="flex items-center gap-2 min-w-0 flex-1">
+                  <ShieldAlert className="w-4 h-4 text-amber-400 shrink-0" />
+                  <div className="min-w-0">
+                    <span className="font-semibold text-amber-300">
+                      {tr(dict, "app.elevation_banner_title")}:{" "}
+                    </span>
+                    <span style={{ color: "var(--text-secondary)" }}>
+                      {tr(dict, "app.elevation_banner_desc")}
+                    </span>
+                  </div>
+                </div>
+                <button
+                  disabled={elevating}
+                  onClick={() => void handleRelaunchAdmin()}
+                  className="px-3 py-1 rounded-lg bg-amber-400 text-black font-semibold text-xs cursor-pointer shrink-0 whitespace-nowrap hover:bg-amber-300 disabled:opacity-60"
+                >
+                  {tr(dict, "app.relaunch_admin")}
+                </button>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        <main className="flex-1 overflow-y-auto p-6 pb-24">
+          <ErrorBoundary resetKey={section} dict={dict} accentColor={accentColor}>
+            <AnimatePresence mode="wait">
+              <motion.div
               key={section}
               initial={{ opacity: 0, y: 6 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -6 }}
               transition={{ duration: 0.16, ease: "easeOut" }}
             >
+              <Suspense
+                fallback={
+                  <div className="py-12 text-center text-xs font-mono-tech text-cyan-400 animate-pulse">
+                    {lang === "es" ? "Cargando módulo..." : "Loading module..."}
+                  </div>
+                }
+              >
               {section === "dashboard" && (
                 <DashboardView
                   system={bootstrap.system}
@@ -330,6 +605,7 @@ export function App() {
                   onSelectProfile={setSelectedProfileId}
                   preview={profilePreview}
                   onApplyProfile={handleApplyProfile}
+                  onOpenHardware={() => setSection("hardware")}
                   scanPulseKey={scanPulseKey}
                   lang={lang}
                   dict={dict}
@@ -342,13 +618,9 @@ export function App() {
                   dryRun={dryRun}
                   dict={dict}
                   accentColor={accentColor}
-                  onReportLogs={(logs) => {
-                    setDockVisible(true);
-                    setDockRunning(false);
-                    setDockBackupCreated(true);
-                    setDockLastSnapshotId(null);
-                    setDockLogs(logs);
-                  }}
+                  onStartTask={startDockTask}
+                  onNotify={pushToast}
+                  onReportLogs={(logs) => finishDockTask(logs, true, null, false)}
                 />
               )}
 
@@ -378,9 +650,25 @@ export function App() {
                 />
               )}
 
+              {section === "cleanup" && (
+                <CleanupDebloatView
+                  system={bootstrap.system}
+                  profiles={bootstrap.profiles}
+                  lang={lang}
+                  dryRun={dryRun}
+                  dict={dict}
+                  accentColor={accentColor}
+                  onStartTask={startDockTask}
+                  onNotify={pushToast}
+                  onReportLogs={(logs) => finishDockTask(logs, true, null, false)}
+                />
+              )}
+
               {section === "hardware" && (
                 <HardwareView
                   system={bootstrap.system}
+                  selectedProfileId={selectedProfileId}
+                  lang={lang}
                   tweaks={bootstrap.tweaks}
                   evaluatedMap={evaluatedMap}
                   selectedIds={selectedTweakIds}
@@ -400,14 +688,11 @@ export function App() {
                   }
                   onInspect={setInspectedTweak}
                   dryRun={dryRun}
-                  onReportLogs={(logs, backupCreated = true, snapId = null) => {
-                    setDockVisible(true);
-                    setDockRunning(false);
-                    setDockBackupCreated(backupCreated);
-                    setDockLastSnapshotId(snapId);
-                    setDockLogs(logs);
-                    void fetchBootstrap().then(setBootstrap);
-                  }}
+                  onStartTask={startDockTask}
+                  onNotify={pushToast}
+                  onReportLogs={(logs, backupCreated = true, snapId = null) =>
+                    finishDockTask(logs, backupCreated, snapId, true)
+                  }
                   dict={dict}
                 />
               )}
@@ -417,13 +702,11 @@ export function App() {
                   dryRun={dryRun}
                   dict={dict}
                   accentColor={accentColor}
-                  onReportLogs={(logs, backupCreated = false) => {
-                    setDockVisible(true);
-                    setDockRunning(false);
-                    setDockBackupCreated(backupCreated);
-                    setDockLastSnapshotId(null);
-                    setDockLogs(logs);
-                  }}
+                  onStartTask={startDockTask}
+                  onNotify={pushToast}
+                  onReportLogs={(logs, backupCreated = false) =>
+                    finishDockTask(logs, backupCreated, null, false)
+                  }
                 />
               )}
 
@@ -432,14 +715,11 @@ export function App() {
                   dryRun={dryRun}
                   dict={dict}
                   accentColor={accentColor}
-                  onReportLogs={(logs, backupCreated, snapId) => {
-                    setDockVisible(true);
-                    setDockRunning(false);
-                    setDockBackupCreated(backupCreated);
-                    setDockLastSnapshotId(snapId);
-                    setDockLogs(logs);
-                    void fetchBootstrap().then(setBootstrap);
-                  }}
+                  onStartTask={startDockTask}
+                  onNotify={pushToast}
+                  onReportLogs={(logs, backupCreated, snapId) =>
+                    finishDockTask(logs, backupCreated, snapId, true)
+                  }
                 />
               )}
 
@@ -447,9 +727,11 @@ export function App() {
                 <RollbackView
                   snapshots={bootstrap.snapshots}
                   backupDir={bootstrap.backup_dir}
+                  dryRun={dryRun}
                   onRollback={(id) => void handleRollback(id)}
                   onExport={() => void handleExport()}
                   onImport={(raw) => void handleImport(raw)}
+                  onNotify={pushToast}
                   dict={dict}
                   accentColor={accentColor}
                 />
@@ -461,17 +743,15 @@ export function App() {
                   dryRun={dryRun}
                   dict={dict}
                   accentColor={accentColor}
-                  onReportLogs={(logs) => {
-                    setDockVisible(true);
-                    setDockRunning(false);
-                    setDockBackupCreated(true);
-                    setDockLastSnapshotId(null);
-                    setDockLogs(logs);
-                  }}
+                  onStartTask={startDockTask}
+                  onNotify={pushToast}
+                  onReportLogs={(logs) => finishDockTask(logs, true, null, false)}
                 />
               )}
+              </Suspense>
             </motion.div>
           </AnimatePresence>
+          </ErrorBoundary>
         </main>
       </div>
 
@@ -489,12 +769,16 @@ export function App() {
         dryRun={dryRun}
         backupCreated={dockBackupCreated}
         lastSnapshotId={dockLastSnapshotId}
+        taskTitle={dockTaskTitle}
+        hasErrors={dockLogs.some((l) => !l.success)}
         logs={dockLogs}
         onUndoLast={(id) => void handleRollback(id)}
         onClose={() => setDockVisible(false)}
         dict={dict}
         accentColor={accentColor}
       />
+
+      <ToastCenter toasts={toasts} onDismiss={dismissToast} />
 
       <CommandPalette
         open={searchOpen}
@@ -554,6 +838,7 @@ export function App() {
       <ApplyBackupModal
         open={Boolean(pendingApply)}
         label={pendingApply?.label ?? ""}
+        tweakIds={pendingApply?.ids ?? []}
         tweakCount={pendingApply?.ids.length ?? 0}
         requiresDoubleConfirm={pendingApply?.requiresDoubleConfirm ?? false}
         dryRun={dryRun}

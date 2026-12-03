@@ -1,10 +1,13 @@
 import { useEffect, useState } from "react";
-import { AlertTriangle, Check, ShieldCheck, SkipForward, X } from "lucide-react";
+import { AlertTriangle, Check, ChevronDown, Code2, Loader2, ShieldCheck, SkipForward, X } from "lucide-react";
+import type { TweakDiffPreview } from "../types/aegiswin";
+import { previewTweakDiff } from "../lib/tauriBridge";
 import { tr, type LocaleDict } from "../lib/i18n";
 
 interface ApplyBackupModalProps {
   open: boolean;
   label: string;
+  tweakIds: string[];
   tweakCount: number;
   requiresDoubleConfirm: boolean;
   dryRun: boolean;
@@ -17,6 +20,7 @@ interface ApplyBackupModalProps {
 export function ApplyBackupModal({
   open,
   label,
+  tweakIds,
   tweakCount,
   requiresDoubleConfirm,
   dryRun,
@@ -28,14 +32,31 @@ export function ApplyBackupModal({
   const [createRestorePoint, setCreateRestorePoint] = useState(true);
   const [createBackup, setCreateBackup] = useState(true);
   const [extremeAck, setExtremeAck] = useState(false);
+  const [diffOpen, setDiffOpen] = useState(false);
+  const [diffLoading, setDiffLoading] = useState(false);
+  const [diffPreview, setDiffPreview] = useState<TweakDiffPreview | null>(null);
 
   useEffect(() => {
     if (open) {
       setCreateRestorePoint(true);
       setCreateBackup(true);
       setExtremeAck(false);
+      setDiffOpen(false);
+      setDiffPreview(null);
     }
   }, [open, label]);
+
+  const handleToggleDiff = () => {
+    const next = !diffOpen;
+    setDiffOpen(next);
+    if (next && !diffPreview && !diffLoading && tweakIds.length > 0) {
+      setDiffLoading(true);
+      previewTweakDiff(tweakIds)
+        .then(setDiffPreview)
+        .catch(() => {})
+        .finally(() => setDiffLoading(false));
+    }
+  };
 
   if (!open) return null;
 
@@ -157,7 +178,7 @@ export function ApplyBackupModal({
             </div>
           </button>
 
-          {/* Option 2: WinForge Quick 1-Click Undo Backup */}
+          {/* Option 2: AegisWin Quick 1-Click Undo Backup */}
           <button
             type="button"
             onClick={() => setCreateBackup((v) => !v)}
@@ -192,6 +213,67 @@ export function ApplyBackupModal({
               <span>{tr(dict, "modals.backup_apply.skip_warning")}</span>
             </div>
           )}
+
+          {/* Collapsible technical git-diff preview */}
+          <div
+            className="rounded-xl border overflow-hidden"
+            style={{ backgroundColor: "var(--bg-base)", borderColor: "var(--border-subtle)" }}
+          >
+            <button
+              type="button"
+              onClick={handleToggleDiff}
+              className="w-full px-3.5 py-2 text-xs font-mono-tech flex items-center justify-between cursor-pointer hover:bg-white/5"
+              style={{ color: "var(--text-secondary)" }}
+            >
+              <span className="flex items-center gap-2">
+                <Code2 className="w-3.5 h-3.5" style={{ color: accentColor }} />
+                {tr(dict, "modals.backup_apply.diff_toggle")}
+                {diffPreview && (
+                  <span className="text-[10px] px-1.5 py-0.2 rounded bg-cyan-500/15 text-cyan-300">
+                    +{diffPreview.changed_count} / ={diffPreview.unchanged_count}
+                  </span>
+                )}
+              </span>
+              <ChevronDown
+                className={`w-3.5 h-3.5 transition-transform ${diffOpen ? "rotate-180" : ""}`}
+              />
+            </button>
+            {diffOpen && (
+              <div
+                className="border-t p-3 max-h-44 overflow-y-auto font-mono-tech text-[11px] space-y-2"
+                style={{ borderColor: "var(--border-subtle)" }}
+              >
+                {diffLoading ? (
+                  <div className="flex items-center gap-2 text-cyan-400">
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    <span>{tr(dict, "modals.backup_apply.diff_loading")}</span>
+                  </div>
+                ) : !diffPreview || diffPreview.entries.filter((e) => e.will_change).length === 0 ? (
+                  <div style={{ color: "var(--text-secondary)" }}>
+                    {tr(dict, "modals.backup_apply.diff_empty")}
+                  </div>
+                ) : (
+                  <>
+                    {diffPreview.entries
+                      .filter((e) => e.will_change)
+                      .slice(0, 40)
+                      .map((entry, idx) => (
+                        <div key={`${entry.tweak_id}-${idx}`} className="space-y-0.5">
+                          <div className="text-[10px] opacity-75 truncate">{entry.target_path}</div>
+                          <div className="text-rose-400 truncate">- {entry.current_value}</div>
+                          <div className="text-emerald-400 truncate">+ {entry.proposed_value}</div>
+                        </div>
+                      ))}
+                    {diffPreview.entries.filter((e) => e.will_change).length > 40 && (
+                      <div className="text-[10px] opacity-75 pt-1">
+                        ... +{diffPreview.entries.filter((e) => e.will_change).length - 40}
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
+            )}
+          </div>
         </div>
 
         <div className="flex flex-wrap items-center justify-end gap-2 pt-1">

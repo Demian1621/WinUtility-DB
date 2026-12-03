@@ -1,8 +1,8 @@
 use crate::backends::{RegistryBackend, StoredRegistryValue};
-use crate::executor::{ApplyOptions, ApplyResult, ExecutionError, ExecutionMode, ExecutionStepLog};
+use crate::executor::{ApplyOptions, ApplyResult, ExecutionError, ExecutionMode};
 use crate::manifest::RegistryHive;
 use crate::snapshot::{save_snapshot, SessionSnapshot, SnapshotEntry};
-use chrono::{Duration, Utc};
+use chrono::{Datelike, Duration, Utc};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
@@ -13,12 +13,39 @@ pub struct UpdatesStatus {
     pub defer_feature_days: Option<u32>,
     pub defer_quality_days: Option<u32>,
     pub updates_disabled: bool,
+    pub pause_expiry: Option<String>,
 }
 
 const WU_POLICY_PATH: &str = "SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsUpdate";
 const WU_AU_PATH: &str = "SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsUpdate\\AU";
 const DRIVER_SEARCH_PATH: &str = "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\DriverSearching";
 const UX_SETTINGS_PATH: &str = "SOFTWARE\\Microsoft\\WindowsUpdate\\UX\\Settings";
+
+fn is_extended_pause(pause_expiry: Option<&str>, max_pause_days: Option<u32>) -> bool {
+    if max_pause_days.unwrap_or(0) >= 3650 {
+        return true;
+    }
+    if let Some(exp) = pause_expiry {
+        if let Some(year_str) = exp.get(0..4) {
+            if let Ok(year) = year_str.parse::<i32>() {
+                return year >= Utc::now().year() + 10;
+            }
+        }
+    }
+    false
+}
+
+fn clear_pause_changes() -> Vec<(RegistryHive, String, String, Option<StoredRegistryValue>)> {
+    vec![
+        (RegistryHive::Hklm, UX_SETTINGS_PATH.into(), "FlightSettingsMaxPauseDays".into(), None),
+        (RegistryHive::Hklm, UX_SETTINGS_PATH.into(), "PauseUpdatesStartTime".into(), None),
+        (RegistryHive::Hklm, UX_SETTINGS_PATH.into(), "PauseUpdatesExpiryTime".into(), None),
+        (RegistryHive::Hklm, UX_SETTINGS_PATH.into(), "PauseFeatureUpdatesStartTime".into(), None),
+        (RegistryHive::Hklm, UX_SETTINGS_PATH.into(), "PauseFeatureUpdatesEndTime".into(), None),
+        (RegistryHive::Hklm, UX_SETTINGS_PATH.into(), "PauseQualityUpdatesStartTime".into(), None),
+        (RegistryHive::Hklm, UX_SETTINGS_PATH.into(), "PauseQualityUpdatesEndTime".into(), None),
+    ]
+}
 
 pub fn get_updates_status(reg: &dyn RegistryBackend) -> UpdatesStatus {
     let no_auto = reg
@@ -55,13 +82,26 @@ pub fn get_updates_status(reg: &dyn RegistryBackend) -> UpdatesStatus {
     let pause_expiry = reg
         .read_value(RegistryHive::Hklm, UX_SETTINGS_PATH, "PauseUpdatesExpiryTime")
         .ok()
-        .flatten();
+        .flatten()
+        .and_then(|v| match v {
+            StoredRegistryValue::Sz(s) if !s.trim().is_empty() => Some(s),
+            _ => None,
+        });
+    let max_pause_days = reg
+        .read_value(RegistryHive::Hklm, UX_SETTINGS_PATH, "FlightSettingsMaxPauseDays")
+        .ok()
+        .flatten()
+        .and_then(|v| v.as_u32());
 
     let updates_disabled = no_auto == Some(1);
     let active_profile = if updates_disabled {
         "disable_updates_tech"
     } else if pause_expiry.is_some() {
-        "controlled_pause_35d"
+        if is_extended_pause(pause_expiry.as_deref(), max_pause_days) {
+            "extended_pause_100y"
+        } else {
+            "controlled_pause_35d"
+        }
     } else if defer_feature_days == Some(365) && gpu_drivers_blocked && defer_quality_days == Some(0) {
         "security_no_gpu_drivers"
     } else if defer_feature_days == Some(365) && defer_quality_days == Some(4) {
@@ -76,6 +116,7 @@ pub fn get_updates_status(reg: &dyn RegistryBackend) -> UpdatesStatus {
         defer_feature_days,
         defer_quality_days,
         updates_disabled,
+        pause_expiry,
     }
 }
 
@@ -92,16 +133,14 @@ fn execute_registry_batch(
 
     for (hive, path, val_name, target) in &changes {
         let prev = reg.read_value(*hive, path, val_name)?;
-        if let Some(new_val) = target {
-            entries.push(SnapshotEntry::Registry {
-                tweak_id: tweak_id.to_string(),
-                hive: *hive,
-                path: path.clone(),
-                value_name: val_name.clone(),
-                previous_value: prev,
-                new_value: new_val.clone(),
-            });
-        }
+        entries.push(SnapshotEntry::Registry {
+            tweak_id: tweak_id.to_string(),
+            hive: *hive,
+            path: path.clone(),
+            value_name: val_name.clone(),
+            previous_value: prev,
+            new_value: target.clone(),
+        });
     }
 
     let (snapshot, backup_created) = if options.create_backup && !entries.is_empty() {
@@ -117,46 +156,19 @@ fn execute_registry_batch(
         (None, false)
     };
 
-    let mut logs = Vec::new();
-    for (hive, path, val_name, target) in changes {
-        match target {
-            Some(new_val) => {
-                if !is_dry {
-                    reg.write_value(hive, &path, &val_name, &new_val)?;
-                }
-                logs.push(ExecutionStepLog {
-                    tweak_id: tweak_id.to_string(),
-                    action_summary: format!(
-                        "{}SET {:?}\\{}\\{} -> {:?}",
-                        if is_dry { "[DRY-RUN] " } else { "" },
-                        hive,
-                        path,
-                        val_name,
-                        new_val
-                    ),
-                    success: true,
-                    dry_run: is_dry,
-                });
-            }
-            None => {
-                if !is_dry {
-                    reg.delete_value(hive, &path, &val_name)?;
-                }
-                logs.push(ExecutionStepLog {
-                    tweak_id: tweak_id.to_string(),
-                    action_summary: format!(
-                        "{}DELETE {:?}\\{}\\{}",
-                        if is_dry { "[DRY-RUN] " } else { "" },
-                        hive,
-                        path,
-                        val_name
-                    ),
-                    success: true,
-                    dry_run: is_dry,
-                });
-            }
-        }
-    }
+    let session_id = snapshot
+        .as_ref()
+        .map(|s| s.id.clone())
+        .unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
+    let logs = crate::wal::execute_entries_with_wal(
+        is_dry,
+        session_id,
+        label,
+        &entries,
+        reg,
+        None,
+        backup_dir,
+    )?;
 
     Ok(ApplyResult {
         snapshot,
@@ -211,25 +223,41 @@ pub fn apply_update_profile(
     backup_dir: &Path,
 ) -> Result<ApplyResult, ExecutionError> {
     let changes: Vec<(RegistryHive, String, String, Option<StoredRegistryValue>)> = match profile_id {
-        "recommended" => vec![
-            (RegistryHive::Hklm, WU_AU_PATH.into(), "NoAutoUpdate".into(), Some(StoredRegistryValue::Dword(0))),
-            (RegistryHive::Hklm, WU_AU_PATH.into(), "AUOptions".into(), Some(StoredRegistryValue::Dword(2))),
-            (RegistryHive::Hklm, WU_POLICY_PATH.into(), "DeferFeatureUpdatesPeriodInDays".into(), Some(StoredRegistryValue::Dword(365))),
-            (RegistryHive::Hklm, WU_POLICY_PATH.into(), "DeferQualityUpdatesPeriodInDays".into(), Some(StoredRegistryValue::Dword(4))),
-            (RegistryHive::Hklm, WU_POLICY_PATH.into(), "ExcludeWUDriversInQualityUpdate".into(), Some(StoredRegistryValue::Dword(1))),
-            (RegistryHive::Hklm, DRIVER_SEARCH_PATH.into(), "SearchOrderConfig".into(), Some(StoredRegistryValue::Dword(0))),
-        ],
-        "security_no_gpu_drivers" => vec![
-            (RegistryHive::Hklm, WU_AU_PATH.into(), "NoAutoUpdate".into(), Some(StoredRegistryValue::Dword(0))),
-            (RegistryHive::Hklm, WU_POLICY_PATH.into(), "DeferFeatureUpdatesPeriodInDays".into(), Some(StoredRegistryValue::Dword(365))),
-            (RegistryHive::Hklm, WU_POLICY_PATH.into(), "DeferQualityUpdatesPeriodInDays".into(), Some(StoredRegistryValue::Dword(0))),
-            (RegistryHive::Hklm, WU_POLICY_PATH.into(), "ExcludeWUDriversInQualityUpdate".into(), Some(StoredRegistryValue::Dword(1))),
-            (RegistryHive::Hklm, DRIVER_SEARCH_PATH.into(), "SearchOrderConfig".into(), Some(StoredRegistryValue::Dword(0))),
-        ],
+        "recommended" => {
+            let mut v = vec![
+                (RegistryHive::Hklm, WU_AU_PATH.into(), "NoAutoUpdate".into(), Some(StoredRegistryValue::Dword(0))),
+                (RegistryHive::Hklm, WU_AU_PATH.into(), "AUOptions".into(), Some(StoredRegistryValue::Dword(2))),
+                (RegistryHive::Hklm, WU_POLICY_PATH.into(), "DeferFeatureUpdates".into(), Some(StoredRegistryValue::Dword(1))),
+                (RegistryHive::Hklm, WU_POLICY_PATH.into(), "DeferFeatureUpdatesPeriodInDays".into(), Some(StoredRegistryValue::Dword(365))),
+                (RegistryHive::Hklm, WU_POLICY_PATH.into(), "DeferQualityUpdates".into(), Some(StoredRegistryValue::Dword(1))),
+                (RegistryHive::Hklm, WU_POLICY_PATH.into(), "DeferQualityUpdatesPeriodInDays".into(), Some(StoredRegistryValue::Dword(4))),
+                (RegistryHive::Hklm, WU_POLICY_PATH.into(), "ExcludeWUDriversInQualityUpdate".into(), Some(StoredRegistryValue::Dword(1))),
+                (RegistryHive::Hklm, DRIVER_SEARCH_PATH.into(), "SearchOrderConfig".into(), Some(StoredRegistryValue::Dword(0))),
+            ];
+            v.extend(clear_pause_changes());
+            v
+        }
+        "security_no_gpu_drivers" => {
+            let mut v = vec![
+                (RegistryHive::Hklm, WU_AU_PATH.into(), "NoAutoUpdate".into(), Some(StoredRegistryValue::Dword(0))),
+                (RegistryHive::Hklm, WU_POLICY_PATH.into(), "DeferFeatureUpdates".into(), Some(StoredRegistryValue::Dword(1))),
+                (RegistryHive::Hklm, WU_POLICY_PATH.into(), "DeferFeatureUpdatesPeriodInDays".into(), Some(StoredRegistryValue::Dword(365))),
+                (RegistryHive::Hklm, WU_POLICY_PATH.into(), "DeferQualityUpdates".into(), Some(StoredRegistryValue::Dword(1))),
+                (RegistryHive::Hklm, WU_POLICY_PATH.into(), "DeferQualityUpdatesPeriodInDays".into(), Some(StoredRegistryValue::Dword(0))),
+                (RegistryHive::Hklm, WU_POLICY_PATH.into(), "ExcludeWUDriversInQualityUpdate".into(), Some(StoredRegistryValue::Dword(1))),
+                (RegistryHive::Hklm, DRIVER_SEARCH_PATH.into(), "SearchOrderConfig".into(), Some(StoredRegistryValue::Dword(0))),
+            ];
+            v.extend(clear_pause_changes());
+            v
+        }
         "controlled_pause_35d" => {
-            let start = Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string();
-            let end = (Utc::now() + Duration::days(35)).format("%Y-%m-%dT%H:%M:%SZ").to_string();
+            let now = Utc::now();
+            let start = now.format("%Y-%m-%dT%H:%M:%SZ").to_string();
+            let end = (now + Duration::days(35)).format("%Y-%m-%dT%H:%M:%SZ").to_string();
             vec![
+                (RegistryHive::Hklm, WU_AU_PATH.into(), "NoAutoUpdate".into(), None),
+                (RegistryHive::Hklm, UX_SETTINGS_PATH.into(), "FlightSettingsMaxPauseDays".into(), None),
+                (RegistryHive::Hklm, UX_SETTINGS_PATH.into(), "PauseUpdatesStartTime".into(), Some(StoredRegistryValue::Sz(start.clone()))),
                 (RegistryHive::Hklm, UX_SETTINGS_PATH.into(), "PauseFeatureUpdatesStartTime".into(), Some(StoredRegistryValue::Sz(start.clone()))),
                 (RegistryHive::Hklm, UX_SETTINGS_PATH.into(), "PauseQualityUpdatesStartTime".into(), Some(StoredRegistryValue::Sz(start))),
                 (RegistryHive::Hklm, UX_SETTINGS_PATH.into(), "PauseFeatureUpdatesEndTime".into(), Some(StoredRegistryValue::Sz(end.clone()))),
@@ -237,18 +265,46 @@ pub fn apply_update_profile(
                 (RegistryHive::Hklm, UX_SETTINGS_PATH.into(), "PauseUpdatesExpiryTime".into(), Some(StoredRegistryValue::Sz(end))),
             ]
         }
-        "disable_updates_tech" => vec![
-            (RegistryHive::Hklm, WU_AU_PATH.into(), "NoAutoUpdate".into(), Some(StoredRegistryValue::Dword(1))),
-        ],
-        _ => vec![
-            (RegistryHive::Hklm, WU_AU_PATH.into(), "NoAutoUpdate".into(), None),
-            (RegistryHive::Hklm, WU_AU_PATH.into(), "AUOptions".into(), None),
-            (RegistryHive::Hklm, WU_POLICY_PATH.into(), "DeferFeatureUpdatesPeriodInDays".into(), None),
-            (RegistryHive::Hklm, WU_POLICY_PATH.into(), "DeferQualityUpdatesPeriodInDays".into(), None),
-            (RegistryHive::Hklm, WU_POLICY_PATH.into(), "ExcludeWUDriversInQualityUpdate".into(), None),
-            (RegistryHive::Hklm, DRIVER_SEARCH_PATH.into(), "SearchOrderConfig".into(), Some(StoredRegistryValue::Dword(1))),
-            (RegistryHive::Hklm, UX_SETTINGS_PATH.into(), "PauseUpdatesExpiryTime".into(), None),
-        ],
+        "extended_pause_100y" => {
+            let now = Utc::now();
+            let start = now.format("%Y-%m-%dT%H:%M:%SZ").to_string();
+            let end = if now.year() < 2099 {
+                "2099-12-31T23:59:59Z".to_string()
+            } else {
+                (now + Duration::days(36500)).format("%Y-%m-%dT%H:%M:%SZ").to_string()
+            };
+            vec![
+                (RegistryHive::Hklm, WU_AU_PATH.into(), "NoAutoUpdate".into(), None),
+                (RegistryHive::Hklm, UX_SETTINGS_PATH.into(), "FlightSettingsMaxPauseDays".into(), Some(StoredRegistryValue::Dword(36500))),
+                (RegistryHive::Hklm, UX_SETTINGS_PATH.into(), "PauseUpdatesStartTime".into(), Some(StoredRegistryValue::Sz(start.clone()))),
+                (RegistryHive::Hklm, UX_SETTINGS_PATH.into(), "PauseFeatureUpdatesStartTime".into(), Some(StoredRegistryValue::Sz(start.clone()))),
+                (RegistryHive::Hklm, UX_SETTINGS_PATH.into(), "PauseQualityUpdatesStartTime".into(), Some(StoredRegistryValue::Sz(start))),
+                (RegistryHive::Hklm, UX_SETTINGS_PATH.into(), "PauseFeatureUpdatesEndTime".into(), Some(StoredRegistryValue::Sz(end.clone()))),
+                (RegistryHive::Hklm, UX_SETTINGS_PATH.into(), "PauseQualityUpdatesEndTime".into(), Some(StoredRegistryValue::Sz(end.clone()))),
+                (RegistryHive::Hklm, UX_SETTINGS_PATH.into(), "PauseUpdatesExpiryTime".into(), Some(StoredRegistryValue::Sz(end))),
+            ]
+        }
+        "disable_updates_tech" => {
+            let mut v = vec![
+                (RegistryHive::Hklm, WU_AU_PATH.into(), "NoAutoUpdate".into(), Some(StoredRegistryValue::Dword(1))),
+            ];
+            v.extend(clear_pause_changes());
+            v
+        }
+        _ => {
+            let mut v = vec![
+                (RegistryHive::Hklm, WU_AU_PATH.into(), "NoAutoUpdate".into(), None),
+                (RegistryHive::Hklm, WU_AU_PATH.into(), "AUOptions".into(), None),
+                (RegistryHive::Hklm, WU_POLICY_PATH.into(), "DeferFeatureUpdates".into(), None),
+                (RegistryHive::Hklm, WU_POLICY_PATH.into(), "DeferFeatureUpdatesPeriodInDays".into(), None),
+                (RegistryHive::Hklm, WU_POLICY_PATH.into(), "DeferQualityUpdates".into(), None),
+                (RegistryHive::Hklm, WU_POLICY_PATH.into(), "DeferQualityUpdatesPeriodInDays".into(), None),
+                (RegistryHive::Hklm, WU_POLICY_PATH.into(), "ExcludeWUDriversInQualityUpdate".into(), None),
+                (RegistryHive::Hklm, DRIVER_SEARCH_PATH.into(), "SearchOrderConfig".into(), Some(StoredRegistryValue::Dword(1))),
+            ];
+            v.extend(clear_pause_changes());
+            v
+        }
     };
 
     execute_registry_batch(

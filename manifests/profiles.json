@@ -79,7 +79,8 @@
         "mouse_acceleration_disable",
         "sticky_keys_disable",
         "services_non_essential_manual",
-        "appx_bloat_safe_cleanup"
+        "appx_bloat_safe_cleanup",
+        "edge_debloat_policies"
       ],
       "i18n_key": "profiles.standard"
     },
@@ -121,6 +122,7 @@
         "game_dvr_off",
         "power_throttling_off",
         "gpu_amd_ulps_disable",
+        "gpu_amd_varibright_disable",
         "gpu_nvidia_telemetry_disable"
       ],
       "i18n_key": "profiles.gaming"
@@ -164,7 +166,9 @@
         "reserved_storage_disable",
         "storage_sense_disable",
         "prefer_ipv4_over_ipv6",
-        "long_paths_enable"
+        "long_paths_enable",
+        "edge_debloat_policies",
+        "gpu_amd_varibright_disable"
       ],
       "i18n_key": "profiles.advanced"
     },
@@ -218,7 +222,8 @@
         "visual_effects_performance",
         "win32_priority_separation_0x26",
         "sysmain_disable",
-        "teredo_disable"
+        "teredo_disable",
+        "edge_debloat_policies"
       ],
       "i18n_key": "profiles.extreme"
     },
@@ -249,6 +254,8 @@
         "laptop_s0_network_disconnect",
         "gpu_nvidia_telemetry_disable",
         "igpu_intel_dpst_disable",
+        "igpu_intel_psr_disable",
+        "gpu_amd_varibright_disable",
         "dark_theme_enable"
       ],
       "i18n_key": "profiles.laptop_battery"
@@ -281,7 +288,8 @@
         "network_throttling_off",
         "mpo_smart_fix",
         "gpu_nvidia_telemetry_disable",
-        "classic_context_menu_win11"
+        "classic_context_menu_win11",
+        "mmcss_creators_responsiveness_20"
       ],
       "i18n_key": "profiles.creators_dev"
     },
@@ -311,7 +319,8 @@
         "onedrive_disable_policy",
         "appx_bloat_safe_cleanup",
         "gpu_nvidia_telemetry_disable",
-        "wu_block_gpu_drivers"
+        "wu_block_gpu_drivers",
+        "edge_debloat_policies"
       ],
       "i18n_key": "profiles.privacy_anti_ai"
     },

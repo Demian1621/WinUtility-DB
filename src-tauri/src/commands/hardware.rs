@@ -1,0 +1,254 @@
+use crate::state::AppState;
+use core_engine::backends::WindowsRegistryBackend;
+use core_engine::executor::{ApplyOptions, ApplyResult, ExecutionMode};
+use core_engine::hardware_controls::{
+    apply_oled_timeout_guardrail, get_display_timeout_status, get_svchost_split_status,
+    list_gpu_preferences, read_cpu_boost_modes, set_amd_ulps_persistent_task, set_cpu_boost_mode,
+    set_gpu_preference, set_mpo_mode, set_pci_msi_mode, set_svchost_split_threshold,
+    DisplayTimeoutStatus, GpuPreferenceEntry, MpoTarget, SvcHostSplitStatus,
+};
+use core_engine::maintenance::MaintenanceActionResult;
+use core_engine::power_engine::{
+    apply_power_plan, cleanup_orphan_winforge_plans, get_power_engine_status, rollback_power_plan,
+    save_auto_switch_config, AutoSwitchConfig, PowerApplyOptions, PowerApplyResult,
+    PowerEngineStatus, PowerRollbackResult, WindowsPowerCfgProvider,
+};
+use hardware_probe::pci_msi::{probe_msi_devices, PciMsiDevice};
+use tauri::State;
+
+#[tauri::command]
+pub async fn get_pci_msi_devices_cmd(
+    state: State<'_, AppState>,
+) -> Result<Vec<PciMsiDevice>, String> {
+    let devs = tauri::async_runtime::spawn_blocking(probe_msi_devices)
+        .await
+        .map_err(|e| e.to_string())?;
+    if let Ok(mut cache) = state.msi_cache.lock() {
+        *cache = devs.clone();
+    }
+    Ok(devs)
+}
+
+#[tauri::command]
+pub async fn get_cpu_boost_modes_cmd() -> Result<(u32, u32), String> {
+    tauri::async_runtime::spawn_blocking(read_cpu_boost_modes)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn set_mpo_mode_cmd(
+    target: MpoTarget,
+    dry_run: bool,
+    create_backup: Option<bool>,
+    state: State<'_, AppState>,
+) -> Result<ApplyResult, String> {
+    let reg = WindowsRegistryBackend;
+    let opts = ApplyOptions {
+        mode: if dry_run { ExecutionMode::DryRun } else { ExecutionMode::Live },
+        create_backup: create_backup.unwrap_or(true),
+        create_restore_point: false,
+    };
+    set_mpo_mode(target, opts, &reg, &state.backup_dir).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn set_cpu_boost_mode_cmd(
+    ac_mode: u32,
+    dc_mode: u32,
+    dry_run: bool,
+    create_backup: Option<bool>,
+    state: State<'_, AppState>,
+) -> Result<ApplyResult, String> {
+    let reg = WindowsRegistryBackend;
+    let opts = ApplyOptions {
+        mode: if dry_run { ExecutionMode::DryRun } else { ExecutionMode::Live },
+        create_backup: create_backup.unwrap_or(true),
+        create_restore_point: false,
+    };
+    set_cpu_boost_mode(ac_mode, dc_mode, opts, &reg, &state.backup_dir).map_err(|e| e.to_string())
+}
+
+pub(crate) fn ensure_msi_path_cached(state: &AppState, reg_path: &str) -> Result<(), String> {
+    let cache = state.msi_cache.lock().map_err(|e| e.to_string())?;
+    if !cache.iter().any(|d| d.reg_path == reg_path) {
+        return Err("Unknown or stale PCI device path. Refresh hardware list and retry.".to_string());
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub fn set_pci_msi_mode_cmd(
+    reg_path: String,
+    enabled: bool,
+    dry_run: bool,
+    create_backup: Option<bool>,
+    state: State<'_, AppState>,
+) -> Result<ApplyResult, String> {
+    ensure_msi_path_cached(&state, &reg_path)?;
+    let reg = WindowsRegistryBackend;
+    let opts = ApplyOptions {
+        mode: if dry_run { ExecutionMode::DryRun } else { ExecutionMode::Live },
+        create_backup: create_backup.unwrap_or(true),
+        create_restore_point: false,
+    };
+    set_pci_msi_mode(&reg_path, enabled, opts, &reg, &state.backup_dir).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn list_gpu_preferences_cmd() -> Vec<GpuPreferenceEntry> {
+    list_gpu_preferences()
+}
+
+#[tauri::command]
+pub fn set_gpu_preference_cmd(
+    exe_path: String,
+    preference: u32,
+    dry_run: bool,
+    create_backup: Option<bool>,
+    state: State<'_, AppState>,
+) -> Result<ApplyResult, String> {
+    let reg = WindowsRegistryBackend;
+    let opts = ApplyOptions {
+        mode: if dry_run { ExecutionMode::DryRun } else { ExecutionMode::Live },
+        create_backup: create_backup.unwrap_or(true),
+        create_restore_point: false,
+    };
+    set_gpu_preference(&exe_path, preference, opts, &reg, &state.backup_dir)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn get_svchost_split_status_cmd(state: State<'_, AppState>) -> Result<SvcHostSplitStatus, String> {
+    let total_ram_gb = state.system.lock().map_err(|e| e.to_string())?.memory.total_gb;
+    let reg = WindowsRegistryBackend;
+    Ok(get_svchost_split_status(total_ram_gb, &reg))
+}
+
+#[tauri::command]
+pub fn set_svchost_split_cmd(
+    merge_for_ram: bool,
+    dry_run: bool,
+    create_backup: Option<bool>,
+    state: State<'_, AppState>,
+) -> Result<ApplyResult, String> {
+    let total_ram_gb = state.system.lock().map_err(|e| e.to_string())?.memory.total_gb;
+    let reg = WindowsRegistryBackend;
+    let opts = ApplyOptions {
+        mode: if dry_run { ExecutionMode::DryRun } else { ExecutionMode::Live },
+        create_backup: create_backup.unwrap_or(true),
+        create_restore_point: false,
+    };
+    set_svchost_split_threshold(merge_for_ram, total_ram_gb, opts, &reg, &state.backup_dir)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn get_display_timeout_cmd() -> Result<DisplayTimeoutStatus, String> {
+    tauri::async_runtime::spawn_blocking(get_display_timeout_status)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn apply_oled_timeout_guardrail_cmd(
+    timeout_secs: u32,
+    dry_run: bool,
+) -> Result<MaintenanceActionResult, String> {
+    tauri::async_runtime::spawn_blocking(move || apply_oled_timeout_guardrail(timeout_secs, dry_run))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn set_amd_ulps_task_cmd(
+    enable: bool,
+    dry_run: bool,
+    state: State<'_, AppState>,
+) -> Result<MaintenanceActionResult, String> {
+    let is_laptop = state
+        .system
+        .lock()
+        .map_err(|e| e.to_string())?
+        .power
+        .laptop_shield_active;
+    let backup_dir = state.backup_dir.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        set_amd_ulps_persistent_task(enable, is_laptop, dry_run, &backup_dir)
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn power_get_status_cmd(
+    state: State<'_, AppState>,
+) -> Result<PowerEngineStatus, String> {
+    let system = state.system.lock().map_err(|e| e.to_string())?.clone();
+    let backup_dir = state.backup_dir.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let provider = WindowsPowerCfgProvider;
+        get_power_engine_status(&provider, &system, &backup_dir).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn power_apply_plan_cmd(
+    plan_id: String,
+    options: PowerApplyOptions,
+    state: State<'_, AppState>,
+) -> Result<PowerApplyResult, String> {
+    let system = state.system.lock().map_err(|e| e.to_string())?.clone();
+    let backup_dir = state.backup_dir.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let provider = WindowsPowerCfgProvider;
+        apply_power_plan(&plan_id, options, &system, &provider, &backup_dir)
+            .map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn power_rollback_cmd(
+    dry_run: bool,
+    state: State<'_, AppState>,
+) -> Result<PowerRollbackResult, String> {
+    let backup_dir = state.backup_dir.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let provider = WindowsPowerCfgProvider;
+        rollback_power_plan(dry_run, &provider, &backup_dir).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn power_cleanup_orphans_cmd(dry_run: bool) -> Result<Vec<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let provider = WindowsPowerCfgProvider;
+        cleanup_orphan_winforge_plans(dry_run, &provider).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+pub(crate) fn save_auto_switch_in_state(
+    state: &AppState,
+    config: AutoSwitchConfig,
+) -> Result<AutoSwitchConfig, String> {
+    save_auto_switch_config(&state.backup_dir, &config).map_err(|e| e.to_string())?;
+    let mut guard = state.auto_switch_cfg.lock().map_err(|e| e.to_string())?;
+    *guard = config.clone();
+    Ok(config)
+}
+
+#[tauri::command]
+pub fn power_set_auto_switch_cmd(
+    config: AutoSwitchConfig,
+    state: State<'_, AppState>,
+) -> Result<AutoSwitchConfig, String> {
+    save_auto_switch_in_state(&state, config)
+}

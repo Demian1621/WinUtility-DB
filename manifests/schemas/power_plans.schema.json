@@ -1,0 +1,96 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aegiswin.dev/schemas/power_plans.schema.json",
+  "title": "AegisWin Custom Power Plans Manifest",
+  "type": "object",
+  "required": ["schema_version", "plans"],
+  "properties": {
+    "schema_version": { "type": "string", "minLength": 1 },
+    "plans": {
+      "type": "array",
+      "minItems": 10,
+      "maxItems": 10,
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "profile_link",
+          "display_name",
+          "stock_only",
+          "cpu_min_max_ac",
+          "cpu_min_max_dc",
+          "base_scheme_rules",
+          "hardware_guardrails",
+          "settings",
+          "i18n"
+        ],
+        "properties": {
+          "id": { "type": "string", "pattern": "^plan_[a-z0-9_]+$" },
+          "profile_link": { "type": "string", "pattern": "^[a-z0-9_]+$" },
+          "display_name": { "type": "string", "minLength": 1 },
+          "stock_only": { "type": "boolean" },
+          "cpu_min_max_ac": { "type": "string" },
+          "cpu_min_max_dc": { "type": "string" },
+          "base_scheme_rules": {
+            "type": "object",
+            "required": ["default", "ryzen_x3d_or_intel_hybrid"],
+            "properties": {
+              "default": { "type": "string", "pattern": "^[0-9a-fA-F-]{36}$" },
+              "ryzen_x3d_or_intel_hybrid": { "type": "string", "pattern": "^[0-9a-fA-F-]{36}$" }
+            }
+          },
+          "hardware_guardrails": {
+            "type": "object",
+            "required": [
+              "block_on_battery_only",
+              "preserve_core_parking_on_x3d",
+              "preserve_pcie_aspm_on_intel_arc",
+              "allow_idle_disable"
+            ],
+            "properties": {
+              "block_on_battery_only": { "type": "boolean" },
+              "preserve_core_parking_on_x3d": { "type": "boolean" },
+              "preserve_pcie_aspm_on_intel_arc": { "type": "boolean" },
+              "allow_idle_disable": { "type": "boolean" }
+            }
+          },
+          "settings": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["subgroup", "setting", "ac", "dc"],
+              "properties": {
+                "subgroup": { "type": "string", "pattern": "^[0-9a-fA-F-]{36}$" },
+                "setting": { "type": "string", "pattern": "^[0-9a-fA-F-]{36}$" },
+                "ac": { "type": "integer", "minimum": 0 },
+                "dc": { "type": "integer", "minimum": 0 }
+              }
+            }
+          },
+          "i18n": {
+            "type": "object",
+            "required": ["es", "en"],
+            "properties": {
+              "es": {
+                "type": "object",
+                "required": ["summary", "calibration"],
+                "properties": {
+                  "summary": { "type": "string", "minLength": 1 },
+                  "calibration": { "type": "string", "minLength": 1 }
+                }
+              },
+              "en": {
+                "type": "object",
+                "required": ["summary", "calibration"],
+                "properties": {
+                  "summary": { "type": "string", "minLength": 1 },
+                  "calibration": { "type": "string", "minLength": 1 }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

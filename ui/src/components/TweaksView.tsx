@@ -5,7 +5,7 @@ import type {
   EvaluatedTweak,
   TweakCategory,
   TweakDefinition,
-} from "../types/winforge";
+} from "../types/aegiswin";
 import { tr, type LocaleDict } from "../lib/i18n";
 import { HoverTooltip } from "./HoverTooltip";
 
@@ -251,7 +251,12 @@ export function TweaksView({
                 )}
                 {ev?.compatibility === "blocked_by_guard" ? (
                   <HoverTooltip
-                    title={tr(dict, "dashboard.guards.laptop_shield")}
+                    title={tr(
+                      dict,
+                      ev.guard_reason === "ryzen_x3d"
+                        ? "dashboard.guards.ryzen_x3d"
+                        : "dashboard.guards.laptop_shield"
+                    )}
                     content={tr(dict, `${t.i18n_key}.tradeoffs`)}
                     tone="emerald"
                   >

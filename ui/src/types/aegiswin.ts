@@ -49,6 +49,7 @@ export interface GraphicsSubsystemInfo {
   hags_enabled: boolean | null;
   mpo_state: MpoState;
   rebar_status: RebarStatus;
+  rebar_bar_mb?: number | null;
 }
 
 export interface MemoryInfo {
@@ -93,6 +94,7 @@ export interface BatteryHealthInfo {
   full_charged_capacity_mwh: number | null;
   wear_level_percent: number | null;
   discharge_rate_mw: number | null;
+  cycle_count?: number | null;
   oem_manufacturer: string;
   recommended_charge_limit_tool: string;
 }
@@ -126,11 +128,24 @@ export interface AppEntry {
   name: string;
   category: string;
   foss: boolean;
+  optimized?: boolean;
+  replaces?: string | null;
+  ram_estimate?: string | null;
+  footprint?: "minimal" | "low" | "medium" | "heavy" | null;
+  icon?: string | null;
   winget_id: string | null;
   choco_id: string | null;
   scoop_id: string | null;
   description_es: string;
   description_en: string;
+}
+
+export type PackTierKey = "lite" | "base" | "full";
+
+export interface AppPackTiers {
+  lite: string[];
+  base: string[];
+  full: string[];
 }
 
 export interface AppPack {
@@ -139,6 +154,10 @@ export interface AppPack {
   name_en: string;
   description_es: string;
   description_en: string;
+  group?: "general" | "gamer";
+  badge_es?: string;
+  badge_en?: string;
+  tiers?: AppPackTiers;
   app_ids: string[];
 }
 
@@ -193,12 +212,25 @@ export interface MaintenanceActionResult {
   logs: string[];
 }
 
+export interface WindowsFeatureState {
+  id: string;
+  enabled: boolean | null;
+}
+
+export interface SystemRestorePoint {
+  sequence_number: number;
+  description: string;
+  creation_time: string;
+  restore_point_type: string;
+}
+
 export interface UpdatesStatus {
   active_profile: string;
   gpu_drivers_blocked: boolean;
   defer_feature_days: number | null;
   defer_quality_days: number | null;
   updates_disabled: boolean;
+  pause_expiry: string | null;
 }
 
 export type IsoTargetOs = "windows10" | "windows11";
@@ -289,6 +321,7 @@ export type TweakAction =
       mask: number;
       set_bits: boolean;
       only_if_exists?: boolean;
+      vendor_match?: string | null;
     }
   | {
       type: "registry_gpu_class";
@@ -383,7 +416,7 @@ export type SnapshotEntry =
       path: string;
       value_name: string;
       previous_value: { kind: string; data: unknown } | null;
-      new_value: { kind: string; data: unknown };
+      new_value: { kind: string; data: unknown } | null;
     }
   | {
       entry_type: "service";
@@ -439,24 +472,293 @@ export interface ExportedConfig {
   tweak_ids: string[];
 }
 
+export interface WalSummary {
+  session_id: string;
+  label: string;
+  started_at: string;
+  applied_count: number;
+  planned_count: number;
+}
+
+export interface WalRecoveryResult {
+  session_id: string;
+  label: string;
+  restored_entries: number;
+  logs: ExecutionStepLog[];
+}
+
 export interface BootstrapPayload {
+  backend_api_version?: number;
   system: SystemProfile;
   tweaks: TweakDefinition[];
   evaluated: EvaluatedTweak[];
   profiles: ProfileDefinition[];
   locales: Record<string, Record<string, unknown>>;
   snapshots: SessionSnapshot[];
+  pending_wal?: WalSummary | null;
   default_dry_run: boolean;
   backup_dir: string;
   default_lang: "es" | "en";
+}
+
+export type ToastTone = "success" | "info" | "warning" | "error";
+
+export interface ToastItem {
+  id: string;
+  tone: ToastTone;
+  title: string;
+  detail?: string;
 }
 
 export type NavSection =
   | "dashboard"
   | "app_hub"
   | "tweaks"
+  | "cleanup"
   | "hardware"
   | "config"
   | "updates"
   | "iso_studio"
   | "rollback";
+
+export interface CleanupTargetI18n {
+  name: string;
+  info_drawer: string;
+}
+
+export interface CleanupTargetScan {
+  id: string;
+  category: string;
+  level: number;
+  risk_level: string;
+  default_selected: boolean;
+  requires_admin: boolean;
+  requires_service_stop: string[];
+  special_kind: string | null;
+  i18n: Record<string, CleanupTargetI18n>;
+  bytes: number;
+  file_count: number;
+  resolved_paths: string[];
+  blocked_reason: string | null;
+  extra_note: string | null;
+  running_browsers: string[];
+}
+
+export interface CleanupScanResult {
+  targets: CleanupTargetScan[];
+  total_level1_bytes: number;
+  total_level2_bytes: number;
+  total_level3_bytes: number;
+  running_browsers: string[];
+  reboot_pending: boolean;
+  scanned_at: string;
+}
+
+export interface CleanupExecutionStep {
+  target_id: string;
+  dry_run: boolean;
+  success: boolean;
+  bytes_freed: number;
+  files_deleted: number;
+  skipped_locked: number;
+  skipped_recent: number;
+  scheduled_reboot: number;
+  detail: string;
+}
+
+export interface CleanupExecutionReport {
+  dry_run: boolean;
+  total_bytes_freed: number;
+  total_files_deleted: number;
+  total_skipped_locked: number;
+  total_scheduled_reboot: number;
+  executed_at: string;
+  steps: CleanupExecutionStep[];
+}
+
+export interface AppxI18nText {
+  name: string;
+  desc: string;
+}
+
+export interface AppxItemStatus {
+  id: string;
+  tier: number;
+  default_selected: boolean;
+  installed: boolean;
+  matched_packages: string[];
+  blocked_reason: string | null;
+  i18n: Record<string, AppxI18nText>;
+}
+
+export interface AppxScanResult {
+  items: AppxItemStatus[];
+  ryzen_x3d_protection_active: boolean;
+  onedrive_has_local_files: boolean;
+  immutable_blacklist: string[];
+}
+
+export interface MajorUpdateRemnant {
+  path: string;
+  exists: boolean;
+  bytes: number;
+  age_days: number | null;
+  safe_age_reached: boolean;
+}
+
+export interface OemDriverEntry {
+  published_name: string;
+  original_name: string;
+  provider_name: string;
+  class_name: string;
+  driver_version: string;
+}
+
+export interface OrphanFolderCandidate {
+  path: string;
+  name: string;
+  root_label: string;
+  bytes: number;
+  last_modified: string;
+}
+
+export interface OrphansServicingResult {
+  major_update_remnants: MajorUpdateRemnant[];
+  oem_drivers: OemDriverEntry[];
+  orphan_candidates: OrphanFolderCandidate[];
+  monthly_task_enabled: boolean;
+}
+
+export interface ServicingActionResult {
+  action_id: string;
+  dry_run: boolean;
+  success: boolean;
+  summary: string;
+  detail: string;
+}
+
+export interface CleanupProfilePreset {
+  target_ids: string[];
+  appx_ids: string[];
+  servicing_actions: string[];
+}
+
+export interface InstalledPowerScheme {
+  guid: string;
+  name: string;
+  active: boolean;
+}
+
+export interface PowerRollbackRecord {
+  original_guid: string;
+  created_or_activated_guid: string;
+  plan_id: string;
+  pow_backup_path: string | null;
+  saved_at: string;
+}
+
+export interface AutoSwitchConfig {
+  enabled: boolean;
+  game_boost_enabled: boolean;
+  game_executables: string[];
+  game_plan_id: string;
+  idle_plan_id: string;
+  laptop_ac_dc_enabled: boolean;
+  laptop_ac_plan_id: string;
+  laptop_dc_plan_id: string;
+  dry_run?: boolean;
+}
+
+export interface PowerPlanI18n {
+  summary: string;
+  calibration: string;
+}
+
+export interface EnrichedPowerPlan {
+  id: string;
+  profile_link: string;
+  display_name: string;
+  stock_only: boolean;
+  cpu_min_max_ac: string;
+  cpu_min_max_dc: string;
+  resolved_base_guid: string;
+  resolved_base_label: string;
+  blocked_reason: string | null;
+  allow_idle_disable: boolean;
+  preserve_core_parking_on_x3d: boolean;
+  preserve_pcie_aspm_on_intel_arc: boolean;
+  active_now: boolean;
+  settings_count: number;
+  i18n: Record<string, PowerPlanI18n>;
+}
+
+export interface PowerEngineStatus {
+  active_guid: string;
+  active_name: string;
+  installed_schemes: InstalledPowerScheme[];
+  plans: EnrichedPowerPlan[];
+  s3_supported: boolean;
+  intel_arc_detected: boolean;
+  ryzen_x3d_active: boolean;
+  intel_hybrid_active: boolean;
+  laptop_shield_active: boolean;
+  rollback_record: PowerRollbackRecord | null;
+  auto_switch: AutoSwitchConfig;
+}
+
+export interface PowerApplyOptions {
+  dry_run: boolean;
+  enable_idle_disable: boolean;
+  allow_intel_arc_aspm_override: boolean;
+}
+
+export interface PowerApplyResult {
+  plan_id: string;
+  target_guid: string;
+  base_guid: string;
+  backup_pow_path: string | null;
+  platform_aoac_override_touched: boolean;
+  dry_run: boolean;
+  logs: ExecutionStepLog[];
+}
+
+export interface PowerRollbackResult {
+  restored_guid: string;
+  reimported_from_pow: boolean;
+  dry_run: boolean;
+  logs: ExecutionStepLog[];
+}
+
+export interface TweakDiffEntry {
+  tweak_id: string;
+  target_kind: string;
+  target_path: string;
+  current_value: string;
+  proposed_value: string;
+  will_change: boolean;
+}
+
+export interface TweakDiffPreview {
+  entries: TweakDiffEntry[];
+  changed_count: number;
+  unchanged_count: number;
+  skipped_count: number;
+}
+
+export interface SsdTrimStatus {
+  ntfs_trim_enabled: boolean | null;
+  refs_trim_enabled: boolean | null;
+  raw_output: string;
+}
+
+export interface SvcHostSplitStatus {
+  current_kb: number | null;
+  recommended_merge_kb: number;
+  is_merged: boolean;
+}
+
+export interface DisplayTimeoutStatus {
+  ac_timeout_secs: number | null;
+  dc_timeout_secs: number | null;
+  oled_risk: boolean;
+}

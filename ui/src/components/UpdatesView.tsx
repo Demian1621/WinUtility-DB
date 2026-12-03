@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
-import { AlertTriangle, RefreshCw, ShieldCheck } from "lucide-react";
-import type { ExecutionStepLog, UpdatesStatus } from "../types/winforge";
+import { useCallback, useEffect, useState } from "react";
+import { AlertTriangle, Loader2, RefreshCw, ShieldCheck } from "lucide-react";
+import type { ExecutionStepLog, ToastTone, UpdatesStatus } from "../types/aegiswin";
 import {
   applyUpdateProfile,
   getUpdatesStatus,
@@ -13,44 +13,87 @@ interface UpdatesViewProps {
   dryRun: boolean;
   dict: LocaleDict;
   accentColor: string;
+  onStartTask: (title: string) => void;
+  onNotify: (tone: ToastTone, title: string, detail?: string) => void;
   onReportLogs: (logs: ExecutionStepLog[], backupCreated: boolean, snapshotId: string | null) => void;
 }
 
-const UPDATE_PROFILES = [
-  { id: "recommended", accent: "#06B6D4", dangerous: false },
-  { id: "security_no_gpu_drivers", accent: "#10B981", dangerous: false },
-  { id: "controlled_pause_35d", accent: "#3B82F6", dangerous: false },
-  { id: "windows_default", accent: "#8B95A5", dangerous: false },
-  { id: "disable_updates_tech", accent: "#F43F5E", dangerous: true },
+const UPDATE_PROFILES: {
+  id: string;
+  accent: string;
+  warningKey?: string;
+  warningColor?: string;
+}[] = [
+  { id: "recommended", accent: "#06B6D4" },
+  { id: "security_no_gpu_drivers", accent: "#10B981" },
+  { id: "controlled_pause_35d", accent: "#3B82F6" },
+  {
+    id: "extended_pause_100y",
+    accent: "#F59E0B",
+    warningKey: "updates_ui.pause_100y_warning",
+    warningColor: "text-amber-400",
+  },
+  { id: "windows_default", accent: "#8B95A5" },
+  {
+    id: "disable_updates_tech",
+    accent: "#F43F5E",
+    warningKey: "updates_ui.disable_warning",
+    warningColor: "text-rose-400",
+  },
 ];
 
 export function UpdatesView({
   dryRun,
   dict,
   accentColor,
+  onStartTask,
+  onNotify,
   onReportLogs,
 }: UpdatesViewProps) {
   const [status, setStatus] = useState<UpdatesStatus | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [busyGpuBlock, setBusyGpuBlock] = useState(false);
+  const [busyProfileId, setBusyProfileId] = useState<string | null>(null);
 
-  const loadStatus = () => {
-    getUpdatesStatus().then(setStatus).catch(console.error);
-  };
+  const loadStatus = useCallback(() => {
+    setLoading(true);
+    getUpdatesStatus()
+      .then(setStatus)
+      .catch((err) => onNotify("error", tr(dict, "toasts.apply_err"), String(err)))
+      .finally(() => setLoading(false));
+  }, [dict, onNotify]);
 
   useEffect(() => {
     loadStatus();
-  }, []);
+  }, [loadStatus]);
 
   const handleToggleGpuBlock = async () => {
     const next = !(status?.gpu_drivers_blocked ?? false);
-    const res = await setWuGpuDriverBlock(next, dryRun, true);
-    onReportLogs(res.logs, res.backup_created, res.snapshot?.id ?? null);
-    if (!dryRun) loadStatus();
+    setBusyGpuBlock(true);
+    onStartTask(tr(dict, "updates_ui.gpu_block_title"));
+    try {
+      const res = await setWuGpuDriverBlock(next, dryRun, true);
+      onReportLogs(res.logs, res.backup_created, res.snapshot?.id ?? null);
+      if (!dryRun) loadStatus();
+    } catch (err) {
+      onReportLogs([{ tweak_id: "wu_gpu_driver_block", action_summary: String(err), success: false, dry_run: dryRun }], false, null);
+    } finally {
+      setBusyGpuBlock(false);
+    }
   };
 
   const handleApplyProfile = async (profileId: string) => {
-    const res = await applyUpdateProfile(profileId, dryRun, true);
-    onReportLogs(res.logs, res.backup_created, res.snapshot?.id ?? null);
-    if (!dryRun) loadStatus();
+    setBusyProfileId(profileId);
+    onStartTask(tr(dict, `updates_ui.profiles.${profileId}.title`, profileId));
+    try {
+      const res = await applyUpdateProfile(profileId, dryRun, true);
+      onReportLogs(res.logs, res.backup_created, res.snapshot?.id ?? null);
+      if (!dryRun) loadStatus();
+    } catch (err) {
+      onReportLogs([{ tweak_id: `updates_${profileId}`, action_summary: String(err), success: false, dry_run: dryRun }], false, null);
+    } finally {
+      setBusyProfileId(null);
+    }
   };
 
   return (
@@ -64,92 +107,125 @@ export function UpdatesView({
         </div>
         <button
           onClick={loadStatus}
-          className="p-2 rounded-lg border cursor-pointer hover:bg-white/5"
+          disabled={loading}
+          className="p-2 rounded-lg border cursor-pointer hover:bg-white/5 disabled:opacity-60"
           style={{ borderColor: "var(--border-subtle)" }}
         >
-          <RefreshCw className="w-4 h-4" />
+          <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
         </button>
       </div>
 
-      {/* Independent GPU Driver Block Switch */}
-      <div
-        className="p-5 rounded-xl border flex flex-wrap items-center justify-between gap-4"
-        style={{
-          backgroundColor: "var(--bg-panel)",
-          borderColor: status?.gpu_drivers_blocked ? "#10B981" : "var(--border-subtle)",
-        }}
-      >
-        <div className="space-y-1 max-w-2xl">
-          <div className="flex items-center gap-2 text-sm font-semibold">
-            <ShieldCheck className="w-4 h-4 text-emerald-400" />
-            {tr(dict, "updates_ui.gpu_block_title")}
+      {loading && !status ? (
+        <div className="space-y-4">
+          <div className="h-20 rounded-xl border skeleton-shimmer" style={{ borderColor: "var(--border-subtle)" }} />
+          <div className="grid gap-3 grid-cols-[repeat(auto-fit,minmax(260px,1fr))]">
+            {Array.from({ length: 6 }).map((_, i) => (
+              <div key={i} className="h-36 rounded-xl border skeleton-shimmer" style={{ borderColor: "var(--border-subtle)" }} />
+            ))}
           </div>
-          <p className="text-xs leading-relaxed" style={{ color: "var(--text-secondary)" }}>
-            {tr(dict, "updates_ui.gpu_block_desc")}
-          </p>
         </div>
-        <button
-          onClick={() => void handleToggleGpuBlock()}
-          className="px-4 py-2 rounded-xl border text-xs font-mono-tech font-semibold cursor-pointer"
-          style={{
-            backgroundColor: status?.gpu_drivers_blocked ? "#10B981" : "var(--bg-base)",
-            borderColor: status?.gpu_drivers_blocked ? "#10B981" : accentColor,
-            color: status?.gpu_drivers_blocked ? "#000000" : accentColor,
-          }}
-        >
-          {status?.gpu_drivers_blocked
-            ? tr(dict, "updates_ui.gpu_block_on")
-            : tr(dict, "updates_ui.gpu_block_off")}
-        </button>
-      </div>
-
-      {/* 5 Update Profiles */}
-      <div className="grid gap-3 grid-cols-[repeat(auto-fit,minmax(260px,1fr))]">
-        {UPDATE_PROFILES.map((p) => {
-          const isActive = status?.active_profile === p.id;
-          return (
-            <div
-              key={p.id}
-              className="p-4 rounded-xl border flex flex-col justify-between gap-4"
+      ) : (
+        <>
+          {/* Independent GPU Driver Block Switch */}
+          <div
+            className="p-5 rounded-xl border flex flex-wrap items-center justify-between gap-4"
+            style={{
+              backgroundColor: "var(--bg-panel)",
+              borderColor: status?.gpu_drivers_blocked ? "#10B981" : "var(--border-subtle)",
+            }}
+          >
+            <div className="space-y-1 max-w-2xl">
+              <div className="flex items-center gap-2 text-sm font-semibold">
+                <ShieldCheck className="w-4 h-4 text-emerald-400" />
+                {tr(dict, "updates_ui.gpu_block_title")}
+              </div>
+              <p className="text-xs leading-relaxed" style={{ color: "var(--text-secondary)" }}>
+                {tr(dict, "updates_ui.gpu_block_desc")}
+              </p>
+            </div>
+            <button
+              disabled={busyGpuBlock}
+              onClick={() => void handleToggleGpuBlock()}
+              className="px-4 py-2 rounded-xl border text-xs font-mono-tech font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
               style={{
-                backgroundColor: isActive ? "var(--bg-panel-elevated)" : "var(--bg-panel)",
-                borderColor: isActive ? p.accent : "var(--border-subtle)",
+                backgroundColor: status?.gpu_drivers_blocked ? "#10B981" : "var(--bg-base)",
+                borderColor: status?.gpu_drivers_blocked ? "#10B981" : accentColor,
+                color: status?.gpu_drivers_blocked ? "#000000" : accentColor,
               }}
             >
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-sm font-semibold">
-                    {tr(dict, `updates_ui.profiles.${p.id}.title`, p.id)}
-                  </span>
-                  {p.dangerous && (
-                    <HoverTooltip content={tr(dict, "updates_ui.disable_warning")} tone="amber">
-                      <span className="text-rose-400 cursor-help">
-                        <AlertTriangle className="w-4 h-4" />
+              {busyGpuBlock && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+              {status?.gpu_drivers_blocked
+                ? tr(dict, "updates_ui.gpu_block_on")
+                : tr(dict, "updates_ui.gpu_block_off")}
+            </button>
+          </div>
+
+          {/* 6 Update Profiles */}
+          <div className="grid gap-3 grid-cols-[repeat(auto-fit,minmax(260px,1fr))]">
+            {UPDATE_PROFILES.map((p) => {
+              const isActive = status?.active_profile === p.id;
+              const isBusy = busyProfileId === p.id;
+              const isPauseProfile =
+                p.id === "controlled_pause_35d" || p.id === "extended_pause_100y";
+              return (
+                <div
+                  key={p.id}
+                  className="p-4 rounded-xl border flex flex-col justify-between gap-4"
+                  style={{
+                    backgroundColor: isActive ? "var(--bg-panel-elevated)" : "var(--bg-panel)",
+                    borderColor: isActive ? p.accent : "var(--border-subtle)",
+                  }}
+                >
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-sm font-semibold">
+                        {tr(dict, `updates_ui.profiles.${p.id}.title`, p.id)}
                       </span>
-                    </HoverTooltip>
-                  )}
+                      {p.warningKey && (
+                        <HoverTooltip content={tr(dict, p.warningKey)} tone="amber">
+                          <span className={`${p.warningColor ?? "text-amber-400"} cursor-help shrink-0`}>
+                            <AlertTriangle className="w-4 h-4" />
+                          </span>
+                        </HoverTooltip>
+                      )}
+                    </div>
+                    <p className="text-xs leading-relaxed" style={{ color: "var(--text-secondary)" }}>
+                      {tr(dict, `updates_ui.profiles.${p.id}.desc`)}
+                    </p>
+                    {isActive && isPauseProfile && status?.pause_expiry && (
+                      <div
+                        className="inline-block text-[11px] font-mono-tech px-2 py-0.5 rounded border"
+                        style={{
+                          backgroundColor: `${p.accent}18`,
+                          borderColor: `${p.accent}55`,
+                          color: p.accent,
+                        }}
+                      >
+                        {tr(dict, "updates_ui.paused_until")}: {status.pause_expiry.slice(0, 10)}
+                      </div>
+                    )}
+                  </div>
+                  <button
+                    disabled={busyProfileId !== null}
+                    onClick={() => void handleApplyProfile(p.id)}
+                    className="px-3.5 py-1.5 rounded-lg border text-xs font-semibold flex items-center gap-1.5 cursor-pointer self-start disabled:opacity-60"
+                    style={{
+                      borderColor: p.accent,
+                      color: isActive ? "#000" : p.accent,
+                      backgroundColor: isActive ? p.accent : "transparent",
+                    }}
+                  >
+                    {isBusy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                    {isActive
+                      ? tr(dict, "updates_ui.active_badge")
+                      : tr(dict, "updates_ui.apply_btn")}
+                  </button>
                 </div>
-                <p className="text-xs leading-relaxed" style={{ color: "var(--text-secondary)" }}>
-                  {tr(dict, `updates_ui.profiles.${p.id}.desc`)}
-                </p>
-              </div>
-              <button
-                onClick={() => void handleApplyProfile(p.id)}
-                className="px-3.5 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer self-start"
-                style={{
-                  borderColor: p.accent,
-                  color: isActive ? "#000" : p.accent,
-                  backgroundColor: isActive ? p.accent : "transparent",
-                }}
-              >
-                {isActive
-                  ? tr(dict, "updates_ui.active_badge")
-                  : tr(dict, "updates_ui.apply_btn")}
-              </button>
-            </div>
-          );
-        })}
-      </div>
+              );
+            })}
+          </div>
+        </>
+      )}
     </div>
   );
 }

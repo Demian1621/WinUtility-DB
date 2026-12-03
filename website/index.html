@@ -1,0 +1,294 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>AegisWin — Hardware-Aware Windows 10/11 Precision Optimizer</title>
+    <meta
+      name="description"
+      content="Auditable, hardware-aware Windows 10/11 optimizer, debloater, 305+ App Hub, Power Engine, and ISO Studio built in Rust + Tauri v2."
+    />
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <header class="navbar">
+      <div class="container nav-inner">
+        <a href="#top" class="brand">
+          <img src="./favicon.svg" alt="AegisWin" width="32" height="32" />
+          <div>
+            <span class="brand-title">Aegis<span>Win</span></span>
+            <span class="brand-sub">RUST CORE · TAURI V2</span>
+          </div>
+        </a>
+
+        <nav class="nav-links" aria-label="Main Navigation">
+          <a href="#features" data-i18n="nav.features">Modules</a>
+          <a href="#safety" data-i18n="nav.safety">Safety Shield</a>
+          <a href="#quickstart" data-i18n="nav.quickstart">Quick Start</a>
+          <a href="https://github.com/Demian1621/AegisWin/blob/main/README.md" target="_blank" rel="noopener" data-i18n="nav.docs">Docs</a>
+        </nav>
+
+        <div class="nav-actions">
+          <div class="lang-switch" role="group" aria-label="Language Selector">
+            <button type="button" data-lang-btn="en" class="active">EN</button>
+            <button type="button" data-lang-btn="es">ES</button>
+          </div>
+          <a
+            href="https://github.com/Demian1621/AegisWin"
+            target="_blank"
+            rel="noopener"
+            class="btn btn-ghost"
+            data-i18n="nav.github"
+          >GitHub</a>
+        </div>
+      </div>
+    </header>
+
+    <main id="top">
+      <section class="hero">
+        <div class="container hero-grid">
+          <div class="hero-copy">
+            <div class="pill" data-i18n="hero.pill">WINDOWS 10 (22H2 / LTSC) · WINDOWS 11 (23H2–25H2+)</div>
+            <h1 data-i18n="hero.title">Precision Windows Optimization Without Placebos or Blind Scripts.</h1>
+            <p class="hero-desc" data-i18n="hero.subtitle">
+              AegisWin probes your real CPU, GPU, ReBAR, SMBIOS RAM, and anti-cheats before tuning anything — powered by an atomic Rust engine with Dry-Run simulation, WAL crash recovery, and 1-click Rollback.
+            </p>
+
+            <div class="hero-cta">
+              <a
+                href="https://github.com/Demian1621/AegisWin/releases/latest"
+                target="_blank"
+                rel="noopener"
+                class="btn btn-primary"
+                data-i18n="hero.download_btn"
+              >Download Latest Release</a>
+              <a
+                href="#quickstart"
+                class="btn btn-outline"
+                data-i18n="hero.cli_btn"
+              >Run via PowerShell</a>
+            </div>
+
+            <div class="cmd-box">
+              <code id="ps-cmd">irm https://raw.githubusercontent.com/Demian1621/AegisWin/main/powershell/bootstrap.ps1 | iex</code>
+              <button type="button" id="copy-cmd-btn" data-i18n="hero.copy">Copy</button>
+            </div>
+            <p class="cmd-note" data-i18n="hero.verify_note">
+              Every release asset is SHA-256 verified over TLS 1.2 against SHA256SUMS.txt before execution.
+            </p>
+          </div>
+
+          <div class="hero-panel">
+            <div class="panel-header">
+              <span class="dot red"></span>
+              <span class="dot amber"></span>
+              <span class="dot green"></span>
+              <span class="panel-label" data-i18n="preview.label">LIVE TELEMETRY &amp; GUARDRAILS</span>
+            </div>
+            <div class="probe-grid">
+              <div class="probe-card">
+                <span class="probe-k" data-i18n="preview.k1">SILICON PROBE</span>
+                <strong data-i18n="preview.v1">Ryzen X3D / Intel Hybrid P+E</strong>
+                <small data-i18n="preview.s1">Preserves 3D V-Cache &amp; Thread Director</small>
+              </div>
+              <div class="probe-card">
+                <span class="probe-k" data-i18n="preview.k2">APP HUB CATALOG</span>
+                <strong data-i18n="preview.v2">305+ Apps · 12 Tiered Packs</strong>
+                <small data-i18n="preview.s2">Lite / Base / Full + Riot Vanguard packs</small>
+              </div>
+              <div class="probe-card">
+                <span class="probe-k" data-i18n="preview.k3">SAFETY LAYER</span>
+                <strong data-i18n="preview.v3">Dry-Run + WAL + Undo</strong>
+                <small data-i18n="preview.s3">Atomic snapshots &amp; System Restore Point</small>
+              </div>
+              <div class="probe-card">
+                <span class="probe-k" data-i18n="preview.k4">ANTI-CORROSION CLEANUP</span>
+                <strong data-i18n="preview.v4">Symlink &amp; Save-Data Immune</strong>
+                <small data-i18n="preview.s4">Skips open browsers, saves &amp; Prefetch</small>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="metrics">
+        <div class="container metrics-grid">
+          <div class="metric-item">
+            <span class="metric-val">54</span>
+            <span class="metric-lbl" data-i18n="metrics.tweaks">Auditable Tweaks</span>
+          </div>
+          <div class="metric-item">
+            <span class="metric-val">10</span>
+            <span class="metric-lbl" data-i18n="metrics.profiles">Hardware-Aware Profiles</span>
+          </div>
+          <div class="metric-item">
+            <span class="metric-val">305+</span>
+            <span class="metric-lbl" data-i18n="metrics.apps">Verified Packages &amp; 12 Packs</span>
+          </div>
+          <div class="metric-item">
+            <span class="metric-val">1-Click</span>
+            <span class="metric-lbl" data-i18n="metrics.rollback">Atomic WAL Rollback</span>
+          </div>
+          <div class="metric-item">
+            <span class="metric-val">0</span>
+            <span class="metric-lbl" data-i18n="metrics.placebos">Placebos or Registry Myths</span>
+          </div>
+        </div>
+      </section>
+
+      <section id="features" class="section">
+        <div class="container">
+          <div class="section-head">
+            <h2 data-i18n="features.title">Built From Silicon Up — 8 Integrated Engines</h2>
+            <p data-i18n="features.subtitle">
+              All desktop features and the pure PowerShell fallback TUI read the exact same validated JSON manifests.
+            </p>
+          </div>
+
+          <div class="cards-grid">
+            <article class="card">
+              <div class="card-tag">hardware-probe</div>
+              <h3 data-i18n="features.f1_t">Native Hardware Probe</h3>
+              <p data-i18n="features.f1_d">Reads exact OS/build (RtlGetVersion), CPUID P/E-Cores &amp; Ryzen X3D V-Cache, DXGI + PCI ReBAR size, SMBIOS RAM channels, battery wear, PCIe MSI, and Vanguard/FACEIT status.</p>
+            </article>
+
+            <article class="card">
+              <div class="card-tag">profiles &amp; inspector</div>
+              <h3 data-i18n="features.f2_t">10 Master Profiles + Inspector (i)</h3>
+              <p data-i18n="features.f2_d">6 progressive tiers (Essential → Barebone) plus 4 specialized profiles (Laptop/Battery, Creators/Dev, Anti-AI Privacy, Low Spec) with pre-apply diff preview.</p>
+            </article>
+
+            <article class="card">
+              <div class="card-tag">package-hub</div>
+              <h3 data-i18n="features.f3_t">App Hub: 305+ Apps &amp; 12 Tiered Packs</h3>
+              <p data-i18n="features.f3_d">Unified WinGet, Chocolatey &amp; Scoop installer with Lite/Base/Full pack presets, 5 Gamer ecosystem packs (including League/VALORANT Riot Client + Vanguard), and FOSS badges.</p>
+            </article>
+
+            <article class="card">
+              <div class="card-tag">cleanup-engine</div>
+              <h3 data-i18n="features.f4_t">Safe Deep Cleanup &amp; Debloat</h3>
+              <p data-i18n="features.f4_d">Zero-symlink-traversal cleaner, >30-day inactive orphan detector (immune to .exe/.sav/.kdbx), superseded-only OEM driver view, and AppX removal protecting WebView2.</p>
+            </article>
+
+            <article class="card">
+              <div class="card-tag">power-engine</div>
+              <h3 data-i18n="features.f5_t">Power Engine &amp; Deep Hardware</h3>
+              <p data-i18n="features.f5_d">10 calibrated power plans with .pow backup, automatic AC/DC + game switcher, 3-mode MPO control, CPU Boost Mode, PCIe MSI toggles, and OLED idle guardrail.</p>
+            </article>
+
+            <article class="card">
+              <div class="card-tag">updates &amp; repair</div>
+              <h3 data-i18n="features.f6_t">Windows Update &amp; System Repair</h3>
+              <p data-i18n="features.f6_d">Selective WU pause/deferral profiles, strict GPU driver update blocking, DISM/SFC/network repair tasks, Windows Features toggles, and 14 quick-launch classic panels.</p>
+            </article>
+
+            <article class="card">
+              <div class="card-tag">iso-studio</div>
+              <h3 data-i18n="features.f7_t">Windows 10/11 ISO Studio</h3>
+              <p data-i18n="features.f7_d">Streaming ISO SHA-256 verification, sanitized autounattend.xml generator (TPM/MS Account bypass &amp; privacy OOBE), and offline DISM/oscdimg builder.</p>
+            </article>
+
+            <article class="card">
+              <div class="card-tag">powershell 5.1+</div>
+              <h3 data-i18n="features.f8_t">Dual PowerShell Engine</h3>
+              <p data-i18n="features.f8_d">Bootstrap portable binaries with SHA-256 checks or switch to zero-download -NoBinary pure PowerShell TUI, clean.ps1, and power.ps1 CLIs.</p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section id="safety" class="section section-alt">
+        <div class="container">
+          <div class="section-head">
+            <h2 data-i18n="safety.title">Engineering Guardrails &amp; Zero Placebos</h2>
+            <p data-i18n="safety.subtitle">
+              Real performance comes from removing bloat safely and matching OS scheduling to your hardware — never from breaking Windows internals.
+            </p>
+          </div>
+
+          <div class="split-grid">
+            <div class="guard-box guard-ok">
+              <h3 data-i18n="safety.ok_title">Always Protected</h3>
+              <ul>
+                <li data-i18n="safety.ok1">AMD Ryzen X3D Dual-CCD: keeps Xbox Game Bar &amp; Game Mode intact</li>
+                <li data-i18n="safety.ok2">Laptop Shield: blocks hiberfil.sys deletion &amp; extreme desktop throttling</li>
+                <li data-i18n="safety.ok3">Immutable Edge WebView2, Microsoft Store, Defender &amp; Windows Terminal</li>
+                <li data-i18n="safety.ok4">Prefetch, DriverStore, Cookies/Passwords/History &amp; Offline Spotify Storage</li>
+                <li data-i18n="safety.ok5">Automatic non-destructive migration of legacy %ProgramData%\WinForge backups</li>
+              </ul>
+            </div>
+
+            <div class="guard-box guard-ban">
+              <h3 data-i18n="safety.ban_title">Strictly Banned Placebos</h3>
+              <ul>
+                <li data-i18n="safety.ban1">Forced HPET timer (bcdedit /set useplatformclock true)</li>
+                <li data-i18n="safety.ban2">Disabling Windows Virtual Memory (pagefile.sys = 0)</li>
+                <li data-i18n="safety.ban3">Slow boot wipes (ClearPageFileAtShutdown = 1)</li>
+                <li data-i18n="safety.ban4">Permanent Microsoft Defender deactivation</li>
+                <li data-i18n="safety.ban5">Auto-wiping GPU shader caches on gaming profiles</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="quickstart" class="section">
+        <div class="container">
+          <div class="section-head">
+            <h2 data-i18n="qs.title">Choose Your Workflow</h2>
+            <p data-i18n="qs.subtitle">Start safely in Dry-Run simulation before applying any change live.</p>
+          </div>
+
+          <div class="tabs-bar">
+            <button type="button" class="tab-btn active" data-tab="ps" data-i18n="qs.tab_ps">PowerShell Dual Launcher</button>
+            <button type="button" class="tab-btn" data-tab="src" data-i18n="qs.tab_src">Build From Source (Rust)</button>
+          </div>
+
+          <div class="tab-panel active" id="tab-ps">
+<pre><code># 1. Interactive Launcher (verifies SHA-256 against SHA256SUMS.txt over TLS 1.2)
+irm https://raw.githubusercontent.com/Demian1621/AegisWin/main/powershell/bootstrap.ps1 | iex
+
+# 2. Pure PowerShell TUI (no .exe download) in safe Dry-Run mode
+powershell -NoProfile -ExecutionPolicy Bypass -File powershell\bootstrap.ps1 -NoBinary -DryRun
+
+# 3. Standalone Cleanup &amp; Power CLIs (Dry-Run by default unless -Apply is passed)
+powershell -NoProfile -ExecutionPolicy Bypass -File powershell\clean.ps1 -Profile standard -DryRun
+powershell -NoProfile -ExecutionPolicy Bypass -File powershell\power.ps1 -Profile gaming -DryRun</code></pre>
+          </div>
+
+          <div class="tab-panel" id="tab-src">
+<pre><code>git clone https://github.com/Demian1621/AegisWin.git
+cd AegisWin
+
+npm --prefix ui ci
+npm --prefix ui run build
+
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+
+# Run dev Dry-Run shell or compile production portable binary
+cargo run --bin aegiswin
+cargo build --release --bin aegiswin --features custom-protocol,uac-admin</code></pre>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <div class="container footer-inner">
+        <div>
+          <strong>AegisWin</strong> · <span data-i18n="footer.copy">Open-source under MIT / Apache-2.0 License</span>
+        </div>
+        <div class="footer-links">
+          <a href="https://github.com/Demian1621/AegisWin" target="_blank" rel="noopener">GitHub</a>
+          <a href="https://github.com/Demian1621/AegisWin/blob/main/README.md" target="_blank" rel="noopener">README (EN)</a>
+          <a href="https://github.com/Demian1621/AegisWin/blob/main/README.es.md" target="_blank" rel="noopener">README (ES)</a>
+          <a href="https://github.com/Demian1621/AegisWin/blob/main/SECURITY.md" target="_blank" rel="noopener" data-i18n="footer.sec">Security</a>
+        </div>
+      </div>
+    </footer>
+
+    <script src="./app.js"></script>
+  </body>
+</html>

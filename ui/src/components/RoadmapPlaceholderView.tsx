@@ -1,5 +1,5 @@
 import { Disc, Package, RefreshCw, Wrench } from "lucide-react";
-import type { NavSection } from "../types/winforge";
+import type { NavSection } from "../types/aegiswin";
 import { tr, type LocaleDict } from "../lib/i18n";
 
 interface RoadmapPlaceholderViewProps {

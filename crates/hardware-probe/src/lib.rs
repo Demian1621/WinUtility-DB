@@ -1,3 +1,5 @@
+#![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
+
 pub mod battery;
 pub mod cpu;
 pub mod gpu;
@@ -284,8 +286,64 @@ mod tests {
         println!("OS: {:?} build {}.{} (LTSC={})", sys.os.family, sys.os.build, sys.os.ubr, sys.os.is_ltsc);
         println!("CPU: {} ({:?}, hybrid={}, P={}, E={}, X3D={:?})", sys.cpu.brand, sys.cpu.vendor, sys.cpu.is_hybrid, sys.cpu.p_cores, sys.cpu.e_cores, sys.cpu.x3d_tier);
         println!("GPUs: {:?}", sys.graphics.adapters);
+        println!("ReBAR: {:?} ({:?} MB)", sys.graphics.rebar_status, sys.graphics.rebar_bar_mb);
         println!("Memory: {:.1} GB ({:?}, {}/{})", sys.memory.total_gb, sys.memory.channel_mode, sys.memory.populated_dimms, sys.memory.total_slots);
         println!("Chassis: {:?}, laptop_shield={}, battery={:?}%", sys.power.form_factor, sys.power.laptop_shield_active, sys.power.battery_percent);
         println!("Combo: {} | guards={:?}", sys.combo.combo_key, sys.combo.active_guards);
+    }
+
+    #[test]
+    fn deterministic_fuzz_smbios_parsers_never_panic() {
+        let mut seed: u64 = 0x5EED_CAFE_BEEF_1234;
+        let mut next_u64 = || -> u64 {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            seed
+        };
+
+        for iter in 0..2000usize {
+            let len = match iter {
+                0..=20 => iter,
+                _ => (next_u64() as usize) % 512,
+            };
+            let mut buf = vec![0u8; len];
+            for b in &mut buf {
+                *b = (next_u64() & 0xFF) as u8;
+            }
+            if iter % 3 == 0 && len >= 12 {
+                buf[4..8].copy_from_slice(&((len - 8) as u32).to_le_bytes());
+                buf[8] = if iter % 2 == 0 { 17 } else { 3 };
+                buf[9] = ((next_u64() as u8) % 32).max(1);
+            }
+            let _ = parse_smbios_chassis_type(&buf);
+            let _ = parse_smbios_memory_dimms(&buf);
+        }
+    }
+
+    #[test]
+    fn parse_cm_resource_list_detects_rebar_8gb_and_256mb_and_fuzz() {
+        // Synthetic CM_RESOURCE_LIST with 1 descriptor: Type=0x07 (Large Memory), Flags=0x0284 (8-bit shift), RawLen=0x2000000 -> 8192 MB
+        let mut raw_8gb = vec![0u8; 40];
+        raw_8gb[0..4].copy_from_slice(&1u32.to_le_bytes()); // FullCount
+        raw_8gb[16..20].copy_from_slice(&1u32.to_le_bytes()); // PartialCount
+        raw_8gb[20] = 0x07; // CmResourceTypeMemoryLarge
+        raw_8gb[22..24].copy_from_slice(&0x0284u16.to_le_bytes()); // Shift by 8
+        raw_8gb[32..36].copy_from_slice(&0x0200_0000u32.to_le_bytes()); // 0x2000000 << 8 = 8 GiB
+        assert_eq!(gpu::parse_cm_resource_list_max_bar_mb(&raw_8gb), Some(8192));
+
+        // Non-ReBAR 256 MB standard BAR: Type=0x03 (Memory), RawLen=256 MiB
+        let mut raw_256mb = vec![0u8; 40];
+        raw_256mb[0..4].copy_from_slice(&1u32.to_le_bytes());
+        raw_256mb[16..20].copy_from_slice(&1u32.to_le_bytes());
+        raw_256mb[20] = 0x03;
+        raw_256mb[32..36].copy_from_slice(&(256u32 * 1024 * 1024).to_le_bytes());
+        assert_eq!(gpu::parse_cm_resource_list_max_bar_mb(&raw_256mb), Some(256));
+
+        // Corrupt/arbitrary lengths never panic
+        for len in 0..100usize {
+            let buf = vec![0xFFu8; len];
+            let _ = gpu::parse_cm_resource_list_max_bar_mb(&buf);
+        }
     }
 }

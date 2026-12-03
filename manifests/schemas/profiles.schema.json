@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aegiswin.dev/schemas/profiles.schema.json",
+  "title": "AegisWin Profiles Manifest",
+  "type": "object",
+  "required": ["version", "profiles"],
+  "properties": {
+    "version": { "type": "string", "minLength": 1 },
+    "profiles": {
+      "type": "array",
+      "minItems": 10,
+      "maxItems": 10,
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "tier",
+          "risk_level_num",
+          "risk_level",
+          "accent_color",
+          "recommended",
+          "requires_double_confirm",
+          "impact",
+          "tweak_ids",
+          "i18n_key"
+        ],
+        "properties": {
+          "id": { "type": "string", "pattern": "^[a-z0-9_]+$" },
+          "tier": { "type": "string", "enum": ["progressive", "specialized"] },
+          "risk_level_num": { "type": "integer", "minimum": 0, "maximum": 10 },
+          "risk_level": {
+            "type": "string",
+            "enum": ["none", "very_low", "low", "medium_low", "medium", "high"]
+          },
+          "accent_color": { "type": "string", "pattern": "^#[0-9A-Fa-f]{6}$" },
+          "recommended": { "type": "boolean" },
+          "requires_double_confirm": { "type": "boolean" },
+          "impact": {
+            "type": "object",
+            "required": ["performance", "latency", "battery", "privacy"],
+            "properties": {
+              "performance": { "type": "integer" },
+              "latency": { "type": "integer" },
+              "battery": { "type": "integer" },
+              "privacy": { "type": "integer" }
+            }
+          },
+          "tweak_ids": {
+            "type": "array",
+            "minItems": 1,
+            "items": { "type": "string", "pattern": "^[a-z0-9_]+$" }
+          },
+          "i18n_key": { "type": "string", "pattern": "^profiles\\." }
+        }
+      }
+    }
+  }
+}

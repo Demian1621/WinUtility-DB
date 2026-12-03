@@ -1,0 +1,113 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aegiswin.dev/schemas/cleanup_targets.schema.json",
+  "title": "AegisWin Cleanup & Debloat Manifest",
+  "type": "object",
+  "required": ["schema_version", "targets", "appx_catalog", "profile_presets"],
+  "properties": {
+    "schema_version": { "type": "string", "minLength": 1 },
+    "targets": {
+      "type": "array",
+      "minItems": 5,
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "category",
+          "level",
+          "risk_level",
+          "default_selected",
+          "requires_admin",
+          "requires_service_stop",
+          "paths",
+          "min_age_hours",
+          "skip_reparse_points",
+          "i18n"
+        ],
+        "properties": {
+          "id": { "type": "string", "pattern": "^[a-z0-9_]+$" },
+          "category": {
+            "type": "string",
+            "enum": [
+              "temp_routine",
+              "system_deep",
+              "browsers_apps",
+              "dev_tools",
+              "shaders_diagnostic"
+            ]
+          },
+          "level": { "type": "integer", "enum": [1, 2, 3] },
+          "risk_level": { "type": "string", "enum": ["safe", "moderate", "diagnostic"] },
+          "default_selected": { "type": "boolean" },
+          "requires_admin": { "type": "boolean" },
+          "requires_service_stop": { "type": "array", "items": { "type": "string" } },
+          "paths": { "type": "array", "items": { "type": "string" } },
+          "min_age_hours": { "type": "integer", "minimum": 0 },
+          "skip_reparse_points": { "type": "boolean" },
+          "special_kind": { "type": ["string", "null"] },
+          "i18n": {
+            "type": "object",
+            "required": ["es", "en"],
+            "properties": {
+              "es": {
+                "type": "object",
+                "required": ["name", "info_drawer"],
+                "properties": {
+                  "name": { "type": "string", "minLength": 1 },
+                  "info_drawer": { "type": "string", "minLength": 1 }
+                }
+              },
+              "en": {
+                "type": "object",
+                "required": ["name", "info_drawer"],
+                "properties": {
+                  "name": { "type": "string", "minLength": 1 },
+                  "info_drawer": { "type": "string", "minLength": 1 }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "appx_catalog": {
+      "type": "array",
+      "minItems": 5,
+      "items": {
+        "type": "object",
+        "required": ["id", "tier", "patterns", "default_selected", "onedrive_sync_guard", "policy_actions", "i18n"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^[a-z0-9_]+$" },
+          "tier": { "type": "integer", "enum": [1, 2, 3] },
+          "patterns": { "type": "array", "items": { "type": "string" } },
+          "default_selected": { "type": "boolean" },
+          "onedrive_sync_guard": { "type": "boolean" },
+          "policy_actions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["path", "name", "dword"],
+              "properties": {
+                "path": { "type": "string", "minLength": 1 },
+                "name": { "type": "string", "minLength": 1 },
+                "dword": { "type": "integer", "minimum": 0 }
+              }
+            }
+          }
+        }
+      }
+    },
+    "profile_presets": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["target_ids", "appx_ids", "servicing_actions"],
+        "properties": {
+          "target_ids": { "type": "array", "items": { "type": "string" } },
+          "appx_ids": { "type": "array", "items": { "type": "string" } },
+          "servicing_actions": { "type": "array", "items": { "type": "string" } }
+        }
+      }
+    }
+  }
+}

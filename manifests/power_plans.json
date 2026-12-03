@@ -1,0 +1,356 @@
+{
+  "schema_version": "1.0.0",
+  "plans": [
+    {
+      "id": "plan_stock_validated",
+      "profile_link": "essential",
+      "display_name": "[AegisWin] Stock Validado",
+      "stock_only": true,
+      "cpu_min_max_ac": "5% / 100%",
+      "cpu_min_max_dc": "5% / 100%",
+      "base_scheme_rules": {
+        "default": "381b4222-f694-41f0-9685-ff5bb260df2e",
+        "ryzen_x3d_or_intel_hybrid": "381b4222-f694-41f0-9685-ff5bb260df2e"
+      },
+      "hardware_guardrails": {
+        "block_on_battery_only": false,
+        "preserve_core_parking_on_x3d": true,
+        "preserve_pcie_aspm_on_intel_arc": true,
+        "allow_idle_disable": false
+      },
+      "settings": [],
+      "i18n": {
+        "es": {
+          "summary": "Valida y activa el esquema nativo Equilibrado de Windows preservando el Power Mode Slider.",
+          "calibration": "Equilibrado nativo (5% / 100%), Core Parking y C-States intactos."
+        },
+        "en": {
+          "summary": "Validates and activates stock Windows Balanced while preserving Windows 11 Power Mode Slider.",
+          "calibration": "Stock Balanced (5% / 100%), untouched Core Parking and C-States."
+        }
+      }
+    },
+    {
+      "id": "plan_daily_smooth",
+      "profile_link": "light",
+      "display_name": "[AegisWin] Daily Smooth",
+      "stock_only": false,
+      "cpu_min_max_ac": "5% / 100%",
+      "cpu_min_max_dc": "5% / 100%",
+      "base_scheme_rules": {
+        "default": "381b4222-f694-41f0-9685-ff5bb260df2e",
+        "ryzen_x3d_or_intel_hybrid": "381b4222-f694-41f0-9685-ff5bb260df2e"
+      },
+      "hardware_guardrails": {
+        "block_on_battery_only": false,
+        "preserve_core_parking_on_x3d": true,
+        "preserve_pcie_aspm_on_intel_arc": true,
+        "allow_idle_disable": false
+      },
+      "settings": [
+        { "subgroup": "54533251-82be-4824-96c1-47b60b740d00", "setting": "be337238-0d82-4146-a960-4f3749d470c7", "ac": 4, "dc": 3 },
+        { "subgroup": "54533251-82be-4824-96c1-47b60b740d00", "setting": "94d3a615-a899-4ac5-ae2b-e4d8f634367f", "ac": 1, "dc": 0 },
+        { "subgroup": "501a4d13-42af-4429-9fd1-a8218c268e20", "setting": "ee12f906-d277-404b-b6da-e5fa1a576df5", "ac": 1, "dc": 2 },
+        { "subgroup": "0012ee47-9041-4b5d-9b77-535fba8b1442", "setting": "6738e2c4-e8a5-4a42-b16a-e040e769756e", "ac": 0, "dc": 300 }
+      ],
+      "i18n": {
+        "es": {
+          "summary": "Fluidez diaria sin calor extra: Boost Efficient Aggressive en AC, refrigeración activa y sin apagado agresivo de disco.",
+          "calibration": "Equilibrado · Boost 4/3 · Cooling Active AC · PCIe Moderado (1) · Disco AC sin apagar."
+        },
+        "en": {
+          "summary": "Smooth daily responsiveness without extra idle heat: Boost Efficient Aggressive on AC, active cooling and safe disk timeout.",
+          "calibration": "Balanced · Boost 4/3 · Active Cooling AC · Moderate PCIe ASPM (1) · Disk Idle Off AC."
+        }
+      }
+    },
+    {
+      "id": "plan_balanced_pro",
+      "profile_link": "standard",
+      "display_name": "[AegisWin] Balanced Pro",
+      "stock_only": false,
+      "cpu_min_max_ac": "5% / 100%",
+      "cpu_min_max_dc": "5% / 100%",
+      "base_scheme_rules": {
+        "default": "381b4222-f694-41f0-9685-ff5bb260df2e",
+        "ryzen_x3d_or_intel_hybrid": "381b4222-f694-41f0-9685-ff5bb260df2e"
+      },
+      "hardware_guardrails": {
+        "block_on_battery_only": false,
+        "preserve_core_parking_on_x3d": true,
+        "preserve_pcie_aspm_on_intel_arc": true,
+        "allow_idle_disable": false
+      },
+      "settings": [
+        { "subgroup": "54533251-82be-4824-96c1-47b60b740d00", "setting": "be337238-0d82-4146-a960-4f3749d470c7", "ac": 4, "dc": 4 },
+        { "subgroup": "54533251-82be-4824-96c1-47b60b740d00", "setting": "5d76a2ca-e8c0-402f-a133-2158492d58ad", "ac": 0, "dc": 0 },
+        { "subgroup": "501a4d13-42af-4429-9fd1-a8218c268e20", "setting": "ee12f906-d277-404b-b6da-e5fa1a576df5", "ac": 0, "dc": 2 },
+        { "subgroup": "2a737441-1930-4402-8d77-b2bebba308a3", "setting": "48e6b7a6-50f5-4782-a5d4-53bb8f07e226", "ac": 0, "dc": 1 }
+      ],
+      "i18n": {
+        "es": {
+          "summary": "Recomendado general: elimina micro-cortes PCIe/USB en AC manteniendo C-States intactos y protegiendo Intel Arc.",
+          "calibration": "Equilibrado · Boost Eff. Aggressive · PCIe ASPM Off AC (salvo Arc) · USB Suspend Off AC."
+        },
+        "en": {
+          "summary": "Recommended all-rounder: disables PCIe ASPM & USB Suspend on AC while keeping C-States healthy and protecting Intel Arc.",
+          "calibration": "Balanced · Boost Eff. Aggressive · PCIe ASPM Off AC (except Arc) · USB Suspend Off AC."
+        }
+      }
+    },
+    {
+      "id": "plan_apex_gaming",
+      "profile_link": "gaming",
+      "display_name": "[AegisWin] Apex Gaming",
+      "stock_only": false,
+      "cpu_min_max_ac": "5% (X3D/Híbrido) o 100%",
+      "cpu_min_max_dc": "5% / 100%",
+      "base_scheme_rules": {
+        "default": "e9a42b02-d5df-448d-aa00-03f14749eb61",
+        "ryzen_x3d_or_intel_hybrid": "381b4222-f694-41f0-9685-ff5bb260df2e"
+      },
+      "hardware_guardrails": {
+        "block_on_battery_only": false,
+        "preserve_core_parking_on_x3d": true,
+        "preserve_pcie_aspm_on_intel_arc": true,
+        "allow_idle_disable": false
+      },
+      "settings": [
+        { "subgroup": "54533251-82be-4824-96c1-47b60b740d00", "setting": "0cc5b647-c1df-4637-891a-dec35c318583", "ac": 100, "dc": 10 },
+        { "subgroup": "54533251-82be-4824-96c1-47b60b740d00", "setting": "be337238-0d82-4146-a960-4f3749d470c7", "ac": 2, "dc": 4 },
+        { "subgroup": "54533251-82be-4824-96c1-47b60b740d00", "setting": "bae08b81-2d5e-4688-ad6a-13243356654b", "ac": 2, "dc": 5 },
+        { "subgroup": "54533251-82be-4824-96c1-47b60b740d00", "setting": "36687f9e-e3a5-4dbf-b1dc-15eb381c6863", "ac": 10, "dc": 60 },
+        { "subgroup": "54533251-82be-4824-96c1-47b60b740d00", "setting": "36687f9e-e3a5-4dbf-b1dc-15eb381c6864", "ac": 0, "dc": 50 },
+        { "subgroup": "501a4d13-42af-4429-9fd1-a8218c268e20", "setting": "ee12f906-d277-404b-b6da-e5fa1a576df5", "ac": 0, "dc": 2 },
+        { "subgroup": "2a737441-1930-4402-8d77-b2bebba308a3", "setting": "48e6b7a6-50f5-4782-a5d4-53bb8f07e226", "ac": 0, "dc": 1 }
+      ],
+      "i18n": {
+        "es": {
+          "summary": "Máximos 1% lows y latencia mínima: Equilibrado obligatorio en Ryzen X3D/Intel Híbrido o Ultimate en Desktop clásico.",
+          "calibration": "Boost Aggressive (2) · Unpark AC (bloqueado en X3D) · Pref. P-Cores · PCIe/USB Off AC."
+        },
+        "en": {
+          "summary": "Peak 1% lows and frame consistency: enforces Balanced on Ryzen X3D/Intel Hybrid or Ultimate on classic desktops.",
+          "calibration": "Boost Aggressive (2) · Unpark AC (skipped on X3D) · P-Core Pref · PCIe/USB Off AC."
+        }
+      }
+    },
+    {
+      "id": "plan_low_latency_pro",
+      "profile_link": "advanced",
+      "display_name": "[AegisWin] Low-Latency Pro",
+      "stock_only": false,
+      "cpu_min_max_ac": "100% (5% en X3D) / 100%",
+      "cpu_min_max_dc": "5% / 100%",
+      "base_scheme_rules": {
+        "default": "e9a42b02-d5df-448d-aa00-03f14749eb61",
+        "ryzen_x3d_or_intel_hybrid": "381b4222-f694-41f0-9685-ff5bb260df2e"
+      },
+      "hardware_guardrails": {
+        "block_on_battery_only": false,
+        "preserve_core_parking_on_x3d": true,
+        "preserve_pcie_aspm_on_intel_arc": true,
+        "allow_idle_disable": false
+      },
+      "settings": [
+        { "subgroup": "54533251-82be-4824-96c1-47b60b740d00", "setting": "893dee8e-2bef-41e0-89c6-b55d0929964c", "ac": 100, "dc": 5 },
+        { "subgroup": "54533251-82be-4824-96c1-47b60b740d00", "setting": "bc5038f7-23e0-4960-96da-33abaf5935ec", "ac": 100, "dc": 100 },
+        { "subgroup": "54533251-82be-4824-96c1-47b60b740d00", "setting": "0cc5b647-c1df-4637-891a-dec35c318583", "ac": 100, "dc": 10 },
+        { "subgroup": "54533251-82be-4824-96c1-47b60b740d00", "setting": "36687f9e-e3a5-4dbf-b1dc-15eb381c6863", "ac": 0, "dc": 50 },
+        { "subgroup": "54533251-82be-4824-96c1-47b60b740d00", "setting": "36687f9e-e3a5-4dbf-b1dc-15eb381c6864", "ac": 0, "dc": 40 },
+        { "subgroup": "54533251-82be-4824-96c1-47b60b740d00", "setting": "5d76a2ca-e8c0-402f-a133-2158492d58ad", "ac": 0, "dc": 0 },
+        { "subgroup": "501a4d13-42af-4429-9fd1-a8218c268e20", "setting": "ee12f906-d277-404b-b6da-e5fa1a576df5", "ac": 0, "dc": 2 },
+        { "subgroup": "2a737441-1930-4402-8d77-b2bebba308a3", "setting": "48e6b7a6-50f5-4782-a5d4-53bb8f07e226", "ac": 0, "dc": 1 }
+      ],
+      "i18n": {
+        "es": {
+          "summary": "EPP=0 en E-Cores/P-Cores, unpark 100% en AC (excepto X3D Dual-CCD) y latencia I/O mínima conservando C-States.",
+          "calibration": "Min 100% AC (salvo X3D) · PERFEPP=0 & PERFEPP1=0 · PCIe/USB Off AC · C-States ON."
+        },
+        "en": {
+          "summary": "EPP=0 across E-Cores and P-Cores, 100% unparked AC (except Dual-CCD X3D) and low I/O latency with C-States intact.",
+          "calibration": "Min 100% AC (except X3D) · PERFEPP=0 & PERFEPP1=0 · PCIe/USB Off AC · C-States ON."
+        }
+      }
+    },
+    {
+      "id": "plan_zero_latency_overdrive",
+      "profile_link": "extreme",
+      "display_name": "[AegisWin] Zero-Latency Overdrive",
+      "stock_only": false,
+      "cpu_min_max_ac": "100% / 100%",
+      "cpu_min_max_dc": "5% / 100%",
+      "base_scheme_rules": {
+        "default": "e9a42b02-d5df-448d-aa00-03f14749eb61",
+        "ryzen_x3d_or_intel_hybrid": "381b4222-f694-41f0-9685-ff5bb260df2e"
+      },
+      "hardware_guardrails": {
+        "block_on_battery_only": true,
+        "preserve_core_parking_on_x3d": true,
+        "preserve_pcie_aspm_on_intel_arc": true,
+        "allow_idle_disable": true
+      },
+      "settings": [
+        { "subgroup": "54533251-82be-4824-96c1-47b60b740d00", "setting": "893dee8e-2bef-41e0-89c6-b55d0929964c", "ac": 100, "dc": 5 },
+        { "subgroup": "54533251-82be-4824-96c1-47b60b740d00", "setting": "bc5038f7-23e0-4960-96da-33abaf5935ec", "ac": 100, "dc": 100 },
+        { "subgroup": "54533251-82be-4824-96c1-47b60b740d00", "setting": "0cc5b647-c1df-4637-891a-dec35c318583", "ac": 100, "dc": 100 },
+        { "subgroup": "54533251-82be-4824-96c1-47b60b740d00", "setting": "be337238-0d82-4146-a960-4f3749d470c7", "ac": 2, "dc": 2 },
+        { "subgroup": "54533251-82be-4824-96c1-47b60b740d00", "setting": "36687f9e-e3a5-4dbf-b1dc-15eb381c6863", "ac": 0, "dc": 0 },
+        { "subgroup": "54533251-82be-4824-96c1-47b60b740d00", "setting": "36687f9e-e3a5-4dbf-b1dc-15eb381c6864", "ac": 0, "dc": 0 },
+        { "subgroup": "501a4d13-42af-4429-9fd1-a8218c268e20", "setting": "ee12f906-d277-404b-b6da-e5fa1a576df5", "ac": 0, "dc": 0 },
+        { "subgroup": "2a737441-1930-4402-8d77-b2bebba308a3", "setting": "48e6b7a6-50f5-4782-a5d4-53bb8f07e226", "ac": 0, "dc": 0 }
+      ],
+      "i18n": {
+        "es": {
+          "summary": "Solo Desktop (bloqueado en laptops): todo ahorro desactivado y casilla opt-in con alerta roja para IDLEDISABLE=1.",
+          "calibration": "Ultimate Performance · Unparked 100% · PCIe/USB Off · IDLEDISABLE opt-in exclusivo Desktop."
+        },
+        "en": {
+          "summary": "Desktop only (blocked on laptops): all power saving off with explicit red-alert opt-in for IDLEDISABLE=1.",
+          "calibration": "Ultimate Performance · Unparked 100% · PCIe/USB Off · Optional IDLEDISABLE opt-in."
+        }
+      }
+    },
+    {
+      "id": "plan_mobile_health",
+      "profile_link": "laptop_battery",
+      "display_name": "[AegisWin] Mobile Health",
+      "stock_only": false,
+      "cpu_min_max_ac": "5% / 100%",
+      "cpu_min_max_dc": "5% / 80%",
+      "base_scheme_rules": {
+        "default": "381b4222-f694-41f0-9685-ff5bb260df2e",
+        "ryzen_x3d_or_intel_hybrid": "381b4222-f694-41f0-9685-ff5bb260df2e"
+      },
+      "hardware_guardrails": {
+        "block_on_battery_only": false,
+        "preserve_core_parking_on_x3d": true,
+        "preserve_pcie_aspm_on_intel_arc": true,
+        "allow_idle_disable": false
+      },
+      "settings": [
+        { "subgroup": "54533251-82be-4824-96c1-47b60b740d00", "setting": "893dee8e-2bef-41e0-89c6-b55d0929964c", "ac": 5, "dc": 5 },
+        { "subgroup": "54533251-82be-4824-96c1-47b60b740d00", "setting": "bc5038f7-23e0-4960-96da-33abaf5935ec", "ac": 100, "dc": 80 },
+        { "subgroup": "54533251-82be-4824-96c1-47b60b740d00", "setting": "be337238-0d82-4146-a960-4f3749d470c7", "ac": 3, "dc": 0 },
+        { "subgroup": "54533251-82be-4824-96c1-47b60b740d00", "setting": "5d76a2ca-e8c0-402f-a133-2158492d58ad", "ac": 0, "dc": 0 },
+        { "subgroup": "501a4d13-42af-4429-9fd1-a8218c268e20", "setting": "ee12f906-d277-404b-b6da-e5fa1a576df5", "ac": 1, "dc": 2 },
+        { "subgroup": "2a737441-1930-4402-8d77-b2bebba308a3", "setting": "48e6b7a6-50f5-4782-a5d4-53bb8f07e226", "ac": 1, "dc": 1 },
+        { "subgroup": "fea3413e-7e05-4911-9a71-700331f1c294", "setting": "f15576e8-98b7-4186-b944-eafa664402d9", "ac": 0, "dc": 0 }
+      ],
+      "i18n": {
+        "es": {
+          "summary": "Diseñado para Laptops: apaga Turbo Boost en batería (-15 a -25°C), limita DC al 80% y bloquea red en Modern Standby S0.",
+          "calibration": "AC Eff. Enabled (3) · DC Boost Off (0) + Max 80% · S0 Network Standby = 0 · PCIe Max DC."
+        },
+        "en": {
+          "summary": "Built for Laptops: disables Turbo Boost on battery (-15 to -25°C), caps DC to 80% and disables S0 network standby.",
+          "calibration": "AC Eff. Enabled (3) · DC Boost Off (0) + Max 80% · S0 Network Standby = 0 · PCIe Max DC."
+        }
+      }
+    },
+    {
+      "id": "plan_workstation_sustained",
+      "profile_link": "creators_dev",
+      "display_name": "[AegisWin] Workstation Sustained",
+      "stock_only": false,
+      "cpu_min_max_ac": "5% / 100%",
+      "cpu_min_max_dc": "5% / 100%",
+      "base_scheme_rules": {
+        "default": "381b4222-f694-41f0-9685-ff5bb260df2e",
+        "ryzen_x3d_or_intel_hybrid": "381b4222-f694-41f0-9685-ff5bb260df2e"
+      },
+      "hardware_guardrails": {
+        "block_on_battery_only": false,
+        "preserve_core_parking_on_x3d": true,
+        "preserve_pcie_aspm_on_intel_arc": true,
+        "allow_idle_disable": false
+      },
+      "settings": [
+        { "subgroup": "54533251-82be-4824-96c1-47b60b740d00", "setting": "be337238-0d82-4146-a960-4f3749d470c7", "ac": 4, "dc": 4 },
+        { "subgroup": "54533251-82be-4824-96c1-47b60b740d00", "setting": "93b8b6dc-0698-4d1c-9ee4-0644e900c85d", "ac": 0, "dc": 5 },
+        { "subgroup": "54533251-82be-4824-96c1-47b60b740d00", "setting": "bae08b81-2d5e-4688-ad6a-13243356654b", "ac": 0, "dc": 5 },
+        { "subgroup": "54533251-82be-4824-96c1-47b60b740d00", "setting": "5d76a2ca-e8c0-402f-a133-2158492d58ad", "ac": 0, "dc": 0 },
+        { "subgroup": "2a737441-1930-4402-8d77-b2bebba308a3", "setting": "48e6b7a6-50f5-4782-a5d4-53bb8f07e226", "ac": 0, "dc": 1 },
+        { "subgroup": "501a4d13-42af-4429-9fd1-a8218c268e20", "setting": "ee12f906-d277-404b-b6da-e5fa1a576df5", "ac": 0, "dc": 2 }
+      ],
+      "i18n": {
+        "es": {
+          "summary": "Evita estrangular compilaciones Cargo/C++ o renders en segundo plano y protege DACs/interfaces de audio USB.",
+          "calibration": "Equilibrado · Scheduling = Todos los núcleos (0) · USB Suspend Off (DAC/Audio) · Boost 4."
+        },
+        "en": {
+          "summary": "Prevents throttling background Cargo builds and renders while keeping USB Suspend disabled for audio interfaces.",
+          "calibration": "Balanced · Hybrid Scheduling = All Cores (0) · USB Suspend Off · Boost 4."
+        }
+      }
+    },
+    {
+      "id": "plan_silent_efficient",
+      "profile_link": "privacy_anti_ai",
+      "display_name": "[AegisWin] Silent Efficient",
+      "stock_only": false,
+      "cpu_min_max_ac": "5% / 100%",
+      "cpu_min_max_dc": "5% / 100%",
+      "base_scheme_rules": {
+        "default": "381b4222-f694-41f0-9685-ff5bb260df2e",
+        "ryzen_x3d_or_intel_hybrid": "381b4222-f694-41f0-9685-ff5bb260df2e"
+      },
+      "hardware_guardrails": {
+        "block_on_battery_only": false,
+        "preserve_core_parking_on_x3d": true,
+        "preserve_pcie_aspm_on_intel_arc": true,
+        "allow_idle_disable": false
+      },
+      "settings": [
+        { "subgroup": "54533251-82be-4824-96c1-47b60b740d00", "setting": "be337238-0d82-4146-a960-4f3749d470c7", "ac": 3, "dc": 0 },
+        { "subgroup": "54533251-82be-4824-96c1-47b60b740d00", "setting": "5d76a2ca-e8c0-402f-a133-2158492d58ad", "ac": 0, "dc": 0 },
+        { "subgroup": "501a4d13-42af-4429-9fd1-a8218c268e20", "setting": "ee12f906-d277-404b-b6da-e5fa1a576df5", "ac": 1, "dc": 2 },
+        { "subgroup": "fea3413e-7e05-4911-9a71-700331f1c294", "setting": "f15576e8-98b7-4186-b944-eafa664402d9", "ac": 0, "dc": 0 }
+      ],
+      "i18n": {
+        "es": {
+          "summary": "Silencioso y anti-telemetría en reposo: corta despertares ocultos de red en Modern Standby.",
+          "calibration": "Equilibrado · Boost Eff. Enabled (3) · Network Connectivity in Standby = 0 · PCIe Moderado."
+        },
+        "en": {
+          "summary": "Quiet and privacy-first: cuts hidden network telemetry wakeups in Modern Standby.",
+          "calibration": "Balanced · Boost Eff. Enabled (3) · Network Connectivity in Standby = 0 · Moderate PCIe."
+        }
+      }
+    },
+    {
+      "id": "plan_legacy_snappy",
+      "profile_link": "low_spec",
+      "display_name": "[AegisWin] Legacy Snappy",
+      "stock_only": false,
+      "cpu_min_max_ac": "50% / 100%",
+      "cpu_min_max_dc": "5% / 90%",
+      "base_scheme_rules": {
+        "default": "8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c",
+        "ryzen_x3d_or_intel_hybrid": "381b4222-f694-41f0-9685-ff5bb260df2e"
+      },
+      "hardware_guardrails": {
+        "block_on_battery_only": false,
+        "preserve_core_parking_on_x3d": true,
+        "preserve_pcie_aspm_on_intel_arc": true,
+        "allow_idle_disable": false
+      },
+      "settings": [
+        { "subgroup": "54533251-82be-4824-96c1-47b60b740d00", "setting": "893dee8e-2bef-41e0-89c6-b55d0929964c", "ac": 50, "dc": 5 },
+        { "subgroup": "54533251-82be-4824-96c1-47b60b740d00", "setting": "bc5038f7-23e0-4960-96da-33abaf5935ec", "ac": 100, "dc": 90 },
+        { "subgroup": "54533251-82be-4824-96c1-47b60b740d00", "setting": "0cc5b647-c1df-4637-891a-dec35c318583", "ac": 100, "dc": 10 },
+        { "subgroup": "54533251-82be-4824-96c1-47b60b740d00", "setting": "be337238-0d82-4146-a960-4f3749d470c7", "ac": 4, "dc": 4 }
+      ],
+      "i18n": {
+        "es": {
+          "summary": "Reactividad inmediata para CPUs de 2–4 núcleos o iGPUs modestas: elimina tirones al abrir apps manteniendo DC eficiente.",
+          "calibration": "High Perf (AC) / Equilibrado (DC) · AC 50%/100% + CPMINCORES=100 · DC 5%/90%."
+        },
+        "en": {
+          "summary": "Snappy UI responsiveness on 2–4 core CPUs or modest iGPUs: eliminates app-launch stutter while keeping DC efficient.",
+          "calibration": "High Perf (AC) / Balanced (DC) · AC 50%/100% + CPMINCORES=100 · DC 5%/90%."
+        }
+      }
+    }
+  ]
+}

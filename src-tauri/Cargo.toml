@@ -1,11 +1,12 @@
 [package]
-name = "winforge"
+name = "aegiswin"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 
 [features]
 default = []
+custom-protocol = ["tauri/custom-protocol"]
 uac-admin = []
 
 [build-dependencies]
@@ -16,6 +17,7 @@ hardware-probe = { path = "../crates/hardware-probe" }
 core-engine = { path = "../crates/core-engine" }
 package-hub = { path = "../crates/package-hub" }
 iso-studio = { path = "../crates/iso-studio" }
+cleanup-engine = { path = "../crates/cleanup-engine" }
 tauri = { version = "2.13", features = [] }
 serde.workspace = true
 serde_json.workspace = true
@@ -23,3 +25,4 @@ tracing.workspace = true
 tracing-subscriber.workspace = true
 windows.workspace = true
 winreg.workspace = true
+sysinfo.workspace = true

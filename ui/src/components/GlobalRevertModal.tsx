@@ -1,5 +1,5 @@
 import { AlertTriangle, CheckCircle2, History, RotateCcw, X } from "lucide-react";
-import type { SessionSnapshot } from "../types/winforge";
+import type { SessionSnapshot } from "../types/aegiswin";
 import { tr, type LocaleDict } from "../lib/i18n";
 
 interface GlobalRevertModalProps {

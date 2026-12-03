@@ -1,11 +1,12 @@
 ﻿<#
 .SYNOPSIS
-    WinForge Pure PowerShell Fallback TUI (fallback-tui.ps1) — Windows PowerShell 5.1+
+    AegisWin Pure PowerShell Fallback TUI (fallback-tui.ps1) — Windows PowerShell 5.1+
     Reads the exact same manifests/tweaks.json, profiles.json and locales/*.json as the Rust engine.
 #>
 [CmdletBinding()]
 param(
-    [string]$Profile = "",
+    [Alias("Profile")]
+    [string]$ProfileId = "",
     [switch]$DryRun,
     [switch]$ListProfiles,
     [switch]$RevertLast,
@@ -21,7 +22,7 @@ function Resolve-UiLang {
     if ($Requested -eq "es" -or $Requested -eq "en") { return $Requested }
     try {
         if ((Get-Culture).TwoLetterISOLanguageName.ToLowerInvariant() -eq "es") { return "es" }
-    } catch {}
+    } catch { $null = $_ }
     return "en"
 }
 
@@ -47,16 +48,16 @@ function Resolve-ManifestDirectory {
 function Get-BackupDirectory {
     $progData = $env:ProgramData
     if (-not [string]::IsNullOrWhiteSpace($progData)) {
-        $cand = Join-Path $progData "WinForge\backups"
+        $cand = Join-Path $progData "AegisWin\backups"
         try {
             New-Item -ItemType Directory -Path $cand -Force | Out-Null
             $probe = Join-Path $cand ".ps_probe"
             [IO.File]::WriteAllText($probe, "ok")
             Remove-Item -Path $probe -Force -ErrorAction SilentlyContinue
             return $cand
-        } catch {}
+        } catch { $null = $_ }
     }
-    $local = Join-Path $env:LOCALAPPDATA "WinForge\backups"
+    $local = Join-Path $env:LOCALAPPDATA "AegisWin\backups"
     New-Item -ItemType Directory -Path $local -Force | Out-Null
     return $local
 }
@@ -68,8 +69,10 @@ function Get-SystemContext {
     $osTag = if ($build -ge 22000) { "win11" } else { "win10" }
 
     $cpuName = ""
-    try { $cpuName = (Get-CimInstance -ClassName Win32_Processor | Select-Object -First 1).Name } catch {}
+    try { $cpuName = (Get-CimInstance -ClassName Win32_Processor | Select-Object -First 1).Name } catch { $null = $_ }
     $cpuVendor = if ($cpuName -match "AMD|Ryzen") { "amd" } elseif ($cpuName -match "Intel") { "intel" } else { "unknown" }
+    $has3dVcache = Test-Path "HKLM:\SYSTEM\CurrentControlSet\Services\amd3dvcache"
+    $ryzenX3d = ($cpuVendor -eq "amd") -and (($cpuName -match '7900X3D|7950X3D|9900X3D|9950X3D') -or $has3dVcache)
 
     $gpuVendors = @()
     try {
@@ -80,12 +83,12 @@ function Get-SystemContext {
             elseif ($n -match "AMD|RADEON") { $gpuVendors += "amd" }
             elseif ($n -match "INTEL") { $gpuVendors += "intel" }
         }
-    } catch {}
+    } catch { $null = $_ }
 
     $hasBattery = $false
     try {
         if (Get-CimInstance -ClassName Win32_Battery -ErrorAction SilentlyContinue) { $hasBattery = $true }
-    } catch {}
+    } catch { $null = $_ }
     $portableChassis = $false
     try {
         $enc = Get-CimInstance -ClassName Win32_SystemEnclosure -ErrorAction SilentlyContinue | Select-Object -First 1
@@ -94,7 +97,7 @@ function Get-SystemContext {
                 if ($ct -in @(8, 9, 10, 14, 30, 31, 32)) { $portableChassis = $true }
             }
         }
-    } catch {}
+    } catch { $null = $_ }
 
     $formFactor = if ($hasBattery -or $portableChassis) { "laptop" } else { "desktop" }
 
@@ -102,6 +105,7 @@ function Get-SystemContext {
         os_tag = $osTag
         build = $build
         cpu_vendor = $cpuVendor
+        ryzen_x3d = $ryzenX3d
         gpu_vendors = $gpuVendors
         form_factor = $formFactor
         laptop_shield = ($formFactor -eq "laptop")
@@ -114,11 +118,40 @@ function Convert-HivePrefix {
     return "HKLM:"
 }
 
+function Find-GpuClassSubkey {
+    param([string]$VendorMatch)
+    $baseRel = "SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}"
+    $baseReg = "HKLM:\" + $baseRel
+    $results = @()
+    if (-not (Test-Path $baseReg)) { return $results }
+    $target = ([string]$VendorMatch).ToUpperInvariant()
+    Get-ChildItem -Path $baseReg -ErrorAction SilentlyContinue | ForEach-Object {
+        $props = Get-ItemProperty -Path $_.PSPath -ErrorAction SilentlyContinue
+        if ($null -eq $props) { return }
+        $pUp = ([string]$props.ProviderName).ToUpperInvariant()
+        $dUp = ([string]$props.DriverDesc).ToUpperInvariant()
+        $isMatch = if ($target -eq "AMD") {
+            ($pUp -match "AMD|ATI") -or ($dUp -match "RADEON")
+        } elseif ($target -eq "NVIDIA") {
+            ($pUp -match "NVIDIA") -or ($dUp -match "NVIDIA")
+        } elseif ($target -eq "INTEL") {
+            ($pUp -match "INTEL") -or ($dUp -match "INTEL")
+        } else {
+            ($pUp -like "*$target*") -or ($dUp -like "*$target*")
+        }
+        if ($isMatch) {
+            $results += ($baseRel + "\" + $_.PSChildName)
+        }
+    }
+    return $results
+}
+
 function Test-TweakCompatible {
     param($Tweak, $Sys)
     if ($Tweak.os_support -notcontains $Sys.os_tag) { return $false }
     if ($null -ne $Tweak.min_build -and $Sys.build -lt [int]$Tweak.min_build) { return $false }
     if ($null -ne $Tweak.max_build -and $Sys.build -gt [int]$Tweak.max_build) { return $false }
+    if ($Tweak.guard -eq "ryzen_x3d" -and $Sys.ryzen_x3d) { return $false }
 
     $hf = $Tweak.hardware_filter
     if ($null -ne $hf) {
@@ -137,7 +170,7 @@ function Test-TweakCompatible {
 }
 
 function Invoke-ProfileApply {
-    param($ProfileObj, $TweaksMap, $LocaleObj, $Sys, [bool]$IsDryRun, [string]$BackupDir)
+    param($ProfileObj, $TweaksMap, $Sys, [bool]$IsDryRun, [string]$BackupDir)
 
     $snapshotEntries = New-Object System.Collections.ArrayList
     $appliedTweaks = New-Object System.Collections.ArrayList
@@ -172,6 +205,7 @@ function Invoke-ProfileApply {
                     value_name = $act.value_name
                     existed = $existed
                     previous_value = $prevVal
+                    value_type = $act.value_type
                     new_value = $act.apply_value
                 })
 
@@ -183,9 +217,89 @@ function Invoke-ProfileApply {
                     $propType = if ($act.value_type -eq "dword") { "DWord" } elseif ($act.value_type -eq "qword") { "QWord" } elseif ($act.value_type -eq "expand_sz") { "ExpandString" } else { "String" }
                     New-ItemProperty -Path $regPath -Name $act.value_name -Value $act.apply_value -PropertyType $propType -Force | Out-Null
                 }
+            } elseif ($act.type -eq "registry_bitmask") {
+                $targetPaths = if (-not [string]::IsNullOrWhiteSpace($act.vendor_match)) {
+                    Find-GpuClassSubkey -VendorMatch $act.vendor_match
+                } else {
+                    @($act.path)
+                }
+                foreach ($tp in $targetPaths) {
+                    $regPath = (Convert-HivePrefix $act.hive) + "\" + $tp
+                    $prevVal = $null
+                    $existed = $false
+                    if (Test-Path $regPath) {
+                        $item = Get-ItemProperty -Path $regPath -Name $act.value_name -ErrorAction SilentlyContinue
+                        if ($null -ne $item) {
+                            $prevVal = $item.$($act.value_name)
+                            $existed = $true
+                        }
+                    }
+                    if ($act.only_if_exists -and -not $existed) { continue }
+                    $baseNum = if ($existed) { [uint32]$prevVal } else { [uint32]0 }
+                    $maskNum = [uint32]$act.mask
+                    $updated = if ($act.set_bits) { $baseNum -bor $maskNum } else { $baseNum -band (-bnot $maskNum) }
+
+                    [void]$snapshotEntries.Add(@{
+                        entry_type = "registry"
+                        tweak_id = $tid
+                        hive = $act.hive
+                        path = $tp
+                        value_name = $act.value_name
+                        existed = $existed
+                        previous_value = $prevVal
+                        value_type = "dword"
+                        new_value = [int64]$updated
+                    })
+                    Write-Host "  ${prefix}BITMASK $($act.hive)\$tp\$($act.value_name) -> $updated" -ForegroundColor Cyan
+                    if (-not $IsDryRun) {
+                        if (-not (Test-Path $regPath)) {
+                            New-Item -Path $regPath -Force | Out-Null
+                        }
+                        New-ItemProperty -Path $regPath -Name $act.value_name -Value $updated -PropertyType DWord -Force | Out-Null
+                    }
+                }
+            } elseif ($act.type -eq "registry_gpu_class") {
+                $subkeys = Find-GpuClassSubkey -VendorMatch $act.vendor_match
+                foreach ($tp in $subkeys) {
+                    $regPath = "HKLM:\" + $tp
+                    $prevVal = $null
+                    $existed = $false
+                    if (Test-Path $regPath) {
+                        $item = Get-ItemProperty -Path $regPath -Name $act.value_name -ErrorAction SilentlyContinue
+                        if ($null -ne $item) {
+                            $prevVal = $item.$($act.value_name)
+                            $existed = $true
+                        }
+                    }
+                    if ($act.only_if_exists -and -not $existed) { continue }
+                    [void]$snapshotEntries.Add(@{
+                        entry_type = "registry"
+                        tweak_id = $tid
+                        hive = "HKLM"
+                        path = $tp
+                        value_name = $act.value_name
+                        existed = $existed
+                        previous_value = $prevVal
+                        value_type = "dword"
+                        new_value = $act.apply_value
+                    })
+                    Write-Host "  ${prefix}GPU_CLASS HKLM\$tp\$($act.value_name) -> $($act.apply_value)" -ForegroundColor Cyan
+                    if (-not $IsDryRun) {
+                        New-ItemProperty -Path $regPath -Name $act.value_name -Value $act.apply_value -PropertyType DWord -Force | Out-Null
+                    }
+                }
             } elseif ($act.type -eq "service") {
-                $svcObj = Get-Service -Name $act.service_name -ErrorAction SilentlyContinue
-                if ($null -eq $svcObj) { continue }
+                $svcRegPath = "HKLM:\SYSTEM\CurrentControlSet\Services\$($act.service_name)"
+                if (-not (Test-Path $svcRegPath)) { continue }
+                $startVal = (Get-ItemProperty -Path $svcRegPath -Name "Start" -ErrorAction SilentlyContinue).Start
+                $prevStartup = if ($startVal -eq 2) { "Automatic" } elseif ($startVal -eq 3) { "Manual" } elseif ($startVal -eq 4) { "Disabled" } else { $null }
+                [void]$snapshotEntries.Add(@{
+                    entry_type = "service"
+                    tweak_id = $tid
+                    service_name = $act.service_name
+                    previous_startup = $prevStartup
+                    new_startup = $act.apply_startup
+                })
                 Write-Host "  ${prefix}SERVICE $($act.service_name) -> $($act.apply_startup)" -ForegroundColor Yellow
                 if (-not $IsDryRun) {
                     $st = if ($act.apply_startup -eq "disabled") { "Disabled" } elseif ($act.apply_startup -eq "manual") { "Manual" } else { "Automatic" }
@@ -218,13 +332,23 @@ function Invoke-ProfileApply {
 
 function Invoke-RevertLast {
     param([string]$BackupDir, [bool]$IsDryRun)
-    $files = Get-ChildItem -Path $BackupDir -Filter "*.json" -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending
-    if (-not $files -or $files.Count -eq 0) {
-        Write-Host "No snapshots found in $BackupDir" -ForegroundColor Yellow
+    $files = Get-ChildItem -Path $BackupDir -Filter "ps_*.json" -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending
+    $latest = $null
+    $snap = $null
+    foreach ($f in $files) {
+        try {
+            $parsed = Get-Content -Path $f.FullName -Raw | ConvertFrom-Json
+            if ($parsed.status -eq "active" -or ($IsDryRun -and $parsed.status -eq "dry_run_simulated")) {
+                $latest = $f
+                $snap = $parsed
+                break
+            }
+        } catch { $null = $_ }
+    }
+    if ($null -eq $snap) {
+        Write-Host "No active PowerShell snapshots found in $BackupDir" -ForegroundColor Yellow
         return
     }
-    $latest = $files[0]
-    $snap = Get-Content -Path $latest.FullName -Raw | ConvertFrom-Json
     $prefix = if ($IsDryRun -or $snap.dry_run) { "[DRY-RUN] " } else { "" }
 
     for ($i = $snap.entries.Count - 1; $i -ge 0; $i--) {
@@ -239,7 +363,16 @@ function Invoke-RevertLast {
                     Remove-ItemProperty -Path $regPath -Name $e.value_name -ErrorAction SilentlyContinue
                 }
             }
+        } elseif ($e.entry_type -eq "service" -and $e.previous_startup) {
+            Write-Host "  ${prefix}REVERT SERVICE $($e.service_name) -> $($e.previous_startup)" -ForegroundColor Yellow
+            if (-not $IsDryRun -and -not $snap.dry_run) {
+                Set-Service -Name $e.service_name -StartupType $e.previous_startup -ErrorAction SilentlyContinue
+            }
         }
+    }
+    if (-not $IsDryRun -and -not $snap.dry_run) {
+        $snap.status = "reverted"
+        $snap | ConvertTo-Json -Depth 8 | Set-Content -Path $latest.FullName -Encoding UTF8
     }
     Write-Host "[OK] Revert completed for $($snap.label)" -ForegroundColor Green
 }
@@ -269,10 +402,10 @@ if ($RevertLast) {
     exit 0
 }
 
-Write-Host "=== WinForge PowerShell Fallback TUI ($uiLang) ===" -ForegroundColor Cyan
-Write-Host ("OS: {0} (Build {1}) | CPU: {2} | Chassis: {3} | LaptopShield: {4}" -f $sys.os_tag, $sys.build, $sys.cpu_vendor, $sys.form_factor, $sys.laptop_shield) -ForegroundColor Gray
+Write-Host "=== AegisWin PowerShell Fallback TUI ($uiLang) ===" -ForegroundColor Cyan
+Write-Host ("OS: {0} (Build {1}) | CPU: {2} | X3D: {3} | Chassis: {4} | LaptopShield: {5}" -f $sys.os_tag, $sys.build, $sys.cpu_vendor, $sys.ryzen_x3d, $sys.form_factor, $sys.laptop_shield) -ForegroundColor Gray
 
-if ([string]::IsNullOrWhiteSpace($Profile) -and -not $NonInteractive) {
+if ([string]::IsNullOrWhiteSpace($ProfileId) -and -not $NonInteractive) {
     Write-Host ""
     $idx = 1
     foreach ($p in $profilesJson.profiles) {
@@ -289,19 +422,19 @@ if ([string]::IsNullOrWhiteSpace($Profile) -and -not $NonInteractive) {
     }
     $num = 0
     if ([int]::TryParse($sel, [ref]$num) -and $num -ge 1 -and $num -le $profilesJson.profiles.Count) {
-        $Profile = $profilesJson.profiles[$num - 1].id
+        $ProfileId = $profilesJson.profiles[$num - 1].id
     } else {
-        $Profile = $sel
+        $ProfileId = $sel
     }
 }
 
-if ([string]::IsNullOrWhiteSpace($Profile)) {
-    $Profile = "standard"
+if ([string]::IsNullOrWhiteSpace($ProfileId)) {
+    $ProfileId = "standard"
 }
 
-$targetProfile = $profilesJson.profiles | Where-Object { $_.id -eq $Profile } | Select-Object -First 1
+$targetProfile = $profilesJson.profiles | Where-Object { $_.id -eq $ProfileId } | Select-Object -First 1
 if ($null -eq $targetProfile) {
-    throw "Unknown profile: $Profile"
+    throw "Unknown profile: $ProfileId"
 }
 
-Invoke-ProfileApply -ProfileObj $targetProfile -TweaksMap $tweaksMap -LocaleObj $localeJson -Sys $sys -IsDryRun:$DryRun -BackupDir $backupDir
+Invoke-ProfileApply -ProfileObj $targetProfile -TweaksMap $tweaksMap -Sys $sys -IsDryRun:$DryRun -BackupDir $backupDir

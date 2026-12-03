@@ -1,6 +1,6 @@
 import esFallback from "@manifests/locales/es.json";
 import enFallback from "@manifests/locales/en.json";
-import type { TweakDefinition } from "../types/winforge";
+import type { TweakDefinition } from "../types/aegiswin";
 
 export type LocaleDict = Record<string, unknown>;
 
@@ -48,8 +48,12 @@ export function formatActionForDisplay(tweak: TweakDefinition): string[] {
     switch (act.type) {
       case "registry":
         return `${act.hive}\\${act.path} -> "${act.value_name || "(Default)"}" = ${JSON.stringify(act.apply_value)} (${act.value_type.toUpperCase()})`;
-      case "registry_bitmask":
-        return `${act.hive}\\${act.path} -> "${act.value_name}" ${act.set_bits ? "OR" : "AND NOT"} 0x${act.mask.toString(16).toUpperCase()}`;
+      case "registry_bitmask": {
+        const target = act.vendor_match
+          ? `HKLM\\...\\Class\\{4d36e968...}\\00xx [${act.vendor_match.toUpperCase()}]`
+          : `${act.hive}\\${act.path}`;
+        return `${target} -> "${act.value_name}" ${act.set_bits ? "OR" : "AND NOT"} 0x${act.mask.toString(16).toUpperCase()}`;
+      }
       case "registry_gpu_class":
         return `HKLM\\...\\Class\\{4d36e968...}\\00xx [${act.vendor_match.toUpperCase()}] -> "${act.value_name}" = ${act.apply_value}`;
       case "service":

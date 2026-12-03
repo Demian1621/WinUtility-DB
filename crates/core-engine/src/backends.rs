@@ -274,11 +274,12 @@ impl ServiceBackend for WindowsServiceBackend {
     }
 
     fn set_startup(&self, service_name: &str, startup: ServiceStartup) -> Result<(), BackendError> {
+        use crate::win32_raii::SafeScHandle;
         use windows::core::HSTRING;
         use windows::Win32::System::Services::{
-            ChangeServiceConfigW, CloseServiceHandle, OpenSCManagerW, OpenServiceW,
-            SC_MANAGER_CONNECT, SERVICE_AUTO_START, SERVICE_CHANGE_CONFIG, SERVICE_DEMAND_START,
-            SERVICE_DISABLED, SERVICE_NO_CHANGE, SERVICE_START_TYPE,
+            ChangeServiceConfigW, OpenSCManagerW, OpenServiceW, SC_MANAGER_CONNECT,
+            SERVICE_AUTO_START, SERVICE_CHANGE_CONFIG, SERVICE_DEMAND_START, SERVICE_DISABLED,
+            SERVICE_NO_CHANGE, SERVICE_START_TYPE,
         };
 
         let start_type: SERVICE_START_TYPE = match startup {
@@ -288,20 +289,19 @@ impl ServiceBackend for WindowsServiceBackend {
         };
 
         unsafe {
-            let scm = OpenSCManagerW(None, None, SC_MANAGER_CONNECT)
-                .map_err(|e| BackendError::Service(service_name.to_string(), e.to_string()))?;
+            let scm = SafeScHandle(
+                OpenSCManagerW(None, None, SC_MANAGER_CONNECT)
+                    .map_err(|e| BackendError::Service(service_name.to_string(), e.to_string()))?,
+            );
 
             let svc_name = HSTRING::from(service_name);
-            let svc = match OpenServiceW(scm, &svc_name, SERVICE_CHANGE_CONFIG) {
-                Ok(h) => h,
-                Err(e) => {
-                    let _ = CloseServiceHandle(scm);
-                    return Err(BackendError::Service(service_name.to_string(), e.to_string()));
-                }
-            };
+            let svc = SafeScHandle(
+                OpenServiceW(scm.as_raw(), &svc_name, SERVICE_CHANGE_CONFIG)
+                    .map_err(|e| BackendError::Service(service_name.to_string(), e.to_string()))?,
+            );
 
-            let res = ChangeServiceConfigW(
-                svc,
+            ChangeServiceConfigW(
+                svc.as_raw(),
                 windows::Win32::System::Services::ENUM_SERVICE_TYPE(SERVICE_NO_CHANGE),
                 start_type,
                 windows::Win32::System::Services::SERVICE_ERROR(SERVICE_NO_CHANGE),
@@ -312,12 +312,8 @@ impl ServiceBackend for WindowsServiceBackend {
                 None,
                 None,
                 None,
-            );
-
-            let _ = CloseServiceHandle(svc);
-            let _ = CloseServiceHandle(scm);
-
-            res.map_err(|e| BackendError::Service(service_name.to_string(), e.to_string()))
+            )
+            .map_err(|e| BackendError::Service(service_name.to_string(), e.to_string()))
         }
     }
 }
@@ -364,14 +360,14 @@ impl InMemoryMockBackend {
     ) {
         self.registry
             .lock()
-            .unwrap()
+            .unwrap_or_else(|e| e.into_inner())
             .insert((hive, path.to_string(), value_name.to_string()), value);
     }
 
     pub fn seed_gpu_subkey(&self, vendor: &str, path: &str) {
         self.gpu_subkeys
             .lock()
-            .unwrap()
+            .unwrap_or_else(|e| e.into_inner())
             .entry(vendor.to_ascii_uppercase())
             .or_default()
             .push(path.to_string());
@@ -380,7 +376,7 @@ impl InMemoryMockBackend {
     pub fn seed_service(&self, name: &str, startup: ServiceStartup) {
         self.services
             .lock()
-            .unwrap()
+            .unwrap_or_else(|e| e.into_inner())
             .insert(name.to_string(), startup);
     }
 }
@@ -395,7 +391,7 @@ impl RegistryBackend for InMemoryMockBackend {
         Ok(self
             .registry
             .lock()
-            .unwrap()
+            .unwrap_or_else(|e| e.into_inner())
             .get(&(hive, path.to_string(), value_name.to_string()))
             .cloned())
     }
@@ -409,7 +405,7 @@ impl RegistryBackend for InMemoryMockBackend {
     ) -> Result<(), BackendError> {
         self.registry
             .lock()
-            .unwrap()
+            .unwrap_or_else(|e| e.into_inner())
             .insert((hive, path.to_string(), value_name.to_string()), value.clone());
         Ok(())
     }
@@ -422,7 +418,7 @@ impl RegistryBackend for InMemoryMockBackend {
     ) -> Result<(), BackendError> {
         self.registry
             .lock()
-            .unwrap()
+            .unwrap_or_else(|e| e.into_inner())
             .remove(&(hive, path.to_string(), value_name.to_string()));
         Ok(())
     }
@@ -431,7 +427,7 @@ impl RegistryBackend for InMemoryMockBackend {
         Ok(self
             .gpu_subkeys
             .lock()
-            .unwrap()
+            .unwrap_or_else(|e| e.into_inner())
             .get(&vendor_match.to_ascii_uppercase())
             .cloned()
             .unwrap_or_default())
@@ -440,13 +436,18 @@ impl RegistryBackend for InMemoryMockBackend {
 
 impl ServiceBackend for InMemoryMockBackend {
     fn get_startup(&self, service_name: &str) -> Result<Option<ServiceStartup>, BackendError> {
-        Ok(self.services.lock().unwrap().get(service_name).cloned())
+        Ok(self
+            .services
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(service_name)
+            .cloned())
     }
 
     fn set_startup(&self, service_name: &str, startup: ServiceStartup) -> Result<(), BackendError> {
         self.services
             .lock()
-            .unwrap()
+            .unwrap_or_else(|e| e.into_inner())
             .insert(service_name.to_string(), startup);
         Ok(())
     }

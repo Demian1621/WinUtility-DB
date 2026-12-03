@@ -6,7 +6,9 @@ import {
   Disc,
   Download,
   FileCode2,
+  FolderOpen,
   Hammer,
+  Loader2,
   ShieldCheck,
 } from "lucide-react";
 import type {
@@ -16,10 +18,12 @@ import type {
   IsoTargetOs,
   IsoToolStatus,
   IsoVerifyResult,
-} from "../types/winforge";
+  ToastTone,
+} from "../types/aegiswin";
 import {
   buildCustomIso,
   getIsoToolsStatus,
+  pickPath,
   previewAutounattend,
   verifyIsoSha256,
 } from "../lib/tauriBridge";
@@ -30,6 +34,8 @@ interface IsoStudioViewProps {
   dryRun: boolean;
   dict: LocaleDict;
   accentColor: string;
+  onStartTask: (title: string) => void;
+  onNotify: (tone: ToastTone, title: string, detail?: string) => void;
   onReportLogs: (logs: ExecutionStepLog[]) => void;
 }
 
@@ -38,6 +44,8 @@ export function IsoStudioView({
   dryRun,
   dict,
   accentColor,
+  onStartTask,
+  onNotify,
   onReportLogs,
 }: IsoStudioViewProps) {
   const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
@@ -48,12 +56,12 @@ export function IsoStudioView({
   const [verifying, setVerifying] = useState(false);
 
   const [config, setConfig] = useState<IsoBuildConfig>({
-    source_iso_path: "C:\\ISOs\\Win11_24H2_Spanish_x64.iso",
-    output_iso_path: "C:\\ISOs\\Win11_WinForge.iso",
+    source_iso_path: "",
+    output_iso_path: "",
     target_os: "windows11",
     edition_index: 1,
     locale: lang === "es" ? "es-ES" : "en-US",
-    local_username: "WinForgeUser",
+    local_username: "AegisWinUser",
     bypass_tpm_secureboot_ram: true,
     bypass_ms_account: true,
     privacy_oobe: true,
@@ -74,18 +82,57 @@ export function IsoStudioView({
   }, []);
 
   useEffect(() => {
-    previewAutounattend(config).then(setXmlPreview).catch(() => {});
+    const timer = setTimeout(() => {
+      previewAutounattend(config).then(setXmlPreview).catch(() => {});
+    }, 150);
+    return () => clearTimeout(timer);
   }, [config]);
 
+  const browseAndSet = async (
+    mode: "open_file" | "save_file" | "folder",
+    field: "source_iso_path" | "output_iso_path" | "drivers_dir" | "custom_scripts_dir",
+    filter?: string
+  ) => {
+    try {
+      const selected = await pickPath(mode, filter);
+      if (selected) {
+        setConfig((prev) => ({ ...prev, [field]: selected }));
+      }
+    } catch (err) {
+      onNotify("error", tr(dict, "toasts.apply_err"), String(err));
+    }
+  };
+
   const handleVerifyHash = async () => {
+    if (!config.source_iso_path.trim()) {
+      setVerifyErr(tr(dict, "iso_studio_ui.err_select_source"));
+      return;
+    }
     setVerifying(true);
     setVerifyErr(null);
+    onStartTask(tr(dict, "iso_studio_ui.verifying_btn"));
     try {
       const res = await verifyIsoSha256(config.source_iso_path, expectedHash);
       setVerifyRes(res);
+      onReportLogs([
+        {
+          tweak_id: "iso_sha256",
+          action_summary: `${res.path} -> SHA-256: ${res.sha256_hex}`,
+          success: res.matches_expected !== false,
+          dry_run: dryRun,
+        },
+      ]);
     } catch (e) {
       setVerifyErr(String(e));
       setVerifyRes(null);
+      onReportLogs([
+        {
+          tweak_id: "iso_sha256",
+          action_summary: String(e),
+          success: false,
+          dry_run: dryRun,
+        },
+      ]);
     } finally {
       setVerifying(false);
     }
@@ -99,6 +146,7 @@ export function IsoStudioView({
     a.download = "autounattend.xml";
     a.click();
     URL.revokeObjectURL(url);
+    onNotify("success", tr(dict, "iso_studio_ui.download_xml"));
   };
 
   const handleCopyXml = () => {
@@ -108,8 +156,13 @@ export function IsoStudioView({
   };
 
   const handleBuild = async () => {
+    if (!config.source_iso_path.trim() || !config.output_iso_path.trim()) {
+      setBuildError(tr(dict, "iso_studio_ui.err_missing_paths"));
+      return;
+    }
     setBuilding(true);
     setBuildError(null);
+    onStartTask(tr(dict, "iso_studio_ui.building_btn"));
     try {
       const res = await buildCustomIso(config, dryRun);
       setBuildResult(res);
@@ -122,7 +175,9 @@ export function IsoStudioView({
         }))
       );
     } catch (e) {
-      setBuildError(String(e));
+      const msg = String(e);
+      setBuildError(msg);
+      onReportLogs([{ tweak_id: "iso_studio", action_summary: msg, success: false, dry_run: dryRun }]);
     } finally {
       setBuilding(false);
     }
@@ -227,12 +282,26 @@ export function IsoStudioView({
               <span style={{ color: "var(--text-secondary)" }}>
                 {tr(dict, "iso_studio_ui.source_iso")}
               </span>
-              <input
-                value={config.source_iso_path}
-                onChange={(e) => setConfig({ ...config, source_iso_path: e.target.value })}
-                className="w-full px-3 py-2 rounded-lg border font-mono-tech outline-none"
-                style={{ backgroundColor: "var(--bg-base)", borderColor: "var(--border-subtle)" }}
-              />
+              <div className="flex gap-2">
+                <input
+                  value={config.source_iso_path}
+                  onChange={(e) => setConfig({ ...config, source_iso_path: e.target.value })}
+                  placeholder="C:\ISOs\Win11_24H2_x64.iso"
+                  className="flex-1 px-3 py-2 rounded-lg border font-mono-tech outline-none"
+                  style={{ backgroundColor: "var(--bg-base)", borderColor: "var(--border-subtle)" }}
+                />
+                <button
+                  type="button"
+                  onClick={() =>
+                    void browseAndSet("open_file", "source_iso_path", "ISO Images (*.iso)|*.iso|All files (*.*)|*.*")
+                  }
+                  className="px-3 py-2 rounded-lg border text-xs flex items-center gap-1.5 cursor-pointer hover:bg-white/5 shrink-0"
+                  style={{ borderColor: "var(--border-subtle)" }}
+                >
+                  <FolderOpen className="w-3.5 h-3.5" style={{ color: accentColor }} />
+                  {tr(dict, "iso_studio_ui.browse_btn")}
+                </button>
+              </div>
             </label>
             <label className="space-y-1">
               <span style={{ color: "var(--text-secondary)" }}>
@@ -268,10 +337,11 @@ export function IsoStudioView({
             <button
               disabled={verifying}
               onClick={() => void handleVerifyHash()}
-              className="px-4 py-2 rounded-lg border text-xs font-semibold cursor-pointer hover:bg-white/5"
+              className="px-4 py-2 rounded-lg border text-xs font-semibold flex items-center gap-1.5 cursor-pointer hover:bg-white/5 disabled:opacity-60"
               style={{ borderColor: accentColor, color: accentColor }}
             >
-              {verifying ? "..." : tr(dict, "iso_studio_ui.verify_sha_btn")}
+              {verifying && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+              {verifying ? tr(dict, "iso_studio_ui.verifying_btn") : tr(dict, "iso_studio_ui.verify_sha_btn")}
             </button>
           </div>
 
@@ -442,29 +512,51 @@ export function IsoStudioView({
               <span style={{ color: "var(--text-secondary)" }}>
                 {tr(dict, "iso_studio_ui.drivers_dir")}
               </span>
-              <input
-                value={config.drivers_dir ?? ""}
-                onChange={(e) =>
-                  setConfig({ ...config, drivers_dir: e.target.value || null })
-                }
-                placeholder="C:\Drivers\NVMe_LAN"
-                className="w-full px-3 py-2 rounded-lg border font-mono-tech outline-none"
-                style={{ backgroundColor: "var(--bg-base)", borderColor: "var(--border-subtle)" }}
-              />
+              <div className="flex gap-2">
+                <input
+                  value={config.drivers_dir ?? ""}
+                  onChange={(e) =>
+                    setConfig({ ...config, drivers_dir: e.target.value || null })
+                  }
+                  placeholder="C:\Drivers\NVMe_LAN"
+                  className="flex-1 px-3 py-2 rounded-lg border font-mono-tech outline-none"
+                  style={{ backgroundColor: "var(--bg-base)", borderColor: "var(--border-subtle)" }}
+                />
+                <button
+                  type="button"
+                  onClick={() => void browseAndSet("folder", "drivers_dir")}
+                  className="px-3 py-2 rounded-lg border text-xs flex items-center gap-1.5 cursor-pointer hover:bg-white/5 shrink-0"
+                  style={{ borderColor: "var(--border-subtle)" }}
+                >
+                  <FolderOpen className="w-3.5 h-3.5" style={{ color: accentColor }} />
+                  {tr(dict, "iso_studio_ui.browse_btn")}
+                </button>
+              </div>
             </label>
             <label className="space-y-1">
               <span style={{ color: "var(--text-secondary)" }}>
                 {tr(dict, "iso_studio_ui.scripts_dir")}
               </span>
-              <input
-                value={config.custom_scripts_dir ?? ""}
-                onChange={(e) =>
-                  setConfig({ ...config, custom_scripts_dir: e.target.value || null })
-                }
-                placeholder="C:\WinForgeScripts"
-                className="w-full px-3 py-2 rounded-lg border font-mono-tech outline-none"
-                style={{ backgroundColor: "var(--bg-base)", borderColor: "var(--border-subtle)" }}
-              />
+              <div className="flex gap-2">
+                <input
+                  value={config.custom_scripts_dir ?? ""}
+                  onChange={(e) =>
+                    setConfig({ ...config, custom_scripts_dir: e.target.value || null })
+                  }
+                  placeholder="C:\AegisWinScripts"
+                  className="flex-1 px-3 py-2 rounded-lg border font-mono-tech outline-none"
+                  style={{ backgroundColor: "var(--bg-base)", borderColor: "var(--border-subtle)" }}
+                />
+                <button
+                  type="button"
+                  onClick={() => void browseAndSet("folder", "custom_scripts_dir")}
+                  className="px-3 py-2 rounded-lg border text-xs flex items-center gap-1.5 cursor-pointer hover:bg-white/5 shrink-0"
+                  style={{ borderColor: "var(--border-subtle)" }}
+                >
+                  <FolderOpen className="w-3.5 h-3.5" style={{ color: accentColor }} />
+                  {tr(dict, "iso_studio_ui.browse_btn")}
+                </button>
+              </div>
             </label>
           </div>
 
@@ -472,12 +564,26 @@ export function IsoStudioView({
             <span style={{ color: "var(--text-secondary)" }}>
               {tr(dict, "iso_studio_ui.output_iso")}
             </span>
-            <input
-              value={config.output_iso_path}
-              onChange={(e) => setConfig({ ...config, output_iso_path: e.target.value })}
-              className="w-full px-3 py-2 rounded-lg border font-mono-tech outline-none"
-              style={{ backgroundColor: "var(--bg-base)", borderColor: "var(--border-subtle)" }}
-            />
+            <div className="flex gap-2">
+              <input
+                value={config.output_iso_path}
+                onChange={(e) => setConfig({ ...config, output_iso_path: e.target.value })}
+                placeholder="C:\ISOs\Win11_AegisWin.iso"
+                className="flex-1 px-3 py-2 rounded-lg border font-mono-tech outline-none"
+                style={{ backgroundColor: "var(--bg-base)", borderColor: "var(--border-subtle)" }}
+              />
+              <button
+                type="button"
+                onClick={() =>
+                  void browseAndSet("save_file", "output_iso_path", "ISO Images (*.iso)|*.iso")
+                }
+                className="px-3 py-2 rounded-lg border text-xs flex items-center gap-1.5 cursor-pointer hover:bg-white/5 shrink-0"
+                style={{ borderColor: "var(--border-subtle)" }}
+              >
+                <FolderOpen className="w-3.5 h-3.5" style={{ color: accentColor }} />
+                {tr(dict, "iso_studio_ui.browse_btn")}
+              </button>
+            </div>
           </label>
 
           <div className="flex justify-end">
@@ -506,11 +612,11 @@ export function IsoStudioView({
             <button
               disabled={building}
               onClick={() => void handleBuild()}
-              className="px-5 py-2.5 rounded-xl text-xs font-semibold text-black flex items-center gap-2 cursor-pointer"
+              className="px-5 py-2.5 rounded-xl text-xs font-semibold text-black flex items-center gap-2 cursor-pointer disabled:opacity-60"
               style={{ backgroundColor: accentColor }}
             >
-              <Hammer className="w-4 h-4" />
-              {building ? "..." : tr(dict, "iso_studio_ui.build_btn")}
+              {building ? <Loader2 className="w-4 h-4 animate-spin" /> : <Hammer className="w-4 h-4" />}
+              {building ? tr(dict, "iso_studio_ui.building_btn") : tr(dict, "iso_studio_ui.build_btn")}
             </button>
           </div>
 

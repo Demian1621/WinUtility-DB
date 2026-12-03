@@ -9,7 +9,7 @@ import {
   Terminal,
   X,
 } from "lucide-react";
-import type { EvaluatedTweak, TweakDefinition } from "../types/winforge";
+import type { EvaluatedTweak, TweakDefinition } from "../types/aegiswin";
 import { formatActionForDisplay, tr, type LocaleDict } from "../lib/i18n";
 
 interface InspectorDrawerProps {
@@ -164,7 +164,14 @@ export function InspectorDrawer({
               {evaluated?.compatibility === "blocked_by_guard" && (
                 <div className="p-3.5 rounded-lg border border-emerald-500/35 bg-emerald-500/10 flex gap-2.5 text-xs text-emerald-300">
                   <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5" />
-                  <span>{tr(dict, "dashboard.guards.laptop_shield")}</span>
+                  <span>
+                    {tr(
+                      dict,
+                      evaluated.guard_reason === "ryzen_x3d"
+                        ? "dashboard.guards.ryzen_x3d"
+                        : "dashboard.guards.laptop_shield"
+                    )}
+                  </span>
                 </div>
               )}
 

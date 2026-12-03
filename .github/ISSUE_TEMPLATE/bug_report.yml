@@ -1,0 +1,44 @@
+name: Bug Report
+description: Report a bug in AegisWin (UI, hardware detection, tweaks, cleanup, App Hub, ISO Studio, or PowerShell)
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting an issue! Remember **Dry-Run** mode is safe for reproducing logs without mutating your system.
+  - type: dropdown
+    id: component
+    attributes:
+      label: Affected Area
+      options:
+        - Hardware Probe / Dashboard
+        - Master Profiles / Tweaks / Rollback
+        - App Hub (WinGet / Chocolatey / Scoop)
+        - Deep Cleanup & AppX Debloat
+        - Power Engine & Hardware Controls
+        - Windows Update / Repairs
+        - ISO Studio
+        - PowerShell Launcher / TUI
+        - UI / Titlebar / Translation
+    validations:
+      required: true
+  - type: input
+    id: windows_version
+    attributes:
+      label: Windows Version & Hardware
+      placeholder: "e.g., Windows 11 24H2 (26100), Ryzen 7 7800X3D, RTX 4070, Desktop/Laptop"
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Clear description of the bug and expected behavior.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs / Action Dock Output / Screenshots (optional)
+      render: text

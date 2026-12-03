@@ -1,4 +1,4 @@
-name: WinForge CI
+name: AegisWin CI
 
 on:
   push:
@@ -19,6 +19,51 @@ jobs:
           cache: "npm"
           cache-dependency-path: ui/package-lock.json
 
+      - name: Verify Offline Fonts & Strict Tauri CSP
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $html = Get-Content "ui/index.html" -Raw
+          if ($html -match "fonts\.googleapis\.com" -or $html -match "fonts\.gstatic\.com") {
+            throw "ui/index.html still references external Google Fonts CDN."
+          }
+          $fonts = @(
+            "space-grotesk-var.woff2",
+            "jetbrains-mono-var.woff2"
+          )
+          foreach ($f in $fonts) {
+            $p = Join-Path "ui/public/fonts" $f
+            if (-not (Test-Path $p)) { throw "Missing offline font: $p" }
+            $bytes = [System.IO.File]::ReadAllBytes($p)
+            if ($bytes.Length -lt 4096) { throw "Corrupt font size: $p" }
+            if ([System.Text.Encoding]::ASCII.GetString($bytes[0..3]) -ne "wOF2") {
+              throw "Invalid WOFF2 header in $p"
+            }
+          }
+          $conf = Get-Content "src-tauri/tauri.conf.json" -Raw | ConvertFrom-Json
+          if ([string]::IsNullOrWhiteSpace($conf.app.security.csp)) {
+            throw "Tauri CSP must not be null or empty."
+          }
+
+      - name: Validate Manifests & JSON Schemas
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          foreach ($s in Get-ChildItem "manifests/schemas/*.schema.json") {
+            $null = Get-Content $s.FullName -Raw | ConvertFrom-Json
+          }
+          foreach ($m in @(
+            "manifests/tweaks.json",
+            "manifests/profiles.json",
+            "manifests/apps.json",
+            "manifests/cleanup_targets.json",
+            "manifests/power_plans.json",
+            "manifests/locales/es.json",
+            "manifests/locales/en.json"
+          )) {
+            $null = Get-Content $m -Raw | ConvertFrom-Json
+          }
+
       - name: Build UI (TypeScript + Vite)
         run: |
           npm --prefix ui ci
@@ -35,17 +80,23 @@ jobs:
       - name: Run Workspace Tests
         run: cargo test --workspace
 
-      - name: Run Clippy (-D warnings)
+      - name: Run Clippy (-D warnings + Anti-Unwrap)
         run: cargo clippy --workspace --all-targets -- -D warnings
 
-      - name: Check Production UAC Admin Feature
-        run: cargo check -p winforge --features uac-admin
+      - name: Check Production UAC Admin & Custom Protocol Features
+        run: cargo check -p aegiswin --features custom-protocol,uac-admin
 
-      - name: Validate PowerShell 5.1 AST & Dry-Run Fallback TUI
+      - name: Validate PowerShell 5.1 AST, PSScriptAnalyzer & Dry-Run Scripts
         shell: powershell
         run: |
           $ErrorActionPreference = "Stop"
-          foreach ($f in @("powershell/bootstrap.ps1", "powershell/fallback-tui.ps1")) {
+          $scripts = @(
+            "powershell/bootstrap.ps1",
+            "powershell/fallback-tui.ps1",
+            "powershell/clean.ps1",
+            "powershell/power.ps1"
+          )
+          foreach ($f in $scripts) {
             $tokens = $null
             $errs = $null
             [void][System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $f).Path, [ref]$tokens, [ref]$errs)
@@ -54,4 +105,33 @@ jobs:
               exit 1
             }
           }
+          if (-not (Get-Module -ListAvailable -Name PSScriptAnalyzer)) {
+            Install-Module -Name PSScriptAnalyzer -Scope CurrentUser -Force -SkipPublisherCheck
+          }
+          Import-Module PSScriptAnalyzer
+          foreach ($f in $scripts) {
+            $issues = Invoke-ScriptAnalyzer -Path $f -Severity Error
+            if ($issues) {
+              $issues | Format-Table -AutoSize
+              throw "PSScriptAnalyzer errors found in $f"
+            }
+          }
           powershell -NoProfile -ExecutionPolicy Bypass -File powershell/fallback-tui.ps1 -Profile standard -DryRun -NonInteractive
+          powershell -NoProfile -ExecutionPolicy Bypass -File powershell/clean.ps1 -Profile standard -DryRun -NonInteractive
+          powershell -NoProfile -ExecutionPolicy Bypass -File powershell/power.ps1 -ListOnly -DryRun
+          powershell -NoProfile -ExecutionPolicy Bypass -File powershell/power.ps1 -Profile standard -DryRun
+
+  security-supply-chain:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cargo Deny (Licenses, Bans & Sources)
+        uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          arguments: check --hide-inclusion-graph licenses bans sources
+
+      - name: RustSec Security Audit
+        uses: rustsec/audit-check@v2
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}

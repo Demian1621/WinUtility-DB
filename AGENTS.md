@@ -1,4 +1,4 @@
-# WinForge — Project Guidelines (`AGENTS.md`)
+# AegisWin — Project Guidelines (`AGENTS.md`)
 
 ## Stack
 - **Workspace Rust (MSVC):** `stable-x86_64-pc-windows-msvc` (`rust-toolchain.toml`)
@@ -7,15 +7,16 @@
 - **Manifiestos compartidos:** `manifests/` (Única Fuente de Verdad para Rust y futuro PowerShell `irm | iex`)
 
 ## Layout del Monorepo
-- `crates/hardware-probe/` — Detección nativa de OS (`RtlGetVersion`), CPU (`raw-cpuid` + topología), GPU (`DXGI`), RAM (SMBIOS Type 17), Chasis/Batería (SMBIOS Type 3 + WMI + `GetSystemPowerStatus`), PCIe MSI y Seguridad/Anti-Cheats.
-- `crates/core-engine/` — Carga de manifiestos, evaluador de compatibilidad/estado vivo, motor transaccional (`DryRun` / `Live`), hardware profundo, mantenimiento, Windows Update, Snapshots JSON y Rollback en 1 clic.
-- `crates/package-hub/` — Gestor unificado App Hub (WinGet, Chocolatey, Scoop), detección de instaladas y 5 Packs.
+- `crates/hardware-probe/` — Detección nativa de OS (`RtlGetVersion`), CPU (`raw-cpuid` + topología), GPU (`DXGI` + PCI `AllocConfig` ReBAR), RAM (SMBIOS Type 17), Chasis/Batería (SMBIOS Type 3 + WMI + `GetSystemPowerStatus`), PCIe MSI y Seguridad/Anti-Cheats.
+- `crates/core-engine/` — Carga de manifiestos, evaluador de compatibilidad/estado vivo, motor transaccional (`DryRun` / `Live`) con WAL (`wal.rs`) y RAII Win32 (`win32_raii.rs`), motor de energía (`power_engine.rs`), hardware profundo, mantenimiento, Windows Update, Snapshots JSON y Rollback en 1 clic (con migración no destructiva desde `%ProgramData%\WinForge\backups`).
+- `crates/cleanup-engine/` — Escáner seguro anti-symlinks (`file_ops.rs`), guardrails de rutas sagradas (`guardrails.rs`), debloat AppX (`debloat.rs`), huérfanos/DISM (`orphans.rs`) y restauración RAII de servicios (`service_guard.rs`).
+- `crates/package-hub/` — Gestor unificado App Hub (WinGet, Chocolatey, Scoop), detección exacta de instaladas, 7 Packs e iconos offline.
 - `crates/iso-studio/` — Verificación SHA-256 de ISOs Win10/Win11, generador `autounattend.xml` y pipeline DISM/oscdimg.
-- `manifests/` — `tweaks.json`, `profiles.json`, `apps.json`, `locales/es.json`, `locales/en.json`.
-- `powershell/` — `bootstrap.ps1` (`irm | iex` con verificación SHA-256) y `fallback-tui.ps1` (TUI pura PowerShell 5.1+ leyendo `manifests/`).
-- `src-tauri/` — Aplicación Tauri v2, pre-flight WebView2 y comandos IPC.
-- `ui/` — Interfaz *Obsidian Precision* bilingüe (ES/EN) con las 8 secciones completas y Panel Inspector `(i)`.
-- `.github/workflows/` — `ci.yml` y `release.yml` (compilación reproducible + `SHA256SUMS.txt`).
+- `manifests/` — `tweaks.json`, `profiles.json`, `apps.json`, `cleanup_targets.json`, `power_plans.json`, `schemas/*.schema.json`, `locales/es.json`, `locales/en.json`.
+- `powershell/` — `bootstrap.ps1` (`irm | iex` con verificación SHA-256), `fallback-tui.ps1` (TUI pura PowerShell 5.1+ leyendo `manifests/`), `clean.ps1` y `power.ps1`.
+- `src-tauri/` — Aplicación Tauri v2 modularizada (`state.rs`, `commands/{core_cmds,app_hub,hardware,system,iso,cleanup}.rs`), pre-flight WebView2, worker Auto-Switch e IPC versionado.
+- `ui/` — Interfaz *Obsidian Precision* bilingüe (ES/EN) con fuentes offline WOFF2, CSP estricto, 9 secciones completas y Panel Inspector `(i)`.
+- `.github/workflows/` — `ci.yml` y `release.yml` (compilación reproducible + `SHA256SUMS.txt` + `deny.toml`).
 - `docs/TESTING_MATRIX.md` — Checklist de validación manual en VM y hardware real.
 
 ## Reglas Técnicas No Negociables
@@ -29,8 +30,8 @@ cargo test --workspace
 cargo test -p hardware-probe probe_system_smoke -- --nocapture
 cargo clippy --workspace --all-targets -- -D warnings
 npm --prefix ui run build
-cargo build --bin winforge
-cargo check -p winforge --features uac-admin
+cargo build --bin aegiswin
+cargo check -p aegiswin --features uac-admin
 ```
 
 ## Estado de Fases

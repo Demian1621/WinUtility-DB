@@ -9,6 +9,26 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "320119579fcad9c21884f5c4861d16174d0e06250625266f50fe6898340abefa"
 
 [[package]]
+name = "aegiswin"
+version = "0.1.0"
+dependencies = [
+ "cleanup-engine",
+ "core-engine",
+ "hardware-probe",
+ "iso-studio",
+ "package-hub",
+ "serde",
+ "serde_json",
+ "sysinfo",
+ "tauri",
+ "tauri-build",
+ "tracing",
+ "tracing-subscriber",
+ "windows 0.61.3",
+ "winreg",
+]
+
+[[package]]
 name = "aho-corasick"
 version = "1.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -327,6 +347,23 @@ dependencies = [
  "serde",
  "wasm-bindgen",
  "windows-link 0.2.1",
+]
+
+[[package]]
+name = "cleanup-engine"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "dirs",
+ "hardware-probe",
+ "serde",
+ "serde_json",
+ "sysinfo",
+ "thiserror 2.0.21",
+ "tracing",
+ "uuid",
+ "windows 0.61.3",
+ "winreg",
 ]
 
 [[package]]
@@ -4350,24 +4387,6 @@ name = "windows_x86_64_msvc"
 version = "0.42.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9aec5da331524158c6d1a4ac0ab1541149c0b9505fde06423b02f5ef0106b9f0"
-
-[[package]]
-name = "winforge"
-version = "0.1.0"
-dependencies = [
- "core-engine",
- "hardware-probe",
- "iso-studio",
- "package-hub",
- "serde",
- "serde_json",
- "tauri",
- "tauri-build",
- "tracing",
- "tracing-subscriber",
- "windows 0.61.3",
- "winreg",
-]
 
 [[package]]
 name = "winnow"

@@ -2,8 +2,14 @@ import { invoke } from "@tauri-apps/api/core";
 import type {
   AppHubCatalog,
   ApplyResult,
+  AppxScanResult,
+  AutoSwitchConfig,
   BatchRollbackResult,
   BootstrapPayload,
+  CleanupExecutionReport,
+  CleanupProfilePreset,
+  CleanupScanResult,
+  DisplayTimeoutStatus,
   ExportedConfig,
   GpuPreferenceEntry,
   IsoBuildConfig,
@@ -12,22 +18,36 @@ import type {
   IsoVerifyResult,
   MaintenanceActionResult,
   MpoState,
+  OrphansServicingResult,
   PackageActionKind,
   PackageExecutionResult,
   PackageManagerKind,
   PciMsiDevice,
+  PowerApplyOptions,
+  PowerApplyResult,
+  PowerEngineStatus,
+  PowerRollbackResult,
   ProfilePreview,
   RollbackResult,
+  ServicingActionResult,
   SessionSnapshot,
   ShaderCacheTarget,
+  SsdTrimStatus,
+  SvcHostSplitStatus,
+  SystemRestorePoint,
+  TweakDiffPreview,
   UpdatesStatus,
-} from "../types/winforge";
+  WalRecoveryResult,
+  WindowsFeatureState,
+} from "../types/aegiswin";
 
 declare global {
   interface Window {
     __TAURI_INTERNALS__?: unknown;
   }
 }
+
+export const EXPECTED_BACKEND_API_VERSION = 6;
 
 export function isTauriRuntime(): boolean {
   return typeof window !== "undefined" && Boolean(window.__TAURI_INTERNALS__);
@@ -36,9 +56,14 @@ export function isTauriRuntime(): boolean {
 function assertTauri(): void {
   if (!isTauriRuntime()) {
     throw new Error(
-      "WinForge UI must run inside the Tauri desktop window to access native Windows APIs."
+      "AegisWin UI must run inside the Tauri desktop window to access native Windows APIs."
     );
   }
+}
+
+export async function relaunchAsAdmin(): Promise<void> {
+  assertTauri();
+  return invoke<void>("relaunch_as_admin_cmd");
 }
 
 export async function fetchBootstrap(): Promise<BootstrapPayload> {
@@ -92,6 +117,16 @@ export async function rollbackAllActive(
   });
 }
 
+export async function recoverPendingWal(): Promise<WalRecoveryResult | null> {
+  assertTauri();
+  return invoke<WalRecoveryResult | null>("recover_pending_wal_cmd");
+}
+
+export async function dismissPendingWal(): Promise<void> {
+  assertTauri();
+  return invoke<void>("dismiss_pending_wal_cmd");
+}
+
 export async function exportConfig(
   profileId: string | null,
   tweakIds: string[]
@@ -133,6 +168,11 @@ export async function runPackageAction(
 export async function getPciMsiDevices(): Promise<PciMsiDevice[]> {
   assertTauri();
   return invoke<PciMsiDevice[]>("get_pci_msi_devices_cmd");
+}
+
+export async function getCpuBoostModes(): Promise<[number, number]> {
+  assertTauri();
+  return invoke<[number, number]>("get_cpu_boost_modes_cmd");
 }
 
 export async function setMpoMode(
@@ -243,6 +283,35 @@ export async function openLegacyPanel(panelId: string): Promise<void> {
   return invoke<void>("open_legacy_panel_cmd", { panelId });
 }
 
+export async function probeWindowsFeatures(): Promise<WindowsFeatureState[]> {
+  assertTauri();
+  return invoke<WindowsFeatureState[]>("probe_windows_features_cmd");
+}
+
+export async function listRestorePoints(): Promise<SystemRestorePoint[]> {
+  assertTauri();
+  return invoke<SystemRestorePoint[]>("list_restore_points_cmd");
+}
+
+export async function createRestorePoint(
+  label: string,
+  dryRun: boolean
+): Promise<MaintenanceActionResult> {
+  assertTauri();
+  return invoke<MaintenanceActionResult>("create_restore_point_cmd", { label, dryRun });
+}
+
+export async function pickPath(
+  mode: "open_file" | "save_file" | "folder",
+  filter?: string
+): Promise<string | null> {
+  assertTauri();
+  return invoke<string | null>("pick_path_cmd", {
+    mode,
+    filter: filter ?? null,
+  });
+}
+
 export async function getUpdatesStatus(): Promise<UpdatesStatus> {
   assertTauri();
   return invoke<UpdatesStatus>("get_updates_status_cmd");
@@ -309,4 +378,186 @@ export async function buildCustomIso(
 ): Promise<IsoBuildResult> {
   assertTauri();
   return invoke<IsoBuildResult>("build_custom_iso_cmd", { config, dryRun });
+}
+
+export async function cleanupScan(): Promise<CleanupScanResult> {
+  assertTauri();
+  return invoke<CleanupScanResult>("cleanup_scan_cmd");
+}
+
+export async function cleanupExecute(
+  targetIds: string[],
+  dryRun: boolean,
+  scheduleLockedOnReboot = false
+): Promise<CleanupExecutionReport> {
+  assertTauri();
+  return invoke<CleanupExecutionReport>("cleanup_execute_cmd", {
+    targetIds,
+    dryRun,
+    scheduleLockedOnReboot,
+  });
+}
+
+export async function cleanupScanAppx(): Promise<AppxScanResult> {
+  assertTauri();
+  return invoke<AppxScanResult>("cleanup_scan_appx_cmd");
+}
+
+export async function cleanupRemoveAppx(
+  packageIds: string[],
+  allowOneDriveWithFiles: boolean,
+  dryRun: boolean
+): Promise<CleanupExecutionReport> {
+  assertTauri();
+  return invoke<CleanupExecutionReport>("cleanup_remove_appx_cmd", {
+    packageIds,
+    allowOnedriveWithFiles: allowOneDriveWithFiles,
+    dryRun,
+  });
+}
+
+export async function cleanupScanOrphans(): Promise<OrphansServicingResult> {
+  assertTauri();
+  return invoke<OrphansServicingResult>("cleanup_scan_orphans_cmd");
+}
+
+export async function cleanupOrphanAction(
+  folderPath: string,
+  action: "open" | "recycle",
+  dryRun: boolean
+): Promise<ServicingActionResult> {
+  assertTauri();
+  return invoke<ServicingActionResult>("cleanup_orphan_action_cmd", {
+    folderPath,
+    action,
+    dryRun,
+  });
+}
+
+export async function cleanupServicing(
+  actionId: string,
+  confirmDestructive: boolean,
+  dryRun: boolean
+): Promise<ServicingActionResult> {
+  assertTauri();
+  return invoke<ServicingActionResult>("cleanup_servicing_cmd", {
+    actionId,
+    confirmDestructive,
+    dryRun,
+  });
+}
+
+export async function cleanupGetProfilePreset(
+  profileId: string
+): Promise<CleanupProfilePreset> {
+  assertTauri();
+  return invoke<CleanupProfilePreset>("cleanup_get_profile_preset_cmd", {
+    profileId,
+  });
+}
+
+export async function powerGetStatus(): Promise<PowerEngineStatus> {
+  assertTauri();
+  return invoke<PowerEngineStatus>("power_get_status_cmd");
+}
+
+export async function powerApplyPlan(
+  planId: string,
+  options: PowerApplyOptions
+): Promise<PowerApplyResult> {
+  assertTauri();
+  return invoke<PowerApplyResult>("power_apply_plan_cmd", {
+    planId,
+    options,
+  });
+}
+
+export async function powerRollback(dryRun: boolean): Promise<PowerRollbackResult> {
+  assertTauri();
+  return invoke<PowerRollbackResult>("power_rollback_cmd", { dryRun });
+}
+
+export async function powerCleanupOrphans(dryRun: boolean): Promise<string[]> {
+  assertTauri();
+  return invoke<string[]>("power_cleanup_orphans_cmd", { dryRun });
+}
+
+export async function powerSetAutoSwitch(
+  config: AutoSwitchConfig
+): Promise<AutoSwitchConfig> {
+  assertTauri();
+  return invoke<AutoSwitchConfig>("power_set_auto_switch_cmd", { config });
+}
+
+export async function previewTweakDiff(tweakIds: string[]): Promise<TweakDiffPreview> {
+  assertTauri();
+  return invoke<TweakDiffPreview>("preview_tweak_diff_cmd", { tweakIds });
+}
+
+export async function probeSsdTrim(): Promise<SsdTrimStatus> {
+  assertTauri();
+  return invoke<SsdTrimStatus>("probe_ssd_trim_cmd");
+}
+
+export async function listDefenderExclusions(): Promise<string[]> {
+  assertTauri();
+  return invoke<string[]>("list_defender_exclusions_cmd");
+}
+
+export async function manageDefenderExclusion(
+  folder: string,
+  add: boolean,
+  dryRun: boolean
+): Promise<MaintenanceActionResult> {
+  assertTauri();
+  return invoke<MaintenanceActionResult>("manage_defender_exclusion_cmd", {
+    folder,
+    add,
+    dryRun,
+  });
+}
+
+export async function getSvchostSplitStatus(): Promise<SvcHostSplitStatus> {
+  assertTauri();
+  return invoke<SvcHostSplitStatus>("get_svchost_split_status_cmd");
+}
+
+export async function setSvchostSplit(
+  mergeForRam: boolean,
+  dryRun: boolean,
+  createBackup = true
+): Promise<ApplyResult> {
+  assertTauri();
+  return invoke<ApplyResult>("set_svchost_split_cmd", {
+    mergeForRam,
+    dryRun,
+    createBackup,
+  });
+}
+
+export async function getDisplayTimeout(): Promise<DisplayTimeoutStatus> {
+  assertTauri();
+  return invoke<DisplayTimeoutStatus>("get_display_timeout_cmd");
+}
+
+export async function applyOledTimeoutGuardrail(
+  timeoutSecs: number,
+  dryRun: boolean
+): Promise<MaintenanceActionResult> {
+  assertTauri();
+  return invoke<MaintenanceActionResult>("apply_oled_timeout_guardrail_cmd", {
+    timeoutSecs,
+    dryRun,
+  });
+}
+
+export async function setAmdUlpsTask(
+  enable: boolean,
+  dryRun: boolean
+): Promise<MaintenanceActionResult> {
+  assertTauri();
+  return invoke<MaintenanceActionResult>("set_amd_ulps_task_cmd", {
+    enable,
+    dryRun,
+  });
 }

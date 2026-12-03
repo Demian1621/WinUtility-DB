@@ -51,27 +51,20 @@ fn persist_and_log(
         (None, false)
     };
 
-    for entry in &entries {
-        if let SnapshotEntry::Registry {
-            hive,
-            path,
-            value_name,
-            new_value,
-            ..
-        } = entry
-        {
-            if !is_dry {
-                reg.write_value(*hive, path, value_name, new_value)?;
-            }
-            let prefix = if is_dry { "[DRY-RUN] " } else { "" };
-            logs.push(ExecutionStepLog {
-                tweak_id: tweak_id.to_string(),
-                action_summary: format!("{}SET {:?}\\{}\\{} -> {:?}", prefix, hive, path, value_name, new_value),
-                success: true,
-                dry_run: is_dry,
-            });
-        }
-    }
+    let session_id = snapshot
+        .as_ref()
+        .map(|s| s.id.clone())
+        .unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
+    let step_logs = crate::wal::execute_entries_with_wal(
+        is_dry,
+        session_id,
+        label,
+        &entries,
+        reg,
+        None,
+        backup_dir,
+    )?;
+    logs.extend(step_logs);
 
     Ok(ApplyResult {
         snapshot,
@@ -93,61 +86,63 @@ pub fn set_mpo_mode(
     let dwm_path = "SOFTWARE\\Microsoft\\Windows\\Dwm";
     let prev_min = reg.read_value(RegistryHive::Hklm, dwm_path, "OverlayMinFPS")?;
     let prev_test = reg.read_value(RegistryHive::Hklm, dwm_path, "OverlayTestMode")?;
-    let is_dry = options.mode == ExecutionMode::DryRun;
 
-    let mut entries = Vec::new();
-    let mut logs = Vec::new();
-
-    match target {
-        MpoTarget::Default => {
-            // Remove overrides via explicit delete in Live, record in snapshot for traceability
-            if !is_dry {
-                reg.delete_value(RegistryHive::Hklm, dwm_path, "OverlayMinFPS")?;
-                reg.delete_value(RegistryHive::Hklm, dwm_path, "OverlayTestMode")?;
-            }
-            logs.push(ExecutionStepLog {
-                tweak_id: "hardware_mpo".into(),
-                action_summary: format!(
-                    "{}RESTORE MPO Stock (delete OverlayMinFPS & OverlayTestMode)",
-                    if is_dry { "[DRY-RUN] " } else { "" }
-                ),
-                success: true,
-                dry_run: is_dry,
-            });
-            return Ok(ApplyResult {
-                snapshot: None,
-                backup_created: false,
-                restore_point_created: false,
-                restore_point_note: None,
-                applied_count: 1,
-                skipped_count: 0,
-                logs,
-            });
-        }
-        MpoTarget::SmartFix => {
-            if !is_dry && prev_test.is_some() {
-                reg.delete_value(RegistryHive::Hklm, dwm_path, "OverlayTestMode")?;
-            }
-            entries.push(SnapshotEntry::Registry {
+    let entries = match target {
+        MpoTarget::Default => vec![
+            SnapshotEntry::Registry {
                 tweak_id: "hardware_mpo".into(),
                 hive: RegistryHive::Hklm,
                 path: dwm_path.into(),
                 value_name: "OverlayMinFPS".into(),
                 previous_value: prev_min,
-                new_value: StoredRegistryValue::Dword(0),
-            });
-        }
-        MpoTarget::Disabled => {
-            entries.push(SnapshotEntry::Registry {
+                new_value: None,
+            },
+            SnapshotEntry::Registry {
                 tweak_id: "hardware_mpo".into(),
                 hive: RegistryHive::Hklm,
                 path: dwm_path.into(),
                 value_name: "OverlayTestMode".into(),
                 previous_value: prev_test,
-                new_value: StoredRegistryValue::Dword(5),
-            });
-        }
-    }
+                new_value: None,
+            },
+        ],
+        MpoTarget::SmartFix => vec![
+            SnapshotEntry::Registry {
+                tweak_id: "hardware_mpo".into(),
+                hive: RegistryHive::Hklm,
+                path: dwm_path.into(),
+                value_name: "OverlayTestMode".into(),
+                previous_value: prev_test,
+                new_value: None,
+            },
+            SnapshotEntry::Registry {
+                tweak_id: "hardware_mpo".into(),
+                hive: RegistryHive::Hklm,
+                path: dwm_path.into(),
+                value_name: "OverlayMinFPS".into(),
+                previous_value: prev_min,
+                new_value: Some(StoredRegistryValue::Dword(0)),
+            },
+        ],
+        MpoTarget::Disabled => vec![
+            SnapshotEntry::Registry {
+                tweak_id: "hardware_mpo".into(),
+                hive: RegistryHive::Hklm,
+                path: dwm_path.into(),
+                value_name: "OverlayMinFPS".into(),
+                previous_value: prev_min,
+                new_value: None,
+            },
+            SnapshotEntry::Registry {
+                tweak_id: "hardware_mpo".into(),
+                hive: RegistryHive::Hklm,
+                path: dwm_path.into(),
+                value_name: "OverlayTestMode".into(),
+                previous_value: prev_test,
+                new_value: Some(StoredRegistryValue::Dword(5)),
+            },
+        ],
+    };
 
     persist_and_log(
         &format!("MPO Mode -> {:?}", target),
@@ -157,6 +152,73 @@ pub fn set_mpo_mode(
         reg,
         backup_dir,
     )
+}
+
+fn parse_powercfg_hex_index(line: &str) -> Option<u32> {
+    let hex_part = line.split("0x").nth(1)?;
+    let digits: String = hex_part
+        .chars()
+        .take_while(|c| c.is_ascii_hexdigit())
+        .collect();
+    u32::from_str_radix(&digits, 16).ok()
+}
+
+pub fn parse_powercfg_ac_dc_indices(raw: &str) -> (Option<u32>, Option<u32>) {
+    let mut ac = None;
+    let mut dc = None;
+    let mut all_hex = Vec::new();
+
+    for line in raw.lines() {
+        let Some(val) = parse_powercfg_hex_index(line) else {
+            continue;
+        };
+        all_hex.push(val);
+        let up = line.to_ascii_uppercase();
+        if (up.contains("CURRENT AC")
+            || up.contains("AC POWER")
+            || up.contains("CORRIENTE ALTERNA")
+            || up.contains("ENERGÍA DE CA")
+            || up.contains("ENERGIA DE CA"))
+            && ac.is_none()
+        {
+            ac = Some(val);
+        } else if (up.contains("CURRENT DC")
+            || up.contains("DC POWER")
+            || up.contains("CORRIENTE CONTINUA")
+            || up.contains("ENERGÍA DE CC")
+            || up.contains("ENERGIA DE CC"))
+            && dc.is_none()
+        {
+            dc = Some(val);
+        }
+    }
+
+    // Universal fallback for any Windows display language: the last two 0x lines in `powercfg /q`
+    // are always Current AC and Current DC settings.
+    if (ac.is_none() || dc.is_none()) && all_hex.len() >= 2 {
+        let len = all_hex.len();
+        if ac.is_none() {
+            ac = Some(all_hex[len - 2]);
+        }
+        if dc.is_none() {
+            dc = Some(all_hex[len - 1]);
+        }
+    }
+
+    (ac, dc)
+}
+
+pub fn read_cpu_boost_modes() -> (u32, u32) {
+    let cmd = WindowsCommandBackend;
+    let Ok(out) = cmd.run(
+        "powercfg",
+        &["/q", "SCHEME_CURRENT", "SUB_PROCESSOR", "PERFBOOSTMODE"],
+    ) else {
+        return (2, 4);
+    };
+
+    let (ac, dc) = parse_powercfg_ac_dc_indices(&out);
+    (ac.unwrap_or(2), dc.unwrap_or(4))
 }
 
 pub fn set_cpu_boost_mode(
@@ -176,7 +238,7 @@ pub fn set_cpu_boost_mode(
         path: boost_path.into(),
         value_name: "Attributes".into(),
         previous_value: prev,
-        new_value: StoredRegistryValue::Dword(2),
+        new_value: Some(StoredRegistryValue::Dword(2)),
     }];
 
     let mut res = persist_and_log(
@@ -203,15 +265,28 @@ pub fn set_cpu_boost_mode(
         });
     } else {
         let cmd = WindowsCommandBackend;
-        let _ = cmd.run(
-            "powercfg",
-            &["/setacvalueindex", "SCHEME_CURRENT", "SUB_PROCESSOR", "PERFBOOSTMODE", &ac_str],
-        );
-        let _ = cmd.run(
-            "powercfg",
-            &["/setdcvalueindex", "SCHEME_CURRENT", "SUB_PROCESSOR", "PERFBOOSTMODE", &dc_str],
-        );
-        let _ = cmd.run("powercfg", &["/setactive", "SCHEME_CURRENT"]);
+        let steps: Vec<Vec<&str>> = vec![
+            vec!["/setacvalueindex", "SCHEME_CURRENT", "SUB_PROCESSOR", "PERFBOOSTMODE", &ac_str],
+            vec!["/setdcvalueindex", "SCHEME_CURRENT", "SUB_PROCESSOR", "PERFBOOSTMODE", &dc_str],
+            vec!["/setactive", "SCHEME_CURRENT"],
+        ];
+        for args in steps {
+            let label = format!("powercfg {}", args.join(" "));
+            match cmd.run("powercfg", &args) {
+                Ok(_) => res.logs.push(ExecutionStepLog {
+                    tweak_id: "cpu_boost_mode".into(),
+                    action_summary: format!("{} -> OK", label),
+                    success: true,
+                    dry_run: false,
+                }),
+                Err(e) => res.logs.push(ExecutionStepLog {
+                    tweak_id: "cpu_boost_mode".into(),
+                    action_summary: format!("{} -> {}", label, e),
+                    success: false,
+                    dry_run: false,
+                }),
+            }
+        }
     }
 
     Ok(res)
@@ -239,7 +314,7 @@ pub fn set_pci_msi_mode(
         path: reg_path.into(),
         value_name: "MSISupported".into(),
         previous_value: prev,
-        new_value: StoredRegistryValue::Dword(u32::from(enabled)),
+        new_value: Some(StoredRegistryValue::Dword(u32::from(enabled))),
     }];
 
     persist_and_log(
@@ -286,8 +361,28 @@ pub fn set_gpu_preference(
     reg: &dyn RegistryBackend,
     backup_dir: &Path,
 ) -> Result<ApplyResult, ExecutionError> {
+    let trimmed = exe_path.trim();
+    let is_valid_drive = {
+        let b = trimmed.as_bytes();
+        (b.len() >= 3 && b[0].is_ascii_alphabetic() && b[1] == b':' && (b[2] == b'\\' || b[2] == b'/'))
+            || trimmed.starts_with("\\\\")
+    };
+    if trimmed.is_empty()
+        || trimmed.len() > 512
+        || trimmed.chars().any(|c| c == '\0' || c.is_control())
+        || !trimmed.to_ascii_lowercase().ends_with(".exe")
+        || !is_valid_drive
+    {
+        return Err(ExecutionError::Backend(
+            crate::backends::BackendError::Registry(
+                "UserGpuPreferences".into(),
+                "Invalid executable path: expected a local or UNC .exe path".into(),
+            ),
+        ));
+    }
+
     let path = "Software\\Microsoft\\DirectX\\UserGpuPreferences";
-    let prev = reg.read_value(RegistryHive::Hkcu, path, exe_path)?;
+    let prev = reg.read_value(RegistryHive::Hkcu, path, trimmed)?;
     let val = match preference {
         1 => "GpuPreference=1;",
         2 => "GpuPreference=2;",
@@ -297,17 +392,259 @@ pub fn set_gpu_preference(
         tweak_id: "hybrid_gpu_pref".into(),
         hive: RegistryHive::Hkcu,
         path: path.into(),
-        value_name: exe_path.into(),
+        value_name: trimmed.into(),
         previous_value: prev,
-        new_value: StoredRegistryValue::Sz(val.into()),
+        new_value: Some(StoredRegistryValue::Sz(val.into())),
     }];
 
     persist_and_log(
-        &format!("Hybrid GPU Pref ({})", exe_path),
+        &format!("Hybrid GPU Pref ({})", trimmed),
         "hybrid_gpu_pref",
         entries,
         options,
         reg,
         backup_dir,
     )
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SvcHostSplitStatus {
+    pub current_kb: Option<u32>,
+    pub recommended_merge_kb: u32,
+    pub is_merged: bool,
+}
+
+const SVCHOST_CONTROL_PATH: &str = "SYSTEM\\CurrentControlSet\\Control";
+const SVCHOST_DEFAULT_KB: u32 = 3_670_016; // 3.5 GB Windows default
+
+pub fn get_svchost_split_status(total_ram_gb: f64, reg: &dyn RegistryBackend) -> SvcHostSplitStatus {
+    let ram_gb_clamped = (total_ram_gb.round() as u32).clamp(4, 128);
+    let recommended_merge_kb = ram_gb_clamped.saturating_mul(1024).saturating_mul(1024);
+    let current_kb = reg
+        .read_value(RegistryHive::Hklm, SVCHOST_CONTROL_PATH, "SvcHostSplitThresholdInKB")
+        .ok()
+        .flatten()
+        .and_then(|v| v.as_u32());
+    let is_merged = current_kb.is_some_and(|cur| cur > SVCHOST_DEFAULT_KB);
+    SvcHostSplitStatus {
+        current_kb,
+        recommended_merge_kb,
+        is_merged,
+    }
+}
+
+pub fn set_svchost_split_threshold(
+    merge_for_ram: bool,
+    total_ram_gb: f64,
+    options: ApplyOptions,
+    reg: &dyn RegistryBackend,
+    backup_dir: &Path,
+) -> Result<ApplyResult, ExecutionError> {
+    let ram_gb_clamped = (total_ram_gb.round() as u32).clamp(4, 128);
+    let target_kb = if merge_for_ram {
+        ram_gb_clamped.saturating_mul(1024).saturating_mul(1024)
+    } else {
+        SVCHOST_DEFAULT_KB
+    };
+    let prev = reg.read_value(RegistryHive::Hklm, SVCHOST_CONTROL_PATH, "SvcHostSplitThresholdInKB")?;
+    let entries = vec![SnapshotEntry::Registry {
+        tweak_id: "svchost_split_threshold".into(),
+        hive: RegistryHive::Hklm,
+        path: SVCHOST_CONTROL_PATH.into(),
+        value_name: "SvcHostSplitThresholdInKB".into(),
+        previous_value: prev,
+        new_value: Some(StoredRegistryValue::Dword(target_kb)),
+    }];
+    persist_and_log(
+        &format!("SvcHost Split Threshold -> {} KB", target_kb),
+        "svchost_split_threshold",
+        entries,
+        options,
+        reg,
+        backup_dir,
+    )
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DisplayTimeoutStatus {
+    pub ac_timeout_secs: Option<u32>,
+    pub dc_timeout_secs: Option<u32>,
+    pub oled_risk: bool,
+}
+
+pub fn parse_powercfg_videoidle(raw: &str) -> (Option<u32>, Option<u32>) {
+    parse_powercfg_ac_dc_indices(raw)
+}
+
+pub fn get_display_timeout_status() -> DisplayTimeoutStatus {
+    let cmd = WindowsCommandBackend;
+    let Ok(out) = cmd.run("powercfg", &["/q", "SCHEME_CURRENT", "SUB_VIDEO", "VIDEOIDLE"]) else {
+        return DisplayTimeoutStatus {
+            ac_timeout_secs: None,
+            dc_timeout_secs: None,
+            oled_risk: false,
+        };
+    };
+    let (ac, dc) = parse_powercfg_videoidle(&out);
+    let oled_risk = matches!(ac, Some(0)) || ac.is_some_and(|v| v > 600);
+    DisplayTimeoutStatus {
+        ac_timeout_secs: ac,
+        dc_timeout_secs: dc,
+        oled_risk,
+    }
+}
+
+pub fn apply_oled_timeout_guardrail(
+    timeout_secs: u32,
+    dry_run: bool,
+) -> crate::maintenance::MaintenanceActionResult {
+    let safe_secs = timeout_secs.clamp(60, 600);
+    let secs_str = safe_secs.to_string();
+    if dry_run {
+        return crate::maintenance::MaintenanceActionResult {
+            action_id: "oled_timeout_guardrail".into(),
+            dry_run: true,
+            success: true,
+            summary: format!("[DRY-RUN] Display timeout (OLED Guardrail) -> {} s (AC/DC)", safe_secs),
+            logs: vec![
+                format!("[DRY-RUN] powercfg /setacvalueindex SCHEME_CURRENT SUB_VIDEO VIDEOIDLE {}", safe_secs),
+                format!("[DRY-RUN] powercfg /setdcvalueindex SCHEME_CURRENT SUB_VIDEO VIDEOIDLE {}", safe_secs),
+                "[DRY-RUN] powercfg /setactive SCHEME_CURRENT".into(),
+            ],
+        };
+    }
+
+    let cmd = WindowsCommandBackend;
+    let mut logs = Vec::new();
+    let mut all_ok = true;
+    for args in [
+        vec!["/setacvalueindex", "SCHEME_CURRENT", "SUB_VIDEO", "VIDEOIDLE", &secs_str],
+        vec!["/setdcvalueindex", "SCHEME_CURRENT", "SUB_VIDEO", "VIDEOIDLE", &secs_str],
+        vec!["/setactive", "SCHEME_CURRENT"],
+    ] {
+        match cmd.run("powercfg", &args) {
+            Ok(_) => logs.push(format!("powercfg {} -> OK", args.join(" "))),
+            Err(e) => {
+                all_ok = false;
+                logs.push(format!("powercfg {} -> {}", args.join(" "), e));
+            }
+        }
+    }
+    crate::maintenance::MaintenanceActionResult {
+        action_id: "oled_timeout_guardrail".into(),
+        dry_run: false,
+        success: all_ok,
+        summary: if all_ok {
+            format!("OLED Guardrail applied: display off after {} s", safe_secs)
+        } else {
+            "Failed to update display timeout via powercfg".into()
+        },
+        logs,
+    }
+}
+
+const AMD_ULPS_BOOT_SCRIPT: &str = r#"Get-ChildItem 'HKLM:\SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}' -ErrorAction SilentlyContinue |
+Where-Object { (Get-ItemProperty $_.PSPath -ErrorAction SilentlyContinue).ProviderName -match 'AMD|ATI' } |
+ForEach-Object {
+  if ($null -ne (Get-ItemProperty $_.PSPath -Name EnableUlps -ErrorAction SilentlyContinue).EnableUlps) {
+    Set-ItemProperty -Path $_.PSPath -Name EnableUlps -Value 0 -Type DWord
+  }
+}
+"#;
+
+pub fn amd_ulps_task_script_and_tr(backup_dir: &Path) -> (std::path::PathBuf, String) {
+    let script_path = backup_dir.join("scripts").join("persist_disable_amd_ulps.ps1");
+    let tr = format!(
+        "powershell.exe -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File \"{}\"",
+        script_path.display()
+    );
+    (script_path, tr)
+}
+
+pub fn set_amd_ulps_persistent_task(
+    enable: bool,
+    is_laptop: bool,
+    dry_run: bool,
+    backup_dir: &Path,
+) -> crate::maintenance::MaintenanceActionResult {
+    if enable && is_laptop {
+        return crate::maintenance::MaintenanceActionResult {
+            action_id: "amd_ulps_task".into(),
+            dry_run,
+            success: false,
+            summary: "Blocked by Laptop Shield: persistent ULPS OFF task is Desktop-only.".into(),
+            logs: vec!["Blocked by Laptop Shield".into()],
+        };
+    }
+
+    let task_name = r"\AegisWin\PersistDisableAmdUlps";
+    let (script_path, task_run) = amd_ulps_task_script_and_tr(backup_dir);
+
+    if dry_run {
+        return crate::maintenance::MaintenanceActionResult {
+            action_id: "amd_ulps_task".into(),
+            dry_run: true,
+            success: true,
+            summary: if enable {
+                format!("[DRY-RUN] Create startup task {}", task_name)
+            } else {
+                format!("[DRY-RUN] Delete startup task {}", task_name)
+            },
+            logs: vec![if enable {
+                format!(
+                    "[DRY-RUN] schtasks /Create /TN \"{}\" /SC ONSTART /RU SYSTEM /RL HIGHEST /F /TR {} (len={})",
+                    task_name, task_run, task_run.len()
+                )
+            } else {
+                format!("[DRY-RUN] schtasks /Delete /TN \"{}\" /F", task_name)
+            }],
+        };
+    }
+
+    if enable {
+        if let Err(err) = crate::snapshot::atomic_write_string(&script_path, AMD_ULPS_BOOT_SCRIPT) {
+            return crate::maintenance::MaintenanceActionResult {
+                action_id: "amd_ulps_task".into(),
+                dry_run: false,
+                success: false,
+                summary: "Failed to write ULPS maintenance helper script".into(),
+                logs: vec![err.to_string()],
+            };
+        }
+    }
+
+    let cmd = WindowsCommandBackend;
+    let res = if enable {
+        cmd.run(
+            "schtasks.exe",
+            &["/Create", "/TN", task_name, "/SC", "ONSTART", "/RU", "SYSTEM", "/RL", "HIGHEST", "/F", "/TR", &task_run],
+        )
+    } else {
+        let del_res = cmd.run("schtasks.exe", &["/Delete", "/TN", task_name, "/F"]);
+        if script_path.exists() {
+            let _ = std::fs::remove_file(&script_path);
+        }
+        del_res
+    };
+
+    match res {
+        Ok(out) => crate::maintenance::MaintenanceActionResult {
+            action_id: "amd_ulps_task".into(),
+            dry_run: false,
+            success: true,
+            summary: if enable {
+                "Created persistent AMD ULPS=0 boot task".into()
+            } else {
+                "Removed persistent AMD ULPS boot task".into()
+            },
+            logs: vec![out.trim().to_string()],
+        },
+        Err(e) => crate::maintenance::MaintenanceActionResult {
+            action_id: "amd_ulps_task".into(),
+            dry_run: false,
+            success: false,
+            summary: "Task Scheduler update failed (Administrator privileges required)".into(),
+            logs: vec![e.to_string()],
+        },
+    }
 }

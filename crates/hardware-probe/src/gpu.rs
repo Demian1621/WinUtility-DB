@@ -44,6 +44,8 @@ pub struct GraphicsSubsystemInfo {
     pub hags_enabled: Option<bool>,
     pub mpo_state: MpoState,
     pub rebar_status: RebarStatus,
+    #[serde(default)]
+    pub rebar_bar_mb: Option<u64>,
 }
 
 pub fn vendor_from_pci_id(vendor_id: u32, name: &str) -> GpuVendor {
@@ -132,26 +134,119 @@ fn read_mpo_state() -> MpoState {
     MpoState::Default
 }
 
-fn probe_rebar_status(_adapters: &[GpuInfo]) -> RebarStatus {
-    // Check PCI display class registry hints; never claim Enabled unless explicitly verified.
+/// Parses a Windows `CM_RESOURCE_LIST` (`AllocConfig` / `BootConfig`) raw byte blob (x64 20-byte
+/// `CM_PARTIAL_RESOURCE_DESCRIPTOR` layout) and returns the largest PCIe Memory/LargeMemory BAR in MiB.
+pub fn parse_cm_resource_list_max_bar_mb(raw: &[u8]) -> Option<u64> {
+    if raw.len() < 20 {
+        return None;
+    }
+    let full_count = u32::from_le_bytes([raw[0], raw[1], raw[2], raw[3]]);
+    if full_count == 0 {
+        return None;
+    }
+    let partial_count = u32::from_le_bytes([raw[16], raw[17], raw[18], raw[19]]) as usize;
+    let mut max_bytes: u64 = 0;
+    let mut found_mem = false;
+    let mut off = 20usize;
+    let desc_stride = 20usize;
+
+    for _ in 0..partial_count {
+        if off + desc_stride > raw.len() {
+            break;
+        }
+        let res_type = raw[off];
+        let flags = u16::from_le_bytes([raw[off + 2], raw[off + 3]]);
+        let raw_len = u32::from_le_bytes([raw[off + 12], raw[off + 13], raw[off + 14], raw[off + 15]]) as u64;
+
+        let size_bytes = match res_type {
+            0x03 => Some(raw_len), // CmResourceTypeMemory
+            0x07 => {
+                // CmResourceTypeMemoryLarge
+                if (flags & 0x0200) != 0 {
+                    Some(raw_len << 8)
+                } else if (flags & 0x0400) != 0 {
+                    Some(raw_len << 16)
+                } else if (flags & 0x0800) != 0 {
+                    Some(raw_len << 32)
+                } else {
+                    Some(raw_len)
+                }
+            }
+            _ => None,
+        };
+
+        if let Some(sz) = size_bytes {
+            found_mem = true;
+            if sz > max_bytes {
+                max_bytes = sz;
+            }
+        }
+        off += desc_stride;
+    }
+
+    if found_mem {
+        Some(max_bytes / (1024 * 1024))
+    } else {
+        None
+    }
+}
+
+fn probe_rebar_status(adapters: &[GpuInfo]) -> (RebarStatus, Option<u64>) {
     let hklm = RegKey::predef(HKEY_LOCAL_MACHINE);
+    let has_discrete_gpu = adapters.iter().any(|a| !a.is_integrated);
+
+    // 1. Inspect actual PCI device Control\AllocConfig memory BAR ranges under Enum\PCI
+    let mut best_bar_mb: Option<u64> = None;
+    if let Ok(pci_root) = hklm.open_subkey("SYSTEM\\CurrentControlSet\\Enum\\PCI") {
+        for dev_id in pci_root.enum_keys().flatten() {
+            if let Ok(dev_key) = pci_root.open_subkey(&dev_id) {
+                for inst in dev_key.enum_keys().flatten() {
+                    if let Ok(inst_key) = dev_key.open_subkey(&inst) {
+                        let class_guid: String = inst_key.get_value("ClassGUID").unwrap_or_default();
+                        if !class_guid.eq_ignore_ascii_case("{4d36e968-e325-11ce-bfc1-08002be10318}") {
+                            continue;
+                        }
+                        if let Ok(ctrl) = inst_key.open_subkey("Control") {
+                            if let Ok(raw_val) = ctrl.get_raw_value("AllocConfig") {
+                                if let Some(mb) = parse_cm_resource_list_max_bar_mb(&raw_val.bytes) {
+                                    best_bar_mb = Some(best_bar_mb.map_or(mb, |prev| prev.max(mb)));
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if let Some(bar_mb) = best_bar_mb {
+        if bar_mb > 256 {
+            return (RebarStatus::Enabled, Some(bar_mb));
+        }
+        if has_discrete_gpu {
+            return (RebarStatus::Disabled, Some(bar_mb));
+        }
+    }
+
+    // 2. Fallback hint from display class key if available
     if let Ok(class_key) = hklm.open_subkey(
         "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}",
     ) {
         for subkey_name in class_key.enum_keys().flatten() {
             if let Ok(sub) = class_key.open_subkey(&subkey_name) {
                 if let Ok(v) = sub.get_value::<u32, _>("KMD_EnableResizableBar") {
-                    return if v != 0 {
+                    let st = if v != 0 {
                         RebarStatus::Enabled
                     } else {
                         RebarStatus::Disabled
                     };
+                    return (st, best_bar_mb);
                 }
             }
         }
     }
 
-    RebarStatus::Unknown
+    (RebarStatus::Unknown, best_bar_mb)
 }
 
 pub fn probe_gpus() -> GraphicsSubsystemInfo {
@@ -199,12 +294,13 @@ pub fn probe_gpus() -> GraphicsSubsystemInfo {
         }
     }
 
-    let rebar_status = probe_rebar_status(&adapters);
+    let (rebar_status, rebar_bar_mb) = probe_rebar_status(&adapters);
 
     GraphicsSubsystemInfo {
         adapters,
         hags_enabled: read_hags_enabled(),
         mpo_state: read_mpo_state(),
         rebar_status,
+        rebar_bar_mb,
     }
 }

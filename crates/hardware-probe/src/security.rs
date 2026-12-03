@@ -19,22 +19,33 @@ fn check_process_elevated() -> bool {
     };
     use windows::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
 
+    struct OwnedHandle(HANDLE);
+    impl Drop for OwnedHandle {
+        fn drop(&mut self) {
+            if !self.0.is_invalid() {
+                unsafe {
+                    let _ = CloseHandle(self.0);
+                }
+            }
+        }
+    }
+
     unsafe {
-        let mut token = HANDLE::default();
-        if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token).is_err() {
+        let mut raw_token = HANDLE::default();
+        if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut raw_token).is_err() {
             return false;
         }
+        let token = OwnedHandle(raw_token);
         let mut elevation = TOKEN_ELEVATION::default();
         let mut ret_len = 0u32;
         let ok = GetTokenInformation(
-            token,
+            token.0,
             TokenElevation,
             Some(&mut elevation as *mut _ as *mut _),
             std::mem::size_of::<TOKEN_ELEVATION>() as u32,
             &mut ret_len,
         )
         .is_ok();
-        let _ = CloseHandle(token);
         ok && elevation.TokenIsElevated != 0
     }
 }

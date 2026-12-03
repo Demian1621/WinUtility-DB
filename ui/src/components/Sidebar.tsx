@@ -8,9 +8,10 @@ import {
   Package,
   RefreshCw,
   SlidersHorizontal,
+  Sparkles,
   Wrench,
 } from "lucide-react";
-import type { NavSection } from "../types/winforge";
+import type { NavSection } from "../types/aegiswin";
 import { tr, type LocaleDict } from "../lib/i18n";
 
 interface SidebarProps {
@@ -24,6 +25,7 @@ const NAV_ITEMS: { id: NavSection; icon: typeof LayoutDashboard; phase?: string 
   { id: "dashboard", icon: LayoutDashboard },
   { id: "app_hub", icon: Package },
   { id: "tweaks", icon: SlidersHorizontal },
+  { id: "cleanup", icon: Sparkles },
   { id: "hardware", icon: Cpu },
   { id: "config", icon: Wrench },
   { id: "updates", icon: RefreshCw },
@@ -40,22 +42,26 @@ export function Sidebar({ active, onSelect, dict, accentColor }: SidebarProps) {
         borderColor: "var(--border-subtle)",
       }}
     >
-      <div className="px-5 py-5 flex items-center gap-3 border-b" style={{ borderColor: "var(--border-subtle)" }}>
+      <div
+        data-tauri-drag-region
+        className="h-12 shrink-0 px-4 flex items-center gap-3 border-b"
+        style={{ borderColor: "var(--border-subtle)" }}
+      >
         <div
-          className="w-9 h-9 rounded-lg flex items-center justify-center border"
+          className="w-7 h-7 rounded-lg flex items-center justify-center border pointer-events-none"
           style={{
             backgroundColor: "var(--bg-panel-elevated)",
             borderColor: accentColor,
             boxShadow: `0 0 18px -6px ${accentColor}`,
           }}
         >
-          <Activity className="w-4 h-4" style={{ color: accentColor }} />
+          <Activity className="w-3.5 h-3.5" style={{ color: accentColor }} />
         </div>
-        <div>
-          <div className="font-semibold tracking-tight text-base leading-tight">
-            {tr(dict, "app.name", "WinForge")}
+        <div className="pointer-events-none">
+          <div className="font-semibold tracking-tight text-sm leading-tight">
+            {tr(dict, "app.name", "AegisWin")}
           </div>
-          <div className="text-[11px] font-mono-tech" style={{ color: "var(--text-secondary)" }}>
+          <div className="text-[10px] font-mono-tech" style={{ color: "var(--text-secondary)" }}>
             v0.1.0 • RUST CORE
           </div>
         </div>
