@@ -68,6 +68,12 @@ if ([string]::IsNullOrWhiteSpace($scriptDir)) {
     $scriptDir = (Get-Location).Path
 }
 
+$releaseBase = if ($Version -eq "latest") {
+    "https://github.com/$Repo/releases/latest/download"
+} else {
+    "https://github.com/$Repo/releases/download/$Version"
+}
+
 if (-not $DryRun -and -not (Test-IsAdmin)) {
     if ($uiLang -eq "es") {
         Write-Host "[WinUtility DB] Solicitando elevacion de Administrador..." -ForegroundColor Cyan
@@ -76,8 +82,15 @@ if (-not $DryRun -and -not (Test-IsAdmin)) {
     }
 
     $scriptPath = $PSCommandPath
+    $elevTemp = $null
     if ([string]::IsNullOrWhiteSpace($scriptPath)) {
-        throw "Elevation from remote pipe requires running an elevated PowerShell window or passing -DryRun."
+        $elevTemp = Join-Path $env:TEMP ("WinUtilityDB_Elev_" + [Guid]::NewGuid().ToString("N").Substring(0, 8))
+        New-Item -ItemType Directory -Path $elevTemp -Force | Out-Null
+        $sumsPath = Join-Path $elevTemp "SHA256SUMS.txt"
+        $scriptPath = Join-Path $elevTemp "bootstrap.ps1"
+        Invoke-WebRequest -Uri "$releaseBase/SHA256SUMS.txt" -OutFile $sumsPath -UseBasicParsing
+        Invoke-WebRequest -Uri "$releaseBase/bootstrap.ps1" -OutFile $scriptPath -UseBasicParsing
+        $null = Assert-DownloadedSha256 -SumsFile $sumsPath -FilePath $scriptPath -AssetName "bootstrap.ps1"
     }
 
     $argList = @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "`"$scriptPath`"")
@@ -87,14 +100,14 @@ if (-not $DryRun -and -not (Test-IsAdmin)) {
     if (-not [string]::IsNullOrWhiteSpace($Version)) { $argList += @("-Version", "`"$Version`"") }
     if (-not [string]::IsNullOrWhiteSpace($Lang)) { $argList += @("-Lang", "`"$Lang`"") }
 
-    Start-Process -FilePath "powershell.exe" -ArgumentList ($argList -join " ") -Verb RunAs
+    try {
+        Start-Process -FilePath "powershell.exe" -ArgumentList ($argList -join " ") -Verb RunAs -Wait
+    } finally {
+        if ($elevTemp -and (Test-Path $elevTemp)) {
+            Remove-Item -Path $elevTemp -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
     exit 0
-}
-
-$releaseBase = if ($Version -eq "latest") {
-    "https://github.com/$Repo/releases/latest/download"
-} else {
-    "https://github.com/$Repo/releases/download/$Version"
 }
 
 if (-not $NoBinary -and -not $DryRun) {
