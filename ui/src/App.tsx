@@ -1,13 +1,16 @@
-import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
+import { listen } from "@tauri-apps/api/event";
 import { AlertTriangle, ShieldAlert } from "lucide-react";
 import type {
+  ActiveTaskInfo,
   BootstrapPayload,
   EvaluatedTweak,
   ExecutionStepLog,
   NavSection,
   ProfileDefinition,
   ProfilePreview,
+  TaskProgressEvent,
   ToastItem,
   ToastTone,
   TweakDefinition,
@@ -80,10 +83,19 @@ export function App() {
 
   const [dockVisible, setDockVisible] = useState(false);
   const [dockRunning, setDockRunning] = useState(false);
+  const [dockExpanded, setDockExpanded] = useState(false);
   const [dockTaskTitle, setDockTaskTitle] = useState<string | null>(null);
+  const [dockSourceSection, setDockSourceSection] = useState<NavSection | null>(null);
+  const [dockProgress, setDockProgress] = useState<{
+    current: number;
+    total: number;
+    currentLabel: string;
+  } | null>(null);
   const [dockBackupCreated, setDockBackupCreated] = useState(true);
   const [dockLastSnapshotId, setDockLastSnapshotId] = useState<string | null>(null);
   const [dockLogs, setDockLogs] = useState<ExecutionStepLog[]>([]);
+  const dockRunningRef = useRef(false);
+  dockRunningRef.current = dockRunning;
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const [elevating, setElevating] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -189,14 +201,70 @@ export function App() {
     }
   };
 
-  const startDockTask = useCallback((title: string) => {
-    setDockVisible(true);
-    setDockRunning(true);
-    setDockTaskTitle(title);
-    setDockBackupCreated(true);
-    setDockLastSnapshotId(null);
-    setDockLogs([]);
+  useEffect(() => {
+    if (!isTauriRuntime()) return;
+    let unlisten: (() => void) | null = null;
+    let active = true;
+    listen<TaskProgressEvent>("task-progress", (event) => {
+      if (!active) return;
+      const ev = event.payload;
+      setDockVisible(true);
+      setDockProgress({
+        current: ev.current,
+        total: ev.total,
+        currentLabel: ev.item_label,
+      });
+      if (ev.phase === "done") {
+        setDockLogs((prev) => [
+          ...prev,
+          {
+            tweak_id: ev.item_id,
+            action_summary: ev.detail,
+            success: ev.success ?? true,
+            dry_run: ev.dry_run,
+          },
+        ]);
+      } else if (ev.phase === "retrying") {
+        setDockLogs((prev) => [
+          ...prev,
+          {
+            tweak_id: ev.item_id,
+            action_summary: ev.detail,
+            success: true,
+            dry_run: ev.dry_run,
+          },
+        ]);
+      }
+    })
+      .then((fn) => {
+        if (!active) fn();
+        else unlisten = fn;
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+      if (unlisten) unlisten();
+    };
   }, []);
+
+  const startDockTask = useCallback(
+    (title: string, sourceSection?: NavSection, totalSteps?: number) => {
+      setDockVisible(true);
+      setDockRunning(true);
+      setDockExpanded(true);
+      setDockTaskTitle(title);
+      setDockSourceSection(sourceSection ?? null);
+      setDockProgress(
+        totalSteps && totalSteps > 0
+          ? { current: 0, total: totalSteps, currentLabel: "" }
+          : null
+      );
+      setDockBackupCreated(true);
+      setDockLastSnapshotId(null);
+      setDockLogs([]);
+    },
+    []
+  );
 
   const finishDockTask = useCallback(
     (
@@ -208,6 +276,8 @@ export function App() {
       setDockVisible(true);
       setDockRunning(false);
       setDockTaskTitle(null);
+      setDockSourceSection(null);
+      setDockProgress(null);
       setDockBackupCreated(backupCreated);
       setDockLastSnapshotId(snapId);
       setDockLogs(logs);
@@ -226,6 +296,17 @@ export function App() {
     },
     [dict, dryRun, pushToast]
   );
+
+  const activeTaskInfo: ActiveTaskInfo | null = useMemo(() => {
+    if (!dockRunning) return null;
+    return {
+      title: dockTaskTitle ?? tr(dict, "dock.running"),
+      sourceSection: dockSourceSection,
+      current: dockProgress?.current ?? 0,
+      total: dockProgress?.total ?? 0,
+      currentLabel: dockProgress?.currentLabel ?? "",
+    };
+  }, [dockRunning, dockTaskTitle, dockSourceSection, dockProgress, dict]);
 
   const handleRelaunchAdmin = async () => {
     setElevating(true);
@@ -470,6 +551,7 @@ export function App() {
       <Sidebar
         active={section}
         onSelect={setSection}
+        activeTaskSection={dockRunning ? dockSourceSection : null}
         dict={dict}
         accentColor={accentColor}
       />
@@ -618,7 +700,8 @@ export function App() {
                   dryRun={dryRun}
                   dict={dict}
                   accentColor={accentColor}
-                  onStartTask={startDockTask}
+                  activeTask={activeTaskInfo}
+                  onStartTask={(title, total) => startDockTask(title, "app_hub", total)}
                   onNotify={pushToast}
                   onReportLogs={(logs) => finishDockTask(logs, true, null, false)}
                 />
@@ -658,7 +741,8 @@ export function App() {
                   dryRun={dryRun}
                   dict={dict}
                   accentColor={accentColor}
-                  onStartTask={startDockTask}
+                  activeTask={activeTaskInfo}
+                  onStartTask={(title, total) => startDockTask(title, "cleanup", total)}
                   onNotify={pushToast}
                   onReportLogs={(logs) => finishDockTask(logs, true, null, false)}
                 />
@@ -770,10 +854,20 @@ export function App() {
         backupCreated={dockBackupCreated}
         lastSnapshotId={dockLastSnapshotId}
         taskTitle={dockTaskTitle}
+        progressCurrent={dockProgress?.current}
+        progressTotal={dockProgress?.total}
+        currentItemLabel={dockProgress?.currentLabel}
+        sourceSection={dockSourceSection}
+        activeSection={section}
+        onJumpToSection={setSection}
+        expanded={dockExpanded}
+        onToggleExpanded={() => setDockExpanded((v) => !v)}
         hasErrors={dockLogs.some((l) => !l.success)}
         logs={dockLogs}
         onUndoLast={(id) => void handleRollback(id)}
-        onClose={() => setDockVisible(false)}
+        onClose={() => {
+          if (!dockRunningRef.current) setDockVisible(false);
+        }}
         dict={dict}
         accentColor={accentColor}
       />

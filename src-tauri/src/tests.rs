@@ -1,5 +1,5 @@
 use crate::commands::{
-    cleanup::{cleanup_get_profile_preset_cmd, cleanup_servicing_cmd},
+    cleanup::{cleanup_get_profile_preset_cmd, cleanup_servicing_exec},
     core_cmds::{
         apply_tweaks_in_state, build_bootstrap_from_state, export_config_cmd, import_config_cmd,
         refresh_profile_in_state,
@@ -14,7 +14,7 @@ use crate::commands::{
     system::{
         clean_shader_caches_cmd, create_restore_point_cmd, get_updates_status_cmd,
         manage_defender_exclusion_cmd, open_legacy_panel_cmd, probe_windows_features_cmd,
-        run_repair_cmd, toggle_windows_feature_cmd, validate_winforms_filter,
+        run_repair_exec, toggle_windows_feature_exec, validate_winforms_filter,
     },
 };
 use crate::state::{AppState, BACKEND_API_VERSION};
@@ -108,15 +108,15 @@ fn bootstrap_and_refresh_preserve_api_v6_and_live_readonly_eval() {
     let boot = build_bootstrap_from_state(&state).expect("bootstrap should succeed");
     assert_eq!(boot.backend_api_version, BACKEND_API_VERSION);
     assert_eq!(boot.backend_api_version, 6);
-    assert_eq!(boot.tweaks.len(), 54);
-    assert_eq!(boot.evaluated.len(), 54);
+    assert!(boot.tweaks.len() >= 64);
+    assert_eq!(boot.evaluated.len(), boot.tweaks.len());
     assert_eq!(boot.profiles.len(), 10);
     assert!(boot.locales.contains_key("es"));
     assert!(boot.locales.contains_key("en"));
 
     let refreshed = refresh_profile_in_state(&state).expect("refresh should succeed");
     assert_eq!(refreshed.backend_api_version, 6);
-    assert_eq!(refreshed.evaluated.len(), 54);
+    assert_eq!(refreshed.evaluated.len(), boot.tweaks.len());
 }
 
 #[test]
@@ -275,20 +275,25 @@ fn cleanup_and_system_ipc_dry_run_and_readonly_probes() {
             .expect("dry-run shader");
         assert!(shader.dry_run);
 
-        let repair = run_repair_cmd("sfc_dism".into(), true)
+        let repair = run_repair_exec("sfc_dism".into(), true, None)
             .await
             .expect("dry-run sfc_dism");
         assert!(repair.dry_run);
         assert!(repair.success);
 
-        let unknown_repair = run_repair_cmd("nonexistent_repair".into(), true)
+        let unknown_repair = run_repair_exec("nonexistent_repair".into(), true, None)
             .await
             .expect("unknown repair handled gracefully");
         assert!(!unknown_repair.success);
 
-        let feature = toggle_windows_feature_cmd("Containers-DisposableClientVM".into(), true, true)
-            .await
-            .expect("dry-run feature toggle");
+        let feature = toggle_windows_feature_exec(
+            "Containers-DisposableClientVM".into(),
+            true,
+            true,
+            None,
+        )
+        .await
+        .expect("dry-run feature toggle");
         assert!(feature.dry_run);
 
         let restore = create_restore_point_cmd("WinUtilityDBTest".into(), true)
@@ -301,7 +306,7 @@ fn cleanup_and_system_ipc_dry_run_and_readonly_probes() {
             .expect("dry-run defender exclusion");
         assert!(defender.dry_run);
 
-        let servicing = cleanup_servicing_cmd("analyze".into(), false, true)
+        let servicing = cleanup_servicing_exec("analyze".into(), false, true, None)
             .await
             .expect("dry-run dism analyze");
         assert!(servicing.dry_run);

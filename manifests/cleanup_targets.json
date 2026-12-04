@@ -505,10 +505,37 @@
       "patterns": ["Microsoft.OneDrive", "Microsoft.OneDriveSync"],
       "default_selected": false,
       "onedrive_sync_guard": true,
+      "special_removal": "onedrive_win32",
+      "policy_actions": [
+        { "path": "SOFTWARE\\Policies\\Microsoft\\Windows\\OneDrive", "name": "DisableFileSyncNGSC", "dword": 1 }
+      ],
+      "i18n": {
+        "es": { "name": "Microsoft OneDrive (Win32 Completo + Escudo)", "desc": "Desinstala OneDriveSetup.exe Win32 real, desancla del Explorador y bloquea re-sincronización sin tocar tus archivos locales." },
+        "en": { "name": "Microsoft OneDrive (Full Win32 + File Guard)", "desc": "Runs full Win32 OneDriveSetup.exe /uninstall, unpins from Explorer and blocks sync while preserving local user files." }
+      }
+    },
+    {
+      "id": "xbox_apps_optional",
+      "tier": 2,
+      "patterns": ["Microsoft.GamingApp", "Microsoft.XboxApp", "Microsoft.XboxSpeechToTextOverlay", "Microsoft.XboxIdentityProvider"],
+      "default_selected": false,
+      "onedrive_sync_guard": false,
       "policy_actions": [],
       "i18n": {
-        "es": { "name": "Microsoft OneDrive (Con Escudo de Archivos)", "desc": "Se bloquea la eliminación automática si detecta archivos locales sincronizados en %USERPROFILE%\\OneDrive." },
-        "en": { "name": "Microsoft OneDrive (File Guard)", "desc": "Automatic removal is blocked whenever local files exist inside %USERPROFILE%\\OneDrive." }
+        "es": { "name": "Xbox App y Complementos (Protege Game Bar X3D)", "desc": "Elimina la app Xbox/Game Pass si no la usás, preservando intacta Xbox Game Bar cuando hay Ryzen X3D." },
+        "en": { "name": "Xbox App & Extras (Preserves X3D Game Bar)", "desc": "Removes Xbox / Game Pass client apps if unused while protecting Xbox Game Bar on Ryzen X3D." }
+      }
+    },
+    {
+      "id": "oem_social_media_bloat",
+      "tier": 1,
+      "patterns": ["SpotifyAB.SpotifyMusic", "BytedancePte.Ltd.TikTok", "Facebook.InstagramBeta", "Disney.37853FC22B2CE", "AmazonVideo.PrimeVideo"],
+      "default_selected": false,
+      "onedrive_sync_guard": false,
+      "policy_actions": [],
+      "i18n": {
+        "es": { "name": "Apps Promocionales OEM (TikTok / Instagram / Spotify / Prime)", "desc": "Elimina accesos e instaladores patrocinados de Store en equipos nuevos o reinstalados." },
+        "en": { "name": "OEM Promo Apps (TikTok / Instagram / Spotify / Prime)", "desc": "Removes bundled promotional Store stubs on fresh or OEM Windows installs." }
       }
     },
     {
@@ -538,15 +565,32 @@
     {
       "id": "copilot_ai",
       "tier": 3,
-      "patterns": ["Microsoft.Copilot"],
+      "patterns": ["Microsoft.Copilot", "Microsoft.Windows.Ai.Copilot.Provider"],
       "default_selected": false,
       "onedrive_sync_guard": false,
       "policy_actions": [
-        { "path": "SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsCopilot", "name": "TurnOffWindowsCopilot", "dword": 1 }
+        { "path": "SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsCopilot", "name": "TurnOffWindowsCopilot", "dword": 1 },
+        { "path": "SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsAI", "name": "DisableClickToDo", "dword": 1 }
       ],
       "i18n": {
-        "es": { "name": "Windows Copilot (Paquete + Política)", "desc": "Desinstala el paquete AppX de Copilot y aplica TurnOffWindowsCopilot=1 en el registro." },
-        "en": { "name": "Windows Copilot (Package + Policy)", "desc": "Removes Copilot AppX package and writes TurnOffWindowsCopilot=1 policy." }
+        "es": { "name": "Windows Copilot (Paquetes IA + Políticas)", "desc": "Desinstala los paquetes de Copilot y aplica TurnOffWindowsCopilot=1 y DisableClickToDo=1." },
+        "en": { "name": "Windows Copilot (AI Packages + Policies)", "desc": "Removes Copilot packages and enforces TurnOffWindowsCopilot=1 plus DisableClickToDo=1." }
+      }
+    },
+    {
+      "id": "edge_browser_safe",
+      "tier": 3,
+      "patterns": [],
+      "default_selected": false,
+      "onedrive_sync_guard": false,
+      "special_removal": "edge_browser_keep_webview2",
+      "policy_actions": [
+        { "path": "SOFTWARE\\Policies\\Microsoft\\Edge", "name": "StartupBoostEnabled", "dword": 0 },
+        { "path": "SOFTWARE\\Policies\\Microsoft\\Edge", "name": "BackgroundModeEnabled", "dword": 0 }
+      ],
+      "i18n": {
+        "es": { "name": "Microsoft Edge (Solo Navegador — Protege WebView2)", "desc": "Desinstala el navegador Microsoft Edge vía instalador oficial manteniendo 100% intacto Edge WebView2 Runtime." },
+        "en": { "name": "Microsoft Edge Browser (Preserves WebView2)", "desc": "Uninstalls the Microsoft Edge browser via official setup while strictly keeping Edge WebView2 Runtime intact." }
       }
     },
     {

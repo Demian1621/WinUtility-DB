@@ -255,10 +255,11 @@ pub fn repair_commands(repair_id: &str) -> Option<Vec<(&'static str, Vec<&'stati
                 "/f",
             ],
         )]),
-        "hpet_cleanup" => Some(vec![(
-            "bcdedit.exe",
-            vec!["/deletevalue", "useplatformclock"],
-        )]),
+        "hpet_cleanup" => Some(vec![
+            ("bcdedit.exe", vec!["/deletevalue", "useplatformclock"]),
+            ("bcdedit.exe", vec!["/deletevalue", "useplatformtick"]),
+            ("bcdedit.exe", vec!["/deletevalue", "disabledynamictick"]),
+        ]),
         "enable_ssd_trim" => Some(vec![(
             "fsutil.exe",
             vec!["behavior", "set", "DisableDeleteNotify", "0"],
@@ -292,7 +293,15 @@ pub fn run_repair(repair_id: &str, dry_run: bool) -> MaintenanceActionResult {
                 .output()
             {
                 Ok(out) => {
-                    let ok = out.status.success();
+                    let snippet = format_output_snippet(&out.stdout, &out.stderr, 240);
+                    let low = snippet.to_ascii_lowercase();
+                    let already_absent = repair_id == "hpet_cleanup"
+                        && (low.contains("not found")
+                            || low.contains("no se encontr")
+                            || low.contains("no encuentra")
+                            || low.contains("elemento especificado")
+                            || low.contains("specified element"));
+                    let ok = out.status.success() || already_absent;
                     if !ok {
                         all_ok = false;
                     }
@@ -300,7 +309,11 @@ pub fn run_repair(repair_id: &str, dry_run: bool) -> MaintenanceActionResult {
                         "{} -> exit {:?} {}",
                         cmd_line,
                         out.status.code(),
-                        format_output_snippet(&out.stdout, &out.stderr, 240)
+                        if already_absent {
+                            "Already clean (not set in BCD)".to_string()
+                        } else {
+                            snippet
+                        }
                     ));
                 }
                 Err(e) => {
@@ -664,6 +677,98 @@ pub fn probe_ssd_trim_status() -> SsdTrimStatus {
         Err(e) => SsdTrimStatus {
             ntfs_trim_enabled: None,
             refs_trim_enabled: None,
+            raw_output: e.to_string(),
+        },
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BcdTimerStatus {
+    pub use_platform_clock: Option<bool>,
+    pub use_platform_tick: Option<bool>,
+    pub disable_dynamic_tick: Option<bool>,
+    pub hpet_forced: bool,
+    pub requires_elevation: bool,
+    pub raw_output: String,
+}
+
+fn parse_bcd_bool_token(raw_val: &str) -> Option<bool> {
+    let clean = raw_val
+        .trim()
+        .to_ascii_lowercase()
+        .replace(['\u{fffd}', 'í'], "i");
+    match clean.as_str() {
+        "yes" | "true" | "si" | "1" | "on" => Some(true),
+        "no" | "false" | "0" | "off" => Some(false),
+        _ => None,
+    }
+}
+
+/// Parses `bcdedit /enum {current}` output in English or Spanish for timer/HPET overrides.
+pub fn parse_bcdedit_timer_output(raw: &str) -> BcdTimerStatus {
+    let mut use_platform_clock = None;
+    let mut use_platform_tick = None;
+    let mut disable_dynamic_tick = None;
+
+    for line in raw.lines() {
+        let mut parts = line.split_whitespace();
+        let Some(key) = parts.next() else {
+            continue;
+        };
+        let Some(val) = parts.next() else {
+            continue;
+        };
+        let parsed = parse_bcd_bool_token(val);
+        if key.eq_ignore_ascii_case("useplatformclock") {
+            use_platform_clock = parsed;
+        } else if key.eq_ignore_ascii_case("useplatformtick") {
+            use_platform_tick = parsed;
+        } else if key.eq_ignore_ascii_case("disabledynamictick") {
+            disable_dynamic_tick = parsed;
+        }
+    }
+
+    let hpet_forced = use_platform_clock == Some(true)
+        || use_platform_tick == Some(true)
+        || disable_dynamic_tick == Some(true);
+
+    BcdTimerStatus {
+        use_platform_clock,
+        use_platform_tick,
+        disable_dynamic_tick,
+        hpet_forced,
+        requires_elevation: false,
+        raw_output: raw.trim().to_string(),
+    }
+}
+
+pub fn probe_bcd_timer_status() -> BcdTimerStatus {
+    match Command::new("bcdedit.exe")
+        .args(["/enum", "{current}"])
+        .creation_flags(CREATE_NO_WINDOW)
+        .output()
+    {
+        Ok(out) if out.status.success() => {
+            let txt = String::from_utf8_lossy(&out.stdout).to_string();
+            parse_bcdedit_timer_output(&txt)
+        }
+        Ok(out) => {
+            let msg = format_output_snippet(&out.stdout, &out.stderr, 240);
+            BcdTimerStatus {
+                use_platform_clock: None,
+                use_platform_tick: None,
+                disable_dynamic_tick: None,
+                hpet_forced: false,
+                requires_elevation: true,
+                raw_output: msg,
+            }
+        }
+        Err(e) => BcdTimerStatus {
+            use_platform_clock: None,
+            use_platform_tick: None,
+            disable_dynamic_tick: None,
+            hpet_forced: false,
+            requires_elevation: false,
             raw_output: e.to_string(),
         },
     }

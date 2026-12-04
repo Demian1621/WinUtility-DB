@@ -1,7 +1,8 @@
+use crate::commands::{emit_task_progress, TaskProgressEvent};
 use crate::state::AppState;
 use package_hub::{
-    detect_installed_winget_ids, detect_managers, execute_package_batch, AppHubCatalog,
-    PackageActionKind, PackageExecutionResult, PackageManagerKind,
+    detect_installed_winget_ids, detect_managers, execute_package_batch_with_progress,
+    AppHubCatalog, PackageActionKind, PackageExecutionResult, PackageManagerKind,
 };
 use tauri::State;
 
@@ -36,11 +37,28 @@ pub async fn run_package_action_cmd(
     manager: PackageManagerKind,
     action: PackageActionKind,
     dry_run: bool,
+    app: tauri::AppHandle,
     state: State<'_, AppState>,
 ) -> Result<PackageExecutionResult, String> {
     let manifest = state.apps_manifest.clone();
+    let task_kind = format!("package_{:?}", action).to_ascii_lowercase();
     tauri::async_runtime::spawn_blocking(move || {
-        execute_package_batch(&app_ids, manager, action, dry_run, &manifest)
+        execute_package_batch_with_progress(&app_ids, manager, action, dry_run, &manifest, |u| {
+            emit_task_progress(
+                Some(&app),
+                TaskProgressEvent {
+                    task_kind: task_kind.clone(),
+                    current: u.index,
+                    total: u.total,
+                    item_id: u.app_id,
+                    item_label: u.app_name,
+                    phase: u.phase,
+                    success: u.success,
+                    detail: u.detail,
+                    dry_run: u.dry_run,
+                },
+            );
+        })
     })
     .await
     .map_err(|e| e.to_string())

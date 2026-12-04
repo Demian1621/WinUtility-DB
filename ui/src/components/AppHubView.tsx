@@ -14,6 +14,7 @@ import {
   Zap,
 } from "lucide-react";
 import type {
+  ActiveTaskInfo,
   AppEntry,
   AppHubCatalog,
   ExecutionStepLog,
@@ -36,7 +37,8 @@ interface AppHubViewProps {
   dryRun: boolean;
   dict: LocaleDict;
   accentColor: string;
-  onStartTask: (title: string) => void;
+  activeTask?: ActiveTaskInfo | null;
+  onStartTask: (title: string, totalSteps?: number) => void;
   onNotify: (tone: ToastTone, title: string, detail?: string) => void;
   onReportLogs: (logs: ExecutionStepLog[], label?: string) => void;
 }
@@ -125,6 +127,7 @@ export function AppHubView({
   dryRun,
   dict,
   accentColor,
+  activeTask,
   onStartTask,
   onNotify,
   onReportLogs,
@@ -231,6 +234,8 @@ export function AppHubView({
     }
   };
 
+  const appHubRunning = busy || activeTask?.sourceSection === "app_hub";
+
   const runAction = async (ids: string[], action: PackageActionKind) => {
     if (ids.length === 0) return;
     if (!dryRun && catalog && !catalog.managers[manager]) {
@@ -238,7 +243,13 @@ export function AppHubView({
       return;
     }
     setBusy(true);
-    onStartTask(`${tr(dict, "app_hub_ui.running_task")} (${ids.length})`);
+    const titleKey =
+      action === "install"
+        ? "app_hub_ui.running_install"
+        : action === "upgrade"
+        ? "app_hub_ui.running_upgrade"
+        : "app_hub_ui.running_uninstall";
+    onStartTask(`${tr(dict, titleKey)} (${ids.length})`, ids.length);
     try {
       const res = await runPackageAction(ids, manager, action, dryRun);
       onReportLogs(
@@ -415,7 +426,7 @@ export function AppHubView({
         {selectedIds.length > 0 && (
           <div className="flex flex-wrap items-center gap-2">
             <button
-              disabled={busy}
+              disabled={appHubRunning}
               onClick={() => setSelectedIds([])}
               className="px-2.5 py-1.5 rounded-lg border text-xs cursor-pointer disabled:opacity-60"
               style={{ borderColor: "var(--border-subtle)", color: "var(--text-secondary)" }}
@@ -423,34 +434,71 @@ export function AppHubView({
               {tr(dict, "tweaks_ui.select_none")} ({selectedIds.length})
             </button>
             <button
-              disabled={busy}
+              disabled={appHubRunning}
               onClick={() => void runAction(selectedIds, "install")}
               className="px-3.5 py-1.5 rounded-lg text-xs font-semibold text-black flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
               style={{ backgroundColor: accentColor }}
             >
-              {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
+              {appHubRunning ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
               {tr(dict, "app_hub_ui.install_selected")} ({selectedIds.length})
             </button>
             <button
-              disabled={busy}
+              disabled={appHubRunning}
               onClick={() => void runAction(selectedIds, "upgrade")}
               className="px-3 py-1.5 rounded-lg border text-xs flex items-center gap-1 cursor-pointer hover:bg-white/5 disabled:opacity-60"
               style={{ borderColor: accentColor, color: accentColor }}
             >
-              {busy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+              {appHubRunning && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
               {tr(dict, "app_hub_ui.upgrade_selected")}
             </button>
             <button
-              disabled={busy}
+              disabled={appHubRunning}
               onClick={() => void runAction(selectedIds, "uninstall")}
               className="px-3 py-1.5 rounded-lg border border-rose-500/40 text-rose-400 text-xs flex items-center gap-1 cursor-pointer hover:bg-rose-500/10 disabled:opacity-60"
             >
-              {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />}
+              {appHubRunning ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />}
               {tr(dict, "app_hub_ui.uninstall_selected")}
             </button>
           </div>
         )}
       </div>
+
+      {appHubRunning && (
+        <div
+          className="p-3.5 rounded-xl border space-y-2"
+          style={{ backgroundColor: "var(--bg-panel)", borderColor: accentColor }}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="flex items-center gap-2 font-medium min-w-0">
+              <Loader2 className="w-4 h-4 animate-spin shrink-0" style={{ color: accentColor }} />
+              <span className="truncate">{activeTask?.title || tr(dict, "app_hub_ui.running_task")}</span>
+              {activeTask?.currentLabel && (
+                <span className="font-mono-tech truncate" style={{ color: "var(--text-secondary)" }}>
+                  — {activeTask.currentLabel}
+                </span>
+              )}
+            </div>
+            {activeTask && activeTask.total > 0 && (
+              <span className="font-mono-tech text-[11px] shrink-0" style={{ color: accentColor }}>
+                {activeTask.current}/{activeTask.total} ({Math.min(100, Math.round((activeTask.current / activeTask.total) * 100))}%)
+              </span>
+            )}
+          </div>
+          <div className="h-1.5 w-full rounded-full bg-white/10 overflow-hidden">
+            {activeTask && activeTask.total > 0 ? (
+              <div
+                className="h-full transition-all duration-300 ease-out"
+                style={{
+                  width: `${Math.min(100, Math.max(5, Math.round((activeTask.current / activeTask.total) * 100)))}%`,
+                  backgroundColor: accentColor,
+                }}
+              />
+            ) : (
+              <div className="h-full progress-indeterminate-bar" style={{ backgroundColor: accentColor }} />
+            )}
+          </div>
+        </div>
+      )}
 
       {/* TAB 1: Clean App Catalog */}
       {activeTab === "catalog" && (
@@ -729,6 +777,7 @@ export function AppHubView({
                 dict={dict}
                 accentColor={accentColor}
                 onTogglePack={handleTogglePack}
+                onToggleSingleApp={toggleId}
               />
             ))}
           </div>

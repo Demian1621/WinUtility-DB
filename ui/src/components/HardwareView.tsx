@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Check, Cpu, Info, Laptop, Loader2, ShieldAlert, Sliders, Sparkles } from "lucide-react";
 import type {
   AutoSwitchConfig,
+  BcdTimerStatus,
   DisplayTimeoutStatus,
   EnrichedPowerPlan,
   EvaluatedTweak,
@@ -27,6 +28,8 @@ import {
   powerGetStatus,
   powerRollback,
   powerSetAutoSwitch,
+  probeBcdTimer,
+  runRepair,
   setAmdUlpsTask,
   setCpuBoostMode,
   setGpuPreference,
@@ -101,6 +104,8 @@ export function HardwareView({
   const [displayTimeout, setDisplayTimeout] = useState<DisplayTimeoutStatus | null>(null);
   const [busyOled, setBusyOled] = useState(false);
   const [busyUlpsTask, setBusyUlpsTask] = useState(false);
+  const [bcdTimer, setBcdTimer] = useState<BcdTimerStatus | null>(null);
+  const [busyHpetClean, setBusyHpetClean] = useState(false);
 
   const loadPowerStatus = useCallback(() => {
     setLoadingPower(true);
@@ -134,7 +139,35 @@ export function HardwareView({
     listGpuPreferences().then(setGpuPrefs).catch(() => {});
     getSvchostSplitStatus().then(setSvchostStatus).catch(() => {});
     getDisplayTimeout().then(setDisplayTimeout).catch(() => {});
+    probeBcdTimer().then(setBcdTimer).catch(() => {});
   }, [dict, onNotify, loadPowerStatus]);
+
+  const handleCleanBcdHpet = async () => {
+    setBusyHpetClean(true);
+    onStartTask(tr(dict, "hardware_ui.hpet_title"));
+    try {
+      const res = await runRepair("hpet_cleanup", dryRun);
+      onReportLogs(
+        res.logs.map((l) => ({
+          tweak_id: "hpet_cleanup",
+          action_summary: l,
+          success: res.success,
+          dry_run: res.dry_run,
+        })),
+        false,
+        null
+      );
+      if (!dryRun) setBcdTimer(await probeBcdTimer());
+    } catch (err) {
+      onReportLogs(
+        [{ tweak_id: "hpet_cleanup", action_summary: String(err), success: false, dry_run: dryRun }],
+        false,
+        null
+      );
+    } finally {
+      setBusyHpetClean(false);
+    }
+  };
 
   const hasAmdGpu = system.graphics.adapters.some((g) => g.vendor === "amd");
   const hasAmdIgpu = system.graphics.adapters.some((g) => g.vendor === "amd" && g.is_integrated);
@@ -533,6 +566,9 @@ export function HardwareView({
         hasIntelArc={hasIntelArc}
         busyUlpsTask={busyUlpsTask}
         onToggleUlpsTask={(en) => void handleUlpsTask(en)}
+        bcdTimer={bcdTimer}
+        busyHpetClean={busyHpetClean}
+        onCleanBcdHpet={() => void handleCleanBcdHpet()}
         dict={dict}
       />
 

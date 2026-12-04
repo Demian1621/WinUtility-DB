@@ -21,6 +21,7 @@ import {
   X,
 } from "lucide-react";
 import type {
+  ActiveTaskInfo,
   AppxScanResult,
   CleanupExecutionReport,
   CleanupScanResult,
@@ -50,7 +51,8 @@ interface CleanupDebloatViewProps {
   dryRun: boolean;
   dict: LocaleDict;
   accentColor: string;
-  onStartTask: (title: string) => void;
+  activeTask?: ActiveTaskInfo | null;
+  onStartTask: (title: string, totalSteps?: number) => void;
   onNotify: (tone: ToastTone, title: string, detail?: string) => void;
   onReportLogs: (logs: ExecutionStepLog[]) => void;
 }
@@ -71,6 +73,7 @@ export function CleanupDebloatView({
   dryRun,
   dict,
   accentColor,
+  activeTask,
   onStartTask,
   onNotify,
   onReportLogs,
@@ -173,10 +176,16 @@ export function CleanupDebloatView({
     );
   };
 
+  const cleanupTaskRunning =
+    executingClean ||
+    removingAppx ||
+    busyServicing !== null ||
+    activeTask?.sourceSection === "cleanup";
+
   const handleExecuteCleanup = async () => {
     setConfirmCleanModal(false);
     setExecutingClean(true);
-    onStartTask(tr(dict, "cleanup_ui.title"));
+    onStartTask(`${tr(dict, "cleanup_ui.cleaning_btn")} (${selectedTargets.length})`, selectedTargets.length);
     try {
       const rep = await cleanupExecute(selectedTargets, dryRun, scheduleReboot);
       setLastReport(rep);
@@ -199,7 +208,10 @@ export function CleanupDebloatView({
   const handleRemoveAppx = async () => {
     if (selectedAppx.length === 0) return;
     setRemovingAppx(true);
-    onStartTask(tr(dict, "cleanup_ui.tab_debloat"));
+    onStartTask(
+      `${tr(dict, "cleanup_ui.appx_removing_btn")} (${selectedAppx.length})`,
+      selectedAppx.length
+    );
     try {
       const rep = await cleanupRemoveAppx(selectedAppx, allowOneDriveFiles, dryRun);
       setLastReport(rep);
@@ -224,7 +236,7 @@ export function CleanupDebloatView({
 
   const handleServicing = async (actionId: string, confirmDestructive: boolean) => {
     setBusyServicing(actionId);
-    onStartTask(`Servicing: ${actionId}`);
+    onStartTask(`Servicing: ${actionId}`, 1);
     try {
       const res = await cleanupServicing(actionId, confirmDestructive, dryRun);
       onReportLogs([
@@ -246,14 +258,34 @@ export function CleanupDebloatView({
   };
 
   const handleOrphanAction = async (path: string, action: "open" | "recycle") => {
+    if (action === "recycle") {
+      onStartTask(tr(dict, "cleanup_ui.send_recycle_btn"), 1);
+    }
     try {
       const res = await cleanupOrphanAction(path, action, action === "open" ? false : dryRun);
-      onNotify(res.success ? "success" : "error", res.summary);
+      if (action === "recycle") {
+        onReportLogs([
+          {
+            tweak_id: "orphan_recycle",
+            action_summary: `${res.summary} ${res.detail}`.trim(),
+            success: res.success,
+            dry_run: res.dry_run,
+          },
+        ]);
+      } else {
+        onNotify(res.success ? "success" : "error", res.summary);
+      }
       if (action === "recycle" && !dryRun) {
         setOrphansRes(await cleanupScanOrphans());
       }
     } catch (err) {
-      onNotify("error", tr(dict, "toasts.apply_err"), String(err));
+      if (action === "recycle") {
+        onReportLogs([
+          { tweak_id: "orphan_recycle", action_summary: String(err), success: false, dry_run: dryRun },
+        ]);
+      } else {
+        onNotify("error", tr(dict, "toasts.apply_err"), String(err));
+      }
     }
   };
 
@@ -473,6 +505,44 @@ export function CleanupDebloatView({
         })}
       </div>
 
+      {/* Live Task Progress Banner across all Cleanup/Debloat sub-tabs */}
+      {cleanupTaskRunning && (
+        <div
+          className="p-3.5 rounded-xl border space-y-2"
+          style={{ backgroundColor: "var(--bg-panel)", borderColor: accentColor }}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="flex items-center gap-2 font-medium min-w-0">
+              <Loader2 className="w-4 h-4 animate-spin shrink-0" style={{ color: accentColor }} />
+              <span className="truncate">{activeTask?.title || tr(dict, "cleanup_ui.appx_removing_btn")}</span>
+              {activeTask?.currentLabel && (
+                <span className="font-mono-tech truncate" style={{ color: "var(--text-secondary)" }}>
+                  — {activeTask.currentLabel}
+                </span>
+              )}
+            </div>
+            {activeTask && activeTask.total > 0 && (
+              <span className="font-mono-tech text-[11px] shrink-0" style={{ color: accentColor }}>
+                {activeTask.current}/{activeTask.total} ({Math.min(100, Math.round((activeTask.current / activeTask.total) * 100))}%)
+              </span>
+            )}
+          </div>
+          <div className="h-1.5 w-full rounded-full bg-white/10 overflow-hidden">
+            {activeTask && activeTask.total > 0 ? (
+              <div
+                className="h-full transition-all duration-300 ease-out"
+                style={{
+                  width: `${Math.min(100, Math.max(5, Math.round((activeTask.current / activeTask.total) * 100)))}%`,
+                  backgroundColor: accentColor,
+                }}
+              />
+            ) : (
+              <div className="h-full progress-indeterminate-bar" style={{ backgroundColor: accentColor }} />
+            )}
+          </div>
+        </div>
+      )}
+
       {/* Sub-view 1: Scanner */}
       {subTab === "scanner" && (
         <div className="space-y-5">
@@ -553,13 +623,15 @@ export function CleanupDebloatView({
             </label>
 
             <button
-              disabled={removingAppx || selectedAppx.length === 0}
+              disabled={cleanupTaskRunning || selectedAppx.length === 0}
               onClick={() => void handleRemoveAppx()}
               className="px-4 py-2 rounded-xl text-xs font-semibold text-black flex items-center gap-2 cursor-pointer disabled:opacity-50"
               style={{ backgroundColor: accentColor }}
             >
-              {removingAppx ? <Loader2 className="w-4 h-4 animate-spin" /> : <PackageMinus className="w-4 h-4" />}
-              {tr(dict, "cleanup_ui.appx_remove_btn")} ({selectedAppx.length})
+              {cleanupTaskRunning ? <Loader2 className="w-4 h-4 animate-spin" /> : <PackageMinus className="w-4 h-4" />}
+              {cleanupTaskRunning
+                ? tr(dict, "cleanup_ui.appx_removing_btn")
+                : `${tr(dict, "cleanup_ui.appx_remove_btn")} (${selectedAppx.length})`}
             </button>
           </div>
 
@@ -651,6 +723,11 @@ export function CleanupDebloatView({
                           {locked && (
                             <div className="text-[10px] text-amber-400 font-mono-tech">
                               {tr(dict, "cleanup_ui.appx_blocked_onedrive")}
+                            </div>
+                          )}
+                          {item.id === "edge_browser_safe" && item.installed && appxRes?.has_alternative_browser === false && (
+                            <div className="text-[10px] text-amber-400 font-mono-tech">
+                              {tr(dict, "cleanup_ui.edge_no_alt_browser_warn")}
                             </div>
                           )}
                         </div>

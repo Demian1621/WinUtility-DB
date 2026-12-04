@@ -75,6 +75,17 @@ pub struct CleanupExecutionReport {
     pub steps: Vec<CleanupExecutionStep>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CleanupProgress {
+    pub index: usize,
+    pub total: usize,
+    pub target_id: String,
+    pub phase: String,
+    pub success: Option<bool>,
+    pub detail: String,
+    pub dry_run: bool,
+}
+
 fn thumbnail_filter(path: &Path) -> bool {
     path.file_name()
         .and_then(|n| n.to_str())
@@ -489,14 +500,40 @@ pub fn execute_cleanup(
     system: &SystemProfile,
     service_backend: &dyn ServiceControlBackend,
 ) -> Result<CleanupExecutionReport, String> {
+    execute_cleanup_with_progress(target_ids, options, system, service_backend, |_| {})
+}
+
+pub fn execute_cleanup_with_progress<F>(
+    target_ids: &[String],
+    options: CleanupExecutionOptions,
+    system: &SystemProfile,
+    service_backend: &dyn ServiceControlBackend,
+    mut on_progress: F,
+) -> Result<CleanupExecutionReport, String>
+where
+    F: FnMut(CleanupProgress),
+{
     let manifest = load_embedded_cleanup_manifest().map_err(|e| e.to_string())?;
     let running_browsers = detect_running_browsers();
     let running_heavy_apps = detect_running_heavy_apps();
     let reboot_pending = is_windows_update_reboot_pending();
     let mut steps = Vec::new();
+    let total = target_ids.len();
 
-    for id in target_ids {
+    for (idx, id) in target_ids.iter().enumerate() {
+        let index = idx + 1;
+        on_progress(CleanupProgress {
+            index,
+            total,
+            target_id: id.clone(),
+            phase: "starting".into(),
+            success: None,
+            detail: format!("Cleaning {} ({}/{})", id, index, total),
+            dry_run: options.dry_run,
+        });
+
         let Some(def) = manifest.targets.iter().find(|t| &t.id == id) else {
+            let detail = format!("Unknown cleanup target '{}'", id);
             steps.push(CleanupExecutionStep {
                 target_id: id.clone(),
                 dry_run: options.dry_run,
@@ -506,7 +543,16 @@ pub fn execute_cleanup(
                 skipped_locked: 0,
                 skipped_recent: 0,
                 scheduled_reboot: 0,
-                detail: format!("Unknown cleanup target '{}'", id),
+                detail: detail.clone(),
+            });
+            on_progress(CleanupProgress {
+                index,
+                total,
+                target_id: id.clone(),
+                phase: "done".into(),
+                success: Some(false),
+                detail,
+                dry_run: options.dry_run,
             });
             continue;
         };
@@ -741,25 +787,36 @@ pub fn execute_cleanup(
         } else {
             format!(" | Running browsers skipped: {}", skipped_running.join(", "))
         };
+        let step_ok = agg.errors == 0;
+        let step_detail = format!(
+            "{}{} files ({:.2} MB), {} locked, {} recent, {} reboot-queued{}",
+            prefix,
+            agg.files_deleted,
+            agg.bytes_freed as f64 / (1024.0 * 1024.0),
+            agg.skipped_locked,
+            agg.skipped_recent,
+            agg.scheduled_reboot,
+            extra_skip
+        );
         steps.push(CleanupExecutionStep {
             target_id: id.clone(),
             dry_run: options.dry_run,
-            success: agg.errors == 0,
+            success: step_ok,
             bytes_freed: agg.bytes_freed,
             files_deleted: agg.files_deleted,
             skipped_locked: agg.skipped_locked,
             skipped_recent: agg.skipped_recent,
             scheduled_reboot: agg.scheduled_reboot,
-            detail: format!(
-                "{}{} files ({:.2} MB), {} locked, {} recent, {} reboot-queued{}",
-                prefix,
-                agg.files_deleted,
-                agg.bytes_freed as f64 / (1024.0 * 1024.0),
-                agg.skipped_locked,
-                agg.skipped_recent,
-                agg.scheduled_reboot,
-                extra_skip
-            ),
+            detail: step_detail.clone(),
+        });
+        on_progress(CleanupProgress {
+            index,
+            total,
+            target_id: id.clone(),
+            phase: "done".into(),
+            success: Some(step_ok),
+            detail: step_detail,
+            dry_run: options.dry_run,
         });
     }
 

@@ -82,6 +82,10 @@
           "patterns": { "type": "array", "items": { "type": "string" } },
           "default_selected": { "type": "boolean" },
           "onedrive_sync_guard": { "type": "boolean" },
+          "special_removal": {
+            "type": ["string", "null"],
+            "enum": ["onedrive_win32", "edge_browser_keep_webview2", null]
+          },
           "policy_actions": {
             "type": "array",
             "items": {

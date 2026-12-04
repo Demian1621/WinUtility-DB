@@ -17,6 +17,7 @@ import { tr, type LocaleDict } from "../lib/i18n";
 interface SidebarProps {
   active: NavSection;
   onSelect: (section: NavSection) => void;
+  activeTaskSection?: NavSection | null;
   dict: LocaleDict;
   accentColor: string;
 }
@@ -33,7 +34,7 @@ const NAV_ITEMS: { id: NavSection; icon: typeof LayoutDashboard; phase?: string 
   { id: "rollback", icon: History },
 ];
 
-export function Sidebar({ active, onSelect, dict, accentColor }: SidebarProps) {
+export function Sidebar({ active, onSelect, activeTaskSection, dict, accentColor }: SidebarProps) {
   return (
     <aside
       className="w-60 shrink-0 h-full flex flex-col border-r"
@@ -106,6 +107,12 @@ export function Sidebar({ active, onSelect, dict, accentColor }: SidebarProps) {
               <span className="relative z-10 flex-1 truncate">
                 {tr(dict, `nav.${item.id}`, item.id)}
               </span>
+              {activeTaskSection === item.id && (
+                <span
+                  className="relative z-10 w-2 h-2 rounded-full animate-pulse shrink-0"
+                  style={{ backgroundColor: accentColor }}
+                />
+              )}
               {item.phase && (
                 <span
                   className="relative z-10 text-[10px] font-mono-tech px-1.5 py-0.5 rounded border"

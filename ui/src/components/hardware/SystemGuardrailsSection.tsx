@@ -1,5 +1,5 @@
-import { BatteryCharging, Clock, Info, Layers, Loader2, Monitor, Zap } from "lucide-react";
-import type { DisplayTimeoutStatus, SvcHostSplitStatus, SystemProfile } from "../../types/winutility";
+import { BatteryCharging, Clock, Gauge, Info, Layers, Loader2, Monitor, Zap } from "lucide-react";
+import type { BcdTimerStatus, DisplayTimeoutStatus, SvcHostSplitStatus, SystemProfile } from "../../types/winutility";
 import { tr, type LocaleDict } from "../../lib/i18n";
 
 interface SystemGuardrailsSectionProps {
@@ -16,6 +16,9 @@ interface SystemGuardrailsSectionProps {
   hasIntelArc: boolean;
   busyUlpsTask: boolean;
   onToggleUlpsTask: (enable: boolean) => void;
+  bcdTimer: BcdTimerStatus | null;
+  busyHpetClean: boolean;
+  onCleanBcdHpet: () => void;
   dict: LocaleDict;
 }
 
@@ -33,6 +36,9 @@ export function SystemGuardrailsSection({
   hasIntelArc,
   busyUlpsTask,
   onToggleUlpsTask,
+  bcdTimer,
+  busyHpetClean,
+  onCleanBcdHpet,
   dict,
 }: SystemGuardrailsSectionProps) {
   return (
@@ -164,6 +170,62 @@ export function SystemGuardrailsSection({
               {tr(dict, "hardware_ui.svchost_restore_btn")}
             </button>
           </div>
+        </div>
+      </div>
+
+      {/* HPET / Invariant TSC BCD Clock Card */}
+      <div
+        className="p-4 rounded-xl border space-y-3"
+        style={{
+          backgroundColor: "var(--bg-panel)",
+          borderColor: bcdTimer?.hpet_forced ? "rgba(245,158,11,0.55)" : "var(--border-subtle)",
+        }}
+      >
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <div className="text-sm font-semibold flex items-center gap-2">
+              <Gauge className="w-4 h-4 text-cyan-400" />
+              {tr(dict, "hardware_ui.hpet_title")}
+            </div>
+            <p className="text-xs mt-0.5 leading-relaxed" style={{ color: "var(--text-secondary)" }}>
+              {tr(dict, "hardware_ui.hpet_desc")}
+            </p>
+          </div>
+          {bcdTimer && (
+            <span
+              className={`text-[10px] font-mono-tech px-2 py-0.5 rounded-full shrink-0 border ${
+                bcdTimer.requires_elevation
+                  ? "bg-slate-500/15 text-slate-300 border-slate-500/35"
+                  : bcdTimer.hpet_forced
+                  ? "bg-amber-500/15 text-amber-300 border-amber-500/40"
+                  : "bg-emerald-500/15 text-emerald-300 border-emerald-500/35"
+              }`}
+            >
+              {bcdTimer.requires_elevation
+                ? tr(dict, "hardware_ui.hpet_admin_badge")
+                : bcdTimer.hpet_forced
+                ? tr(dict, "hardware_ui.hpet_forced_badge")
+                : tr(dict, "hardware_ui.hpet_clean_badge")}
+            </span>
+          )}
+        </div>
+        {bcdTimer && !bcdTimer.requires_elevation && (
+          <div className="flex flex-wrap gap-3 text-[11px] font-mono-tech" style={{ color: "var(--text-secondary)" }}>
+            <span>useplatformclock: {bcdTimer.use_platform_clock === null ? "Unset (TSC)" : String(bcdTimer.use_platform_clock)}</span>
+            <span>• useplatformtick: {bcdTimer.use_platform_tick === null ? "Unset" : String(bcdTimer.use_platform_tick)}</span>
+            <span>• disabledynamictick: {bcdTimer.disable_dynamic_tick === null ? "Unset" : String(bcdTimer.disable_dynamic_tick)}</span>
+          </div>
+        )}
+        <div className="flex justify-end">
+          <button
+            disabled={busyHpetClean}
+            onClick={onCleanBcdHpet}
+            className="px-3.5 py-1.5 rounded-lg border text-xs font-medium flex items-center gap-1.5 cursor-pointer hover:bg-white/5 disabled:opacity-60"
+            style={{ borderColor: bcdTimer?.hpet_forced ? "#F59E0B" : gpuAccent, color: bcdTimer?.hpet_forced ? "#FBBF24" : gpuAccent }}
+          >
+            {busyHpetClean && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+            {tr(dict, "hardware_ui.hpet_clean_btn")}
+          </button>
         </div>
       </div>
 

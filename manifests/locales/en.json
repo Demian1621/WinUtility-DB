@@ -98,6 +98,8 @@
     "drawer_services": "Temporarily stopped services (RAII Drop)",
     "appx_scan_btn": "Re-scan AppX",
     "appx_remove_btn": "Uninstall Selected AppX",
+    "appx_removing_btn": "Uninstalling packages...",
+    "edge_no_alt_browser_warn": "Note: no alternative browser detected yet. WebView2 remains intact.",
     "appx_tier1": "Tier 1 — Safe Bloatware",
     "appx_tier2": "Tier 2 — Optional Apps",
     "appx_tier3": "Tier 3 — Win11 AI & Ads Suite",
@@ -251,7 +253,13 @@
     "vendor_uma_title": "AMD APU Guidance — UMA Frame Buffer",
     "vendor_uma_desc": "On modern Ryzen APUs, keeping UMA Frame Buffer set to Auto (512 MB–2 GB) lets Windows allocate shared graphics memory dynamically without wasting system RAM.",
     "vendor_deeplink_title": "Intel Arc / ReBAR / Deep Link",
-    "vendor_deeplink_desc": "For optimal Intel Arc throughput, keep Resizable BAR enabled in BIOS/UEFI, preserve PCIe ASPM L1 and keep Intel Graphics & Thread Director drivers current."
+    "vendor_deeplink_desc": "For optimal Intel Arc throughput, keep Resizable BAR enabled in BIOS/UEFI, preserve PCIe ASPM L1 and keep Intel Graphics & Thread Director drivers current.",
+    "hpet_title": "System Clock / HPET (Invariant TSC)",
+    "hpet_desc": "Forcing HPET (useplatformclock=Yes) introduces synthetic DPC latency and FPS drops. Leaving timer overrides unset lets Windows use the native CPU Invariant TSC.",
+    "hpet_clean_badge": "Optimal Native TSC (HPET OFF)",
+    "hpet_forced_badge": "Forced HPET / Timer Override Detected",
+    "hpet_admin_badge": "Admin Required to Read BCD",
+    "hpet_clean_btn": "Clear Forced HPET / Restore TSC"
   },
   "app_hub_ui": {
     "title": "App Hub — Unified Package Manager",
@@ -261,7 +269,7 @@
     "packs_title": "1-Click Quick Install Packs",
     "packs_general_title": "User Profile Packs (Lite · Base · Full)",
     "packs_gamer_title": "Gamer Packs by Playstyle (Lite · Base · Full)",
-    "packs_gamer_subtitle": "Choose by gaming ecosystem (includes Riot Client + Vanguard in LATAM/NA/EU and DirectX/VC++ runtimes).",
+    "packs_gamer_subtitle": "One pack per game/ecosystem: Lite installs only the launcher + Microsoft runtimes (DirectX / VC++). Expand any pack to toggle individual apps (other Riot regions are in Catalog).",
     "tier_lite": "Lite",
     "tier_base": "Base",
     "tier_full": "Full",
@@ -294,6 +302,9 @@
     "retry": "Retry",
     "manager_missing": "Selected package manager is not installed on this PC.",
     "running_task": "Running package batch...",
+    "running_install": "Installing applications...",
+    "running_upgrade": "Upgrading applications...",
+    "running_uninstall": "Uninstalling applications...",
     "install_selected": "Install",
     "upgrade_selected": "Upgrade",
     "uninstall_selected": "Uninstall",
@@ -498,6 +509,8 @@
     "done_with_errors": "Finished with errors or insufficient privileges",
     "undo_now": "Undo Now",
     "toggle_logs": "Technical Console",
+    "view_running_module": "View module",
+    "waiting_first_step": "Waiting for Windows engine step output...",
     "close": "Close"
   },
   "errors": {
@@ -889,6 +902,66 @@
       "simple": "Applies the safe PSR disable bit on FeatureTestControl to prevent desktop micro-stuttering on Intel integrated graphics.",
       "tradeoffs": "May slightly reduce idle battery life; requires reboot.",
       "risk_badge": "Low"
+    },
+    "background_apps_disable": {
+      "title": "Block Background Store / UWP Apps",
+      "simple": "Prevents UWP Microsoft Store apps from waking up and consuming RAM, CPU and battery in the background.",
+      "tradeoffs": "Notifications from closed UWP apps (Mail, Alarms) may pause until launched.",
+      "risk_badge": "Low"
+    },
+    "lockscreen_start_ads_disable": {
+      "title": "Remove Lockscreen & Start Promo Ads",
+      "simple": "Disables ContentDeliveryManager promo tiles, tips and lockscreen Spotlight overlays.",
+      "tradeoffs": "None.",
+      "risk_badge": "None"
+    },
+    "cortana_policy_disable": {
+      "title": "Disable Cortana & Cloud Search Policies",
+      "simple": "Blocks Cortana assistant, cloud results and web fallback queries in Windows Search via official policies.",
+      "tradeoffs": "Windows Search operates strictly offline/local.",
+      "risk_badge": "None"
+    },
+    "wer_feedback_telemetry_off": {
+      "title": "Disable WER, Feedback Prompts & Tailored Experiences",
+      "simple": "Turns off Windows Error Reporting, feedback popups and diagnostic-based tailored experiences.",
+      "tradeoffs": "Automatic WER crash uploads and feedback nags are disabled.",
+      "risk_badge": "None"
+    },
+    "clipboard_cloud_sync_off": {
+      "title": "Disable Clipboard Cloud Sync",
+      "simple": "Keeps local Clipboard History (Win+V) enabled while blocking cross-device cloud upload and activity sync.",
+      "tradeoffs": "Clipboard items will not sync across separate Windows PCs.",
+      "risk_badge": "None"
+    },
+    "fast_startup_disable": {
+      "title": "Disable Fast Startup (Hiberboot)",
+      "simple": "Sets HiberbootEnabled=0 so Shut Down performs a true clean kernel shutdown without disabling full Hibernation.",
+      "tradeoffs": "Cold boot may take 1–3s longer on HDDs; prevents stale driver states and dual-boot corruption.",
+      "risk_badge": "Low"
+    },
+    "fullscreen_optimizations_off": {
+      "title": "Disable Fullscreen Optimizations (FSE)",
+      "simple": "Configures GameConfigStore to honor true Exclusive Fullscreen in legacy DX9/DX11 games.",
+      "tradeoffs": "Alt+Tab may feel slightly slower in older fullscreen-exclusive titles.",
+      "risk_badge": "Low"
+    },
+    "ui_snappy_menus": {
+      "title": "Snappy Desktop Menus (MenuShowDelay = 50ms)",
+      "simple": "Reduces the default 400 ms hover delay when expanding classic shell menus.",
+      "tradeoffs": "None.",
+      "risk_badge": "None"
+    },
+    "taskbar_clutter_cleanup": {
+      "title": "Clean Extra Taskbar Clutter Buttons",
+      "simple": "Hides Task View, Meet Now / Chat and dynamic search highlights from the taskbar.",
+      "tradeoffs": "Win+Tab remains available whenever you want Task View.",
+      "risk_badge": "None"
+    },
+    "autoplay_remote_assist_off": {
+      "title": "Disable AutoPlay & Remote Assistance",
+      "simple": "Stops automatic execution prompts when plugging USB drives and blocks incoming Remote Assistance invitations.",
+      "tradeoffs": "Open USB drives/DVDs manually from File Explorer.",
+      "risk_badge": "None"
     }
   }
 }

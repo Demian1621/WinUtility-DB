@@ -5,6 +5,7 @@ import type {
   AppxScanResult,
   AutoSwitchConfig,
   BatchRollbackResult,
+  BcdTimerStatus,
   BootstrapPayload,
   CleanupExecutionReport,
   CleanupProfilePreset,
@@ -497,6 +498,11 @@ export async function previewTweakDiff(tweakIds: string[]): Promise<TweakDiffPre
 export async function probeSsdTrim(): Promise<SsdTrimStatus> {
   assertTauri();
   return invoke<SsdTrimStatus>("probe_ssd_trim_cmd");
+}
+
+export async function probeBcdTimer(): Promise<BcdTimerStatus> {
+  assertTauri();
+  return invoke<BcdTimerStatus>("probe_bcd_timer_cmd");
 }
 
 export async function listDefenderExclusions(): Promise<string[]> {

@@ -98,6 +98,8 @@
     "drawer_services": "Servicios pausados temporalmente (RAII Drop)",
     "appx_scan_btn": "Re-escanear AppX",
     "appx_remove_btn": "Desinstalar Selección AppX",
+    "appx_removing_btn": "Desinstalando paquetes...",
+    "edge_no_alt_browser_warn": "Aviso: no se detectó otro navegador instalado. WebView2 sigue intacto.",
     "appx_tier1": "Tier 1 — Bloatware Seguro",
     "appx_tier2": "Tier 2 — Apps Opcionales",
     "appx_tier3": "Tier 3 — Suite IA y Publicidad Win11",
@@ -251,7 +253,13 @@
     "vendor_uma_title": "Guía AMD APU — Buffer UMA (VRAM Compartida)",
     "vendor_uma_desc": "En APUs Ryzen modernas, dejar UMA Frame Buffer en Auto (512 MB–2 GB) permite que Windows asigne RAM compartida dinámicamente sin desperdiciar memoria del sistema.",
     "vendor_deeplink_title": "Intel Arc / ReBAR / Deep Link",
-    "vendor_deeplink_desc": "Para máximo rendimiento con Intel Arc, mantené Resizable BAR activo en BIOS/UEFI, ASPM L1 en Energía y los drivers Intel Graphics / Thread Director actualizados."
+    "vendor_deeplink_desc": "Para máximo rendimiento con Intel Arc, mantené Resizable BAR activo en BIOS/UEFI, ASPM L1 en Energía y los drivers Intel Graphics / Thread Director actualizados.",
+    "hpet_title": "Reloj del Sistema / HPET (Invariant TSC)",
+    "hpet_desc": "Forzar HPET (useplatformclock=Yes) genera cuellos de botella y más latencia DPC. Dejar los valores eliminados permite a Windows usar el contador nativo Invariant TSC de la CPU.",
+    "hpet_clean_badge": "TSC Nativo Óptimo (HPET OFF)",
+    "hpet_forced_badge": "HPET / Timer Forzado Detectado",
+    "hpet_admin_badge": "Requiere Admin para leer BCD",
+    "hpet_clean_btn": "Limpiar HPET Forzado / Restaurar TSC"
   },
   "app_hub_ui": {
     "title": "App Hub — Gestor Unificado de Aplicaciones",
@@ -261,7 +269,7 @@
     "packs_title": "Packs de Instalación Rápida (1 Clic)",
     "packs_general_title": "Packs por Perfil de Uso (Lite · Base · Full)",
     "packs_gamer_title": "Packs Gamer por Estilo de Juego (Lite · Base · Full)",
-    "packs_gamer_subtitle": "Elegí según tu ecosistema de juegos (incluye Riot Client + Vanguard en LAS/LAN/NA/EUW y runtimes DirectX/VC++).",
+    "packs_gamer_subtitle": "Un pack por juego o ecosistema: en Lite instala solo el launcher + runtimes Microsoft (DirectX / VC++). Desplegá cualquier pack para destildar apps individuales (otras regiones Riot están en Catálogo).",
     "tier_lite": "Lite",
     "tier_base": "Base",
     "tier_full": "Full",
@@ -294,6 +302,9 @@
     "retry": "Reintentar",
     "manager_missing": "El gestor seleccionado no está instalado en este equipo.",
     "running_task": "Ejecutando lote de paquetes...",
+    "running_install": "Instalando aplicaciones...",
+    "running_upgrade": "Actualizando aplicaciones...",
+    "running_uninstall": "Desinstalando aplicaciones...",
     "install_selected": "Instalar",
     "upgrade_selected": "Actualizar",
     "uninstall_selected": "Desinstalar",
@@ -498,6 +509,8 @@
     "done_with_errors": "Finalizado con errores o permisos insuficientes",
     "undo_now": "Deshacer ahora",
     "toggle_logs": "Consola Técnica",
+    "view_running_module": "Ver módulo",
+    "waiting_first_step": "Esperando respuesta del motor de Windows...",
     "close": "Cerrar"
   },
   "errors": {
@@ -889,6 +902,66 @@
       "simple": "Aplica el bit seguro de desactivación de PSR en FeatureTestControl para corregir micro-stuttering en escritorio con iGPU Intel.",
       "tradeoffs": "Puede consumir algo más de batería en reposo; requiere reiniciar.",
       "risk_badge": "Bajo"
+    },
+    "background_apps_disable": {
+      "title": "Bloquear Apps UWP en Segundo Plano",
+      "simple": "Impide que aplicaciones UWP de Microsoft Store consuman RAM, CPU y batería en segundo plano cuando no están abiertas.",
+      "tradeoffs": "Notificaciones de apps UWP cerradas (como Correo/Alarmas) pueden pausarse hasta abrir la app.",
+      "risk_badge": "Bajo"
+    },
+    "lockscreen_start_ads_disable": {
+      "title": "Quitar Publicidad y Tips en Lockscreen e Inicio",
+      "simple": "Desactiva banners promocionales, sugerencias de ContentDeliveryManager y anuncios en la pantalla de bloqueo y menú Inicio.",
+      "tradeoffs": "Ninguno.",
+      "risk_badge": "Nulo"
+    },
+    "cortana_policy_disable": {
+      "title": "Desactivar Políticas de Cortana y Búsqueda Cloud",
+      "simple": "Deshabilita Cortana, búsqueda web y respuestas en la nube en Windows Search mediante políticas oficiales.",
+      "tradeoffs": "La búsqueda de Windows opera exclusivamente en modo local.",
+      "risk_badge": "Nulo"
+    },
+    "wer_feedback_telemetry_off": {
+      "title": "Desactivar Reportes WER, Feedback y Experiencias",
+      "simple": "Apaga Windows Error Reporting, avisos de comentarios y experiencias personalizadas basadas en datos diagnósticos.",
+      "tradeoffs": "No se generarán volcados automáticos de WER ni encuestas de Microsoft.",
+      "risk_badge": "Nulo"
+    },
+    "clipboard_cloud_sync_off": {
+      "title": "Desactivar Sincronización Cloud del Portapapeles",
+      "simple": "Mantiene activo el historial local (Win+V) pero bloquea subir tu portapapeles o historial de actividad a la nube de Microsoft.",
+      "tradeoffs": "No sincronizará texto copiado entre distintas PCs con tu cuenta Microsoft.",
+      "risk_badge": "Nulo"
+    },
+    "fast_startup_disable": {
+      "title": "Desactivar Inicio Rápido (Fast Startup / Hiberboot)",
+      "simple": "Apaga HiberbootEnabled para que 'Apagar' realice un apagado real limpio del kernel sin apagar Hibernación completa.",
+      "tradeoffs": "El arranque en frío puede demorar 1–3 segundos más en HDD; evita drivers atascados y corrupción dual-boot.",
+      "risk_badge": "Bajo"
+    },
+    "fullscreen_optimizations_off": {
+      "title": "Desactivar Optimizaciones de Pantalla Completa (FSE)",
+      "simple": "Configura GameConfigStore para priorizar Pantalla Completa Exclusiva real en juegos DX9/DX11 clásicos con menor input lag.",
+      "tradeoffs": "Alt+Tab puede tardar un instante más en juegos antiguos sin soporte borderless moderno.",
+      "risk_badge": "Bajo"
+    },
+    "ui_snappy_menus": {
+      "title": "Acelerar Apertura de Menús (MenuShowDelay = 50ms)",
+      "simple": "Reduce el retardo predeterminado de 400 ms al desplegar submenús clásicos del sistema.",
+      "tradeoffs": "Ninguno.",
+      "risk_badge": "Nulo"
+    },
+    "taskbar_clutter_cleanup": {
+      "title": "Limpiar Botones Extra de Barra de Tareas",
+      "simple": "Oculta Vista de Tareas, Chat/Teams y destacados dinámicos de búsqueda en la barra de tareas.",
+      "tradeoffs": "Podés seguir usando Win+Tab para Vista de Tareas cuando lo necesites.",
+      "risk_badge": "Nulo"
+    },
+    "autoplay_remote_assist_off": {
+      "title": "Desactivar Reproducción Automática y Asistencia Remota",
+      "simple": "Evita ejecución automática al conectar USB/medios y cierra solicitudes entrantes de Asistencia Remota.",
+      "tradeoffs": "Deberás abrir USB/DVDs manualmente desde el Explorador.",
+      "risk_badge": "Nulo"
     }
   }
 }

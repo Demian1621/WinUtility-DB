@@ -291,6 +291,26 @@ mod tests {
         let report = debloat::remove_appx_packages(&injected, false, true, &sys_x3d).unwrap();
         assert_eq!(report.steps.len(), 5);
         assert!(report.steps.iter().all(|s| !s.success));
+
+        // Edge safe browser removal must succeed in dry-run and NEVER touch WebView2
+        let edge_report =
+            debloat::remove_appx_packages(&["edge_browser_safe".into()], false, true, &sys_x3d)
+                .unwrap();
+        assert_eq!(edge_report.steps.len(), 1);
+        assert!(edge_report.steps[0].success);
+        assert!(edge_report.steps[0].detail.contains("WebView2"));
+
+        // OneDrive Win32 dry-run check respects local files flag
+        let onedrive_res = debloat::remove_appx_packages(
+            &["onedrive_appx".into()],
+            true,
+            true,
+            &sys_x3d,
+        )
+        .unwrap();
+        assert_eq!(onedrive_res.steps.len(), 1);
+        assert!(onedrive_res.steps[0].success);
+        assert!(onedrive_res.steps[0].detail.contains("OneDriveSetup.exe"));
     }
 
     #[test]

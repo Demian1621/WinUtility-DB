@@ -1,11 +1,13 @@
+use crate::commands::{emit_task_progress, TaskProgressEvent};
 use crate::state::AppState;
 use core_engine::backends::WindowsRegistryBackend;
 use core_engine::executor::{ApplyOptions, ApplyResult, ExecutionMode};
 use core_engine::maintenance::{
     clean_shader_caches, create_restore_point, list_defender_exclusions, list_restore_points,
-    manage_defender_exclusion, open_legacy_panel, probe_ssd_trim_status, probe_windows_features,
-    run_repair, scan_shader_caches, toggle_windows_feature, MaintenanceActionResult,
-    ShaderCacheTarget, SsdTrimStatus, SystemRestorePoint, WindowsFeatureState,
+    manage_defender_exclusion, open_legacy_panel, probe_bcd_timer_status, probe_ssd_trim_status,
+    probe_windows_features, run_repair, scan_shader_caches, toggle_windows_feature,
+    BcdTimerStatus, MaintenanceActionResult, ShaderCacheTarget, SsdTrimStatus, SystemRestorePoint,
+    WindowsFeatureState,
 };
 use core_engine::updates::{
     apply_update_profile, get_updates_status, set_wu_gpu_driver_block, UpdatesStatus,
@@ -29,14 +31,96 @@ pub async fn clean_shader_caches_cmd(
         .map_err(|e| e.to_string())
 }
 
+pub(crate) async fn run_repair_exec(
+    repair_id: String,
+    dry_run: bool,
+    app: Option<tauri::AppHandle>,
+) -> Result<MaintenanceActionResult, String> {
+    emit_task_progress(
+        app.as_ref(),
+        TaskProgressEvent {
+            task_kind: "system_repair".into(),
+            current: 1,
+            total: 1,
+            item_id: repair_id.clone(),
+            item_label: repair_id.clone(),
+            phase: "starting".into(),
+            success: None,
+            detail: format!("Running {}...", repair_id),
+            dry_run,
+        },
+    );
+    let rid = repair_id.clone();
+    let res = tauri::async_runtime::spawn_blocking(move || run_repair(&rid, dry_run))
+        .await
+        .map_err(|e| e.to_string())?;
+    emit_task_progress(
+        app.as_ref(),
+        TaskProgressEvent {
+            task_kind: "system_repair".into(),
+            current: 1,
+            total: 1,
+            item_id: res.action_id.clone(),
+            item_label: res.action_id.clone(),
+            phase: "done".into(),
+            success: Some(res.success),
+            detail: res.summary.clone(),
+            dry_run: res.dry_run,
+        },
+    );
+    Ok(res)
+}
+
 #[tauri::command]
 pub async fn run_repair_cmd(
     repair_id: String,
     dry_run: bool,
+    app: tauri::AppHandle,
 ) -> Result<MaintenanceActionResult, String> {
-    tauri::async_runtime::spawn_blocking(move || run_repair(&repair_id, dry_run))
-        .await
-        .map_err(|e| e.to_string())
+    run_repair_exec(repair_id, dry_run, Some(app)).await
+}
+
+pub(crate) async fn toggle_windows_feature_exec(
+    feature_id: String,
+    enable: bool,
+    dry_run: bool,
+    app: Option<tauri::AppHandle>,
+) -> Result<MaintenanceActionResult, String> {
+    emit_task_progress(
+        app.as_ref(),
+        TaskProgressEvent {
+            task_kind: "windows_feature".into(),
+            current: 1,
+            total: 1,
+            item_id: feature_id.clone(),
+            item_label: feature_id.clone(),
+            phase: "starting".into(),
+            success: None,
+            detail: format!("Updating feature {}...", feature_id),
+            dry_run,
+        },
+    );
+    let fid = feature_id.clone();
+    let res = tauri::async_runtime::spawn_blocking(move || {
+        toggle_windows_feature(&fid, enable, dry_run)
+    })
+    .await
+    .map_err(|e| e.to_string())?;
+    emit_task_progress(
+        app.as_ref(),
+        TaskProgressEvent {
+            task_kind: "windows_feature".into(),
+            current: 1,
+            total: 1,
+            item_id: res.action_id.clone(),
+            item_label: res.action_id.clone(),
+            phase: "done".into(),
+            success: Some(res.success),
+            detail: res.summary.clone(),
+            dry_run: res.dry_run,
+        },
+    );
+    Ok(res)
 }
 
 #[tauri::command]
@@ -44,12 +128,9 @@ pub async fn toggle_windows_feature_cmd(
     feature_id: String,
     enable: bool,
     dry_run: bool,
+    app: tauri::AppHandle,
 ) -> Result<MaintenanceActionResult, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        toggle_windows_feature(&feature_id, enable, dry_run)
-    })
-    .await
-    .map_err(|e| e.to_string())
+    toggle_windows_feature_exec(feature_id, enable, dry_run, Some(app)).await
 }
 
 #[tauri::command]
@@ -138,6 +219,13 @@ pub async fn pick_path_cmd(mode: String, filter: Option<String>) -> Result<Optio
 #[tauri::command]
 pub async fn probe_ssd_trim_cmd() -> Result<SsdTrimStatus, String> {
     tauri::async_runtime::spawn_blocking(probe_ssd_trim_status)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn probe_bcd_timer_cmd() -> Result<BcdTimerStatus, String> {
+    tauri::async_runtime::spawn_blocking(probe_bcd_timer_status)
         .await
         .map_err(|e| e.to_string())
 }

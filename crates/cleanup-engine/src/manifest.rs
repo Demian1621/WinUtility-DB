@@ -67,6 +67,8 @@ pub struct AppxCatalogEntry {
     #[serde(default)]
     pub onedrive_sync_guard: bool,
     #[serde(default)]
+    pub special_removal: Option<String>,
+    #[serde(default)]
     pub policy_actions: Vec<AppxPolicyAction>,
     pub i18n: HashMap<String, AppxI18nText>,
 }

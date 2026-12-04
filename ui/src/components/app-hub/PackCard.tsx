@@ -13,6 +13,7 @@ interface PackCardProps {
   dict: LocaleDict;
   accentColor: string;
   onTogglePack: (ids: string[], allSelected: boolean) => void;
+  onToggleSingleApp?: (appId: string) => void;
 }
 
 function MiniAppIcon({ app, accentColor }: { app?: AppEntry; accentColor: string }) {
@@ -64,6 +65,7 @@ export function PackCard({
   dict,
   accentColor,
   onTogglePack,
+  onToggleSingleApp,
 }: PackCardProps) {
   const [expanded, setExpanded] = useState(false);
 
@@ -75,9 +77,14 @@ export function PackCard({
   const installedSet = useMemo(() => new Set(installedIds), [installedIds]);
   const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds]);
 
-  const allSelected = useMemo(
-    () => activeIds.length > 0 && activeIds.every((id) => selectedSet.has(id)),
+  const selectedCount = useMemo(
+    () => activeIds.filter((id) => selectedSet.has(id)).length,
     [activeIds, selectedSet]
+  );
+
+  const allSelected = useMemo(
+    () => activeIds.length > 0 && selectedCount === activeIds.length,
+    [activeIds, selectedCount]
   );
 
   const badgeText = lang === "es" ? pack.badge_es : pack.badge_en;
@@ -143,7 +150,7 @@ export function PackCard({
 
         {expanded && (
           <div
-            className="flex flex-wrap gap-1 pt-2 border-t"
+            className="flex flex-wrap gap-1.5 pt-2 border-t"
             style={{ borderColor: "var(--border-subtle)" }}
           >
             {activeIds.map((id) => {
@@ -151,9 +158,11 @@ export function PackCard({
               const isInst = installedSet.has(id);
               const isSel = selectedSet.has(id);
               return (
-                <span
+                <button
                   key={id}
-                  className="text-[10px] font-mono-tech px-1.5 py-0.5 rounded border inline-flex items-center gap-1"
+                  type="button"
+                  onClick={() => onToggleSingleApp?.(id)}
+                  className="text-[10px] font-mono-tech px-2 py-0.5 rounded border inline-flex items-center gap-1 cursor-pointer transition-colors hover:bg-white/5"
                   style={{
                     borderColor: isSel
                       ? accentColor
@@ -172,10 +181,10 @@ export function PackCard({
                       : "var(--text-secondary)",
                   }}
                 >
-                  {isInst && <ShieldCheck className="w-2.5 h-2.5 shrink-0" />}
-                  {!isInst && isSel && <Check className="w-2.5 h-2.5 shrink-0" />}
+                  {isSel && <Check className="w-2.5 h-2.5 shrink-0 stroke-[3]" />}
+                  {!isSel && isInst && <ShieldCheck className="w-2.5 h-2.5 shrink-0" />}
                   <span>{app?.name ?? id}</span>
-                </span>
+                </button>
               );
             })}
           </div>
@@ -187,7 +196,7 @@ export function PackCard({
         style={{ borderColor: "var(--border-subtle)" }}
       >
         <span className="text-[11px] font-mono-tech" style={{ color: "var(--text-secondary)" }}>
-          {activeIds.length} apps
+          {selectedCount > 0 ? `${selectedCount}/${activeIds.length}` : `${activeIds.length}`} apps
         </span>
 
         <button

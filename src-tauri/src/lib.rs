@@ -114,6 +114,7 @@ pub fn run() {
             commands::system::create_restore_point_cmd,
             commands::system::pick_path_cmd,
             commands::system::probe_ssd_trim_cmd,
+            commands::system::probe_bcd_timer_cmd,
             commands::system::list_defender_exclusions_cmd,
             commands::system::manage_defender_exclusion_cmd,
             commands::system::get_updates_status_cmd,

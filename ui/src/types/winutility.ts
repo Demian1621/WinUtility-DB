@@ -596,6 +596,8 @@ export interface AppxScanResult {
   ryzen_x3d_protection_active: boolean;
   onedrive_has_local_files: boolean;
   immutable_blacklist: string[];
+  has_alternative_browser?: boolean;
+  webview2_present?: boolean;
 }
 
 export interface MajorUpdateRemnant {
@@ -751,6 +753,15 @@ export interface SsdTrimStatus {
   raw_output: string;
 }
 
+export interface BcdTimerStatus {
+  use_platform_clock: boolean | null;
+  use_platform_tick: boolean | null;
+  disable_dynamic_tick: boolean | null;
+  hpet_forced: boolean;
+  requires_elevation: boolean;
+  raw_output: string;
+}
+
 export interface SvcHostSplitStatus {
   current_kb: number | null;
   recommended_merge_kb: number;
@@ -761,4 +772,24 @@ export interface DisplayTimeoutStatus {
   ac_timeout_secs: number | null;
   dc_timeout_secs: number | null;
   oled_risk: boolean;
+}
+
+export interface TaskProgressEvent {
+  task_kind: string;
+  current: number;
+  total: number;
+  item_id: string;
+  item_label: string;
+  phase: string;
+  success: boolean | null;
+  detail: string;
+  dry_run: boolean;
+}
+
+export interface ActiveTaskInfo {
+  title: string;
+  sourceSection: NavSection | null;
+  current: number;
+  total: number;
+  currentLabel: string;
 }

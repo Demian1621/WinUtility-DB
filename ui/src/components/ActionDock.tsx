@@ -1,7 +1,7 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { AlertTriangle, CheckCircle2, ChevronUp, Loader2, RotateCcw, Terminal, X } from "lucide-react";
-import type { ExecutionStepLog } from "../types/winutility";
+import { AlertTriangle, ArrowUpRight, CheckCircle2, ChevronUp, Loader2, RotateCcw, Terminal, X } from "lucide-react";
+import type { ExecutionStepLog, NavSection } from "../types/winutility";
 import { tr, type LocaleDict } from "../lib/i18n";
 
 interface ActionDockProps {
@@ -11,6 +11,14 @@ interface ActionDockProps {
   backupCreated: boolean;
   lastSnapshotId: string | null;
   taskTitle?: string | null;
+  progressCurrent?: number;
+  progressTotal?: number;
+  currentItemLabel?: string;
+  sourceSection?: NavSection | null;
+  activeSection?: NavSection;
+  onJumpToSection?: (section: NavSection) => void;
+  expanded?: boolean;
+  onToggleExpanded?: () => void;
   hasErrors?: boolean;
   logs: ExecutionStepLog[];
   onUndoLast: (snapshotId: string) => void;
@@ -26,6 +34,14 @@ export function ActionDock({
   backupCreated,
   lastSnapshotId,
   taskTitle,
+  progressCurrent = 0,
+  progressTotal = 0,
+  currentItemLabel,
+  sourceSection,
+  activeSection,
+  onJumpToSection,
+  expanded: controlledExpanded,
+  onToggleExpanded,
   hasErrors = false,
   logs,
   onUndoLast,
@@ -33,7 +49,21 @@ export function ActionDock({
   dict,
   accentColor,
 }: ActionDockProps) {
-  const [expanded, setExpanded] = useState(false);
+  const [internalExpanded, setInternalExpanded] = useState(false);
+  const expanded = controlledExpanded ?? internalExpanded;
+  const toggleExpanded = onToggleExpanded ?? (() => setInternalExpanded((v) => !v));
+  const logEndRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (expanded && logEndRef.current) {
+      logEndRef.current.scrollIntoView({ behavior: "smooth", block: "end" });
+    }
+  }, [expanded, logs.length]);
+
+  const hasDeterminate = running && progressTotal > 0;
+  const pct = hasDeterminate
+    ? Math.min(100, Math.max(4, Math.round((progressCurrent / progressTotal) * 100)))
+    : 0;
 
   return (
     <AnimatePresence>
@@ -43,22 +73,29 @@ export function ActionDock({
           animate={{ y: 0, opacity: 1 }}
           exit={{ y: 90, opacity: 0 }}
           transition={{ type: "spring", stiffness: 360, damping: 30 }}
-          className="fixed bottom-4 left-64 right-6 z-30 rounded-xl border shadow-2xl overflow-hidden"
+          className="fixed bottom-4 left-64 right-6 z-40 rounded-xl border shadow-2xl overflow-hidden"
           style={{
             backgroundColor: "var(--bg-panel-elevated)",
             borderColor: !running && hasErrors ? "#F43F5E" : accentColor,
           }}
         >
           {running && (
-            <div className="h-1 w-full bg-white/5 overflow-hidden">
-              <div
-                className="h-full progress-indeterminate-bar"
-                style={{ backgroundColor: accentColor }}
-              />
+            <div className="h-1.5 w-full bg-white/10 overflow-hidden">
+              {hasDeterminate ? (
+                <div
+                  className="h-full transition-all duration-300 ease-out"
+                  style={{ width: `${pct}%`, backgroundColor: accentColor }}
+                />
+              ) : (
+                <div
+                  className="h-full progress-indeterminate-bar"
+                  style={{ backgroundColor: accentColor }}
+                />
+              )}
             </div>
           )}
           <div className="px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5 text-sm font-medium min-w-0">
+            <div className="flex items-center gap-2.5 text-sm font-medium min-w-0 flex-1">
               {running ? (
                 <Loader2 className="w-4 h-4 animate-spin shrink-0" style={{ color: accentColor }} />
               ) : hasErrors ? (
@@ -79,12 +116,38 @@ export function ActionDock({
                   ? tr(dict, "dock.done_dry")
                   : tr(dict, "dock.done_live")}
               </span>
+              {hasDeterminate && (
+                <span
+                  className="text-[11px] font-mono-tech px-2 py-0.5 rounded shrink-0"
+                  style={{ backgroundColor: `${accentColor}20`, color: accentColor }}
+                >
+                  {progressCurrent}/{progressTotal} · {pct}%
+                </span>
+              )}
+              {running && currentItemLabel && (
+                <span
+                  className="text-xs font-mono-tech truncate hidden sm:inline"
+                  style={{ color: "var(--text-secondary)" }}
+                >
+                  — {currentItemLabel}
+                </span>
+              )}
               <span className="font-mono-tech text-xs shrink-0" style={{ color: "var(--text-secondary)" }}>
                 ({logs.length})
               </span>
             </div>
 
             <div className="flex items-center gap-2 shrink-0">
+              {running && sourceSection && activeSection && sourceSection !== activeSection && onJumpToSection && (
+                <button
+                  onClick={() => onJumpToSection(sourceSection)}
+                  className="px-2.5 py-1 rounded-md border text-xs font-medium flex items-center gap-1 cursor-pointer hover:bg-white/5"
+                  style={{ borderColor: accentColor, color: accentColor }}
+                >
+                  <span>{tr(dict, "dock.view_running_module")}</span>
+                  <ArrowUpRight className="w-3.5 h-3.5" />
+                </button>
+              )}
               {!running && lastSnapshotId && (
                 <button
                   onClick={() => onUndoLast(lastSnapshotId)}
@@ -96,7 +159,7 @@ export function ActionDock({
                 </button>
               )}
               <button
-                onClick={() => setExpanded((v) => !v)}
+                onClick={toggleExpanded}
                 className="px-2.5 py-1 rounded-md border text-xs flex items-center gap-1.5 cursor-pointer hover:bg-white/5"
                 style={{ borderColor: "var(--border-subtle)" }}
               >
@@ -126,14 +189,22 @@ export function ActionDock({
                 color: "var(--text-secondary)",
               }}
             >
-              {logs.map((l, idx) => (
-                <div key={idx} className="truncate">
-                  <span className={l.success ? "text-emerald-400" : "text-rose-400"}>
-                    {l.success ? "✓" : "✗"}
-                  </span>{" "}
-                  [{l.tweak_id}] {l.action_summary}
+              {logs.length === 0 && running ? (
+                <div className="flex items-center gap-2 text-xs py-1" style={{ color: accentColor }}>
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  <span>{currentItemLabel || taskTitle || tr(dict, "dock.waiting_first_step")}</span>
                 </div>
-              ))}
+              ) : (
+                logs.map((l, idx) => (
+                  <div key={idx} className="truncate">
+                    <span className={l.success ? "text-emerald-400" : "text-rose-400"}>
+                      {l.success ? "✓" : "✗"}
+                    </span>{" "}
+                    [{l.tweak_id}] {l.action_summary}
+                  </div>
+                ))
+              )}
+              <div ref={logEndRef} />
             </div>
           )}
         </motion.div>

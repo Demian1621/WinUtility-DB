@@ -1458,6 +1458,20 @@ fn fase_f_trim_parser_defender_guardrail_svchost_and_oled() {
     let hpet_cmds = maintenance::repair_commands("hpet_cleanup").unwrap();
     assert_eq!(hpet_cmds[0].1, vec!["/deletevalue", "useplatformclock"]);
 
+    let bcd_clean = maintenance::parse_bcdedit_timer_output(
+        "identifier              {current}\ndevice                  partition=C:\nnx                      OptIn\n",
+    );
+    assert!(!bcd_clean.hpet_forced);
+    assert_eq!(bcd_clean.use_platform_clock, None);
+
+    let bcd_forced_es = maintenance::parse_bcdedit_timer_output(
+        "useplatformclock        Sí\nuseplatformtick         No\ndisabledynamictick      Yes\n",
+    );
+    assert!(bcd_forced_es.hpet_forced);
+    assert_eq!(bcd_forced_es.use_platform_clock, Some(true));
+    assert_eq!(bcd_forced_es.use_platform_tick, Some(false));
+    assert_eq!(bcd_forced_es.disable_dynamic_tick, Some(true));
+
     let backend = InMemoryMockBackend::new();
     let backup_dir = temp_backup_dir();
     let live = ApplyOptions {

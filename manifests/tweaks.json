@@ -626,6 +626,30 @@
           "value_name": "TurnOffWindowsCopilot",
           "value_type": "dword",
           "apply_value": 1
+        },
+        {
+          "type": "registry",
+          "hive": "HKCU",
+          "path": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+          "value_name": "ShowCopilotButton",
+          "value_type": "dword",
+          "apply_value": 0
+        },
+        {
+          "type": "registry",
+          "hive": "HKCU",
+          "path": "Software\\Policies\\Microsoft\\Windows\\WindowsAI",
+          "value_name": "DisableClickToDo",
+          "value_type": "dword",
+          "apply_value": 1
+        },
+        {
+          "type": "registry",
+          "hive": "HKLM",
+          "path": "SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsAI",
+          "value_name": "DisableClickToDo",
+          "value_type": "dword",
+          "apply_value": 1
         }
       ],
       "i18n_key": "tweaks.windows_copilot_disable"
@@ -1276,7 +1300,9 @@
         { "type": "registry", "hive": "HKLM", "path": "SOFTWARE\\Policies\\Microsoft\\Edge", "value_name": "EdgeShoppingAssistantEnabled", "value_type": "dword", "apply_value": 0 },
         { "type": "registry", "hive": "HKLM", "path": "SOFTWARE\\Policies\\Microsoft\\Edge", "value_name": "ShowRecommendationsEnabled", "value_type": "dword", "apply_value": 0 },
         { "type": "registry", "hive": "HKLM", "path": "SOFTWARE\\Policies\\Microsoft\\Edge", "value_name": "PersonalizationReportingEnabled", "value_type": "dword", "apply_value": 0 },
-        { "type": "registry", "hive": "HKLM", "path": "SOFTWARE\\Policies\\Microsoft\\Edge", "value_name": "UserFeedbackAllowed", "value_type": "dword", "apply_value": 0 }
+        { "type": "registry", "hive": "HKLM", "path": "SOFTWARE\\Policies\\Microsoft\\Edge", "value_name": "UserFeedbackAllowed", "value_type": "dword", "apply_value": 0 },
+        { "type": "registry", "hive": "HKLM", "path": "SOFTWARE\\Policies\\Microsoft\\Edge", "value_name": "CopilotCDPPageContext", "value_type": "dword", "apply_value": 0 },
+        { "type": "registry", "hive": "HKLM", "path": "SOFTWARE\\Policies\\Microsoft\\Edge", "value_name": "CopilotPageContext", "value_type": "dword", "apply_value": 0 }
       ],
       "i18n_key": "tweaks.edge_debloat_policies"
     },
@@ -1339,6 +1365,165 @@
         { "type": "registry_bitmask", "hive": "HKLM", "path": "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0000", "value_name": "FeatureTestControl", "mask": 2, "set_bits": true, "only_if_exists": true, "vendor_match": "INTEL" }
       ],
       "i18n_key": "tweaks.igpu_intel_psr_disable"
+    },
+    {
+      "id": "background_apps_disable",
+      "category": "essentials",
+      "os_support": ["win10", "win11"],
+      "hardware_filter": {},
+      "risk_level": "low",
+      "requires_reboot": false,
+      "tags": ["safe", "performance"],
+      "impact": { "performance": 2, "latency": 1, "battery": 2, "privacy": 2 },
+      "actions": [
+        { "type": "registry", "hive": "HKCU", "path": "Software\\Microsoft\\Windows\\CurrentVersion\\BackgroundAccessApplications", "value_name": "GlobalUserDisabled", "value_type": "dword", "apply_value": 1 },
+        { "type": "registry", "hive": "HKLM", "path": "SOFTWARE\\Policies\\Microsoft\\Windows\\AppPrivacy", "value_name": "LetAppsRunInBackground", "value_type": "dword", "apply_value": 2 }
+      ],
+      "i18n_key": "tweaks.background_apps_disable"
+    },
+    {
+      "id": "lockscreen_start_ads_disable",
+      "category": "privacy_ai",
+      "os_support": ["win10", "win11"],
+      "hardware_filter": {},
+      "risk_level": "none",
+      "requires_reboot": false,
+      "tags": ["safe", "privacy", "clean"],
+      "impact": { "performance": 1, "latency": 0, "battery": 1, "privacy": 3 },
+      "actions": [
+        { "type": "registry", "hive": "HKCU", "path": "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager", "value_name": "RotatingLockScreenOverlayEnabled", "value_type": "dword", "apply_value": 0 },
+        { "type": "registry", "hive": "HKCU", "path": "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager", "value_name": "SubscribedContent-338387Enabled", "value_type": "dword", "apply_value": 0 },
+        { "type": "registry", "hive": "HKCU", "path": "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager", "value_name": "SubscribedContent-338388Enabled", "value_type": "dword", "apply_value": 0 },
+        { "type": "registry", "hive": "HKCU", "path": "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager", "value_name": "SubscribedContent-338393Enabled", "value_type": "dword", "apply_value": 0 },
+        { "type": "registry", "hive": "HKCU", "path": "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager", "value_name": "SubscribedContent-353694Enabled", "value_type": "dword", "apply_value": 0 },
+        { "type": "registry", "hive": "HKCU", "path": "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager", "value_name": "SubscribedContent-353696Enabled", "value_type": "dword", "apply_value": 0 },
+        { "type": "registry", "hive": "HKCU", "path": "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager", "value_name": "SoftLandingEnabled", "value_type": "dword", "apply_value": 0 },
+        { "type": "registry", "hive": "HKLM", "path": "SOFTWARE\\Policies\\Microsoft\\Windows\\CloudContent", "value_name": "DisableSoftLanding", "value_type": "dword", "apply_value": 1 }
+      ],
+      "i18n_key": "tweaks.lockscreen_start_ads_disable"
+    },
+    {
+      "id": "cortana_policy_disable",
+      "category": "privacy_ai",
+      "os_support": ["win10", "win11"],
+      "hardware_filter": {},
+      "risk_level": "none",
+      "requires_reboot": false,
+      "tags": ["safe", "privacy", "clean"],
+      "impact": { "performance": 1, "latency": 0, "battery": 1, "privacy": 3 },
+      "actions": [
+        { "type": "registry", "hive": "HKLM", "path": "SOFTWARE\\Policies\\Microsoft\\Windows\\Windows Search", "value_name": "AllowCortana", "value_type": "dword", "apply_value": 0 },
+        { "type": "registry", "hive": "HKLM", "path": "SOFTWARE\\Policies\\Microsoft\\Windows\\Windows Search", "value_name": "AllowCloudSearch", "value_type": "dword", "apply_value": 0 },
+        { "type": "registry", "hive": "HKLM", "path": "SOFTWARE\\Policies\\Microsoft\\Windows\\Windows Search", "value_name": "ConnectedSearchUseWeb", "value_type": "dword", "apply_value": 0 }
+      ],
+      "i18n_key": "tweaks.cortana_policy_disable"
+    },
+    {
+      "id": "wer_feedback_telemetry_off",
+      "category": "privacy_ai",
+      "os_support": ["win10", "win11"],
+      "hardware_filter": {},
+      "risk_level": "none",
+      "requires_reboot": false,
+      "tags": ["safe", "privacy"],
+      "impact": { "performance": 1, "latency": 0, "battery": 1, "privacy": 3 },
+      "actions": [
+        { "type": "registry", "hive": "HKLM", "path": "SOFTWARE\\Microsoft\\Windows\\Windows Error Reporting", "value_name": "Disabled", "value_type": "dword", "apply_value": 1 },
+        { "type": "registry", "hive": "HKLM", "path": "SOFTWARE\\Policies\\Microsoft\\Windows\\DataCollection", "value_name": "DoNotShowFeedbackNotifications", "value_type": "dword", "apply_value": 1 },
+        { "type": "registry", "hive": "HKCU", "path": "Software\\Microsoft\\Windows\\CurrentVersion\\Privacy", "value_name": "TailoredExperiencesWithDiagnosticDataEnabled", "value_type": "dword", "apply_value": 0 }
+      ],
+      "i18n_key": "tweaks.wer_feedback_telemetry_off"
+    },
+    {
+      "id": "clipboard_cloud_sync_off",
+      "category": "privacy_ai",
+      "os_support": ["win10", "win11"],
+      "hardware_filter": {},
+      "risk_level": "none",
+      "requires_reboot": false,
+      "tags": ["safe", "privacy"],
+      "impact": { "performance": 0, "latency": 0, "battery": 0, "privacy": 3 },
+      "actions": [
+        { "type": "registry", "hive": "HKLM", "path": "SOFTWARE\\Policies\\Microsoft\\Windows\\System", "value_name": "AllowClipboardHistory", "value_type": "dword", "apply_value": 1 },
+        { "type": "registry", "hive": "HKLM", "path": "SOFTWARE\\Policies\\Microsoft\\Windows\\System", "value_name": "AllowCrossDeviceClipboard", "value_type": "dword", "apply_value": 0 },
+        { "type": "registry", "hive": "HKLM", "path": "SOFTWARE\\Policies\\Microsoft\\Windows\\System", "value_name": "UploadUserActivities", "value_type": "dword", "apply_value": 0 }
+      ],
+      "i18n_key": "tweaks.clipboard_cloud_sync_off"
+    },
+    {
+      "id": "fast_startup_disable",
+      "category": "advanced",
+      "os_support": ["win10", "win11"],
+      "hardware_filter": {},
+      "risk_level": "low",
+      "requires_reboot": true,
+      "tags": ["advanced", "stability"],
+      "impact": { "performance": 1, "latency": 1, "battery": 0, "privacy": 0 },
+      "actions": [
+        { "type": "registry", "hive": "HKLM", "path": "SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Power", "value_name": "HiberbootEnabled", "value_type": "dword", "apply_value": 0 }
+      ],
+      "i18n_key": "tweaks.fast_startup_disable"
+    },
+    {
+      "id": "fullscreen_optimizations_off",
+      "category": "gaming",
+      "os_support": ["win10", "win11"],
+      "hardware_filter": {},
+      "risk_level": "low",
+      "requires_reboot": false,
+      "tags": ["gaming", "latency"],
+      "impact": { "performance": 1, "latency": 2, "battery": 0, "privacy": 0 },
+      "actions": [
+        { "type": "registry", "hive": "HKCU", "path": "System\\GameConfigStore", "value_name": "GameDVR_FSEBehaviorMode", "value_type": "dword", "apply_value": 2 },
+        { "type": "registry", "hive": "HKCU", "path": "System\\GameConfigStore", "value_name": "GameDVR_HonorUserFSEBehaviorMode", "value_type": "dword", "apply_value": 1 },
+        { "type": "registry", "hive": "HKCU", "path": "System\\GameConfigStore", "value_name": "GameDVR_DXGIHonorFSEWindowsCompatible", "value_type": "dword", "apply_value": 1 }
+      ],
+      "i18n_key": "tweaks.fullscreen_optimizations_off"
+    },
+    {
+      "id": "ui_snappy_menus",
+      "category": "ui_ux",
+      "os_support": ["win10", "win11"],
+      "hardware_filter": {},
+      "risk_level": "none",
+      "requires_reboot": false,
+      "tags": ["safe", "ux"],
+      "impact": { "performance": 1, "latency": 1, "battery": 0, "privacy": 0 },
+      "actions": [
+        { "type": "registry", "hive": "HKCU", "path": "Control Panel\\Desktop", "value_name": "MenuShowDelay", "value_type": "sz", "apply_value": "50" }
+      ],
+      "i18n_key": "tweaks.ui_snappy_menus"
+    },
+    {
+      "id": "taskbar_clutter_cleanup",
+      "category": "ui_ux",
+      "os_support": ["win10", "win11"],
+      "hardware_filter": {},
+      "risk_level": "none",
+      "requires_reboot": false,
+      "tags": ["safe", "ux", "clean"],
+      "impact": { "performance": 1, "latency": 0, "battery": 0, "privacy": 1 },
+      "actions": [
+        { "type": "registry", "hive": "HKCU", "path": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "value_name": "ShowTaskViewButton", "value_type": "dword", "apply_value": 0 },
+        { "type": "registry", "hive": "HKCU", "path": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "value_name": "TaskbarMn", "value_type": "dword", "apply_value": 0 },
+        { "type": "registry", "hive": "HKCU", "path": "Software\\Microsoft\\Windows\\CurrentVersion\\SearchSettings", "value_name": "IsDynamicSearchBoxEnabled", "value_type": "dword", "apply_value": 0 }
+      ],
+      "i18n_key": "tweaks.taskbar_clutter_cleanup"
+    },
+    {
+      "id": "autoplay_remote_assist_off",
+      "category": "essentials",
+      "os_support": ["win10", "win11"],
+      "hardware_filter": {},
+      "risk_level": "none",
+      "requires_reboot": false,
+      "tags": ["safe", "privacy"],
+      "impact": { "performance": 0, "latency": 0, "battery": 0, "privacy": 2 },
+      "actions": [
+        { "type": "registry", "hive": "HKCU", "path": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\AutoplayHandlers", "value_name": "DisableAutoplay", "value_type": "dword", "apply_value": 1 },
+        { "type": "registry", "hive": "HKLM", "path": "SYSTEM\\CurrentControlSet\\Control\\Remote Assistance", "value_name": "fAllowToGetHelp", "value_type": "dword", "apply_value": 0 }
+      ],
+      "i18n_key": "tweaks.autoplay_remote_assist_off"
     }
   ]
 }
