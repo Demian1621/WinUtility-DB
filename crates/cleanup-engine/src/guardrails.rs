@@ -271,8 +271,5 @@ pub fn is_protected_appx(package_name: &str, ryzen_x3d_active: bool) -> bool {
     {
         return true;
     }
-    if ryzen_x3d_active && lower.contains("xboxgamingoverlay") {
-        return true;
-    }
-    false
+    ryzen_x3d_active && lower.contains("xboxgamingoverlay")
 }

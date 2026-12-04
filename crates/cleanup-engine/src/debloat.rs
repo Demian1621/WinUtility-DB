@@ -136,27 +136,19 @@ fn find_onedrive_setup_bins() -> Vec<PathBuf> {
 }
 
 fn is_onedrive_win32_installed() -> bool {
-    if let Some(local) = dirs::data_local_dir() {
-        if local.join("Microsoft").join("OneDrive").join("OneDrive.exe").exists() {
-            return true;
-        }
-    }
-    for raw in [
+    let local_exists = dirs::data_local_dir()
+        .map(|local| local.join("Microsoft").join("OneDrive").join("OneDrive.exe").exists())
+        .unwrap_or(false);
+    let program_files_exists = [
         r"C:\Program Files\Microsoft OneDrive\OneDrive.exe",
         r"C:\Program Files (x86)\Microsoft OneDrive\OneDrive.exe",
-    ] {
-        if PathBuf::from(raw).exists() {
-            return true;
-        }
-    }
-    let hkcu = RegKey::predef(HKEY_CURRENT_USER);
-    if hkcu
+    ]
+    .into_iter()
+    .any(|raw| PathBuf::from(raw).exists());
+    let hkcu_exists = RegKey::predef(HKEY_CURRENT_USER)
         .open_subkey(r"Software\Microsoft\Windows\CurrentVersion\Uninstall\OneDriveSetup.exe")
-        .is_ok()
-    {
-        return true;
-    }
-    false
+        .is_ok();
+    local_exists || program_files_exists || hkcu_exists
 }
 
 fn find_edge_setup_exe() -> Option<PathBuf> {
@@ -183,38 +175,35 @@ fn find_edge_setup_exe() -> Option<PathBuf> {
 }
 
 fn is_edge_browser_installed() -> bool {
-    for raw in [
+    [
         r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
         r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
-    ] {
-        if PathBuf::from(raw).exists() {
-            return true;
-        }
-    }
-    false
+    ]
+    .into_iter()
+    .any(|raw| PathBuf::from(raw).exists())
 }
 
 pub fn is_webview2_present() -> bool {
-    let wv_dir = PathBuf::from(r"C:\Program Files (x86)\Microsoft\EdgeWebView\Application");
-    if wv_dir.exists() {
+    if PathBuf::from(r"C:\Program Files (x86)\Microsoft\EdgeWebView\Application").exists() {
         return true;
     }
     let hklm = RegKey::predef(HKEY_LOCAL_MACHINE);
-    let hkcu = RegKey::predef(HKEY_CURRENT_USER);
-    for sub in [
+    let hklm_present = [
         r"SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}",
         r"SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}",
-    ] {
-        if hklm
-            .open_subkey(sub)
+    ]
+    .into_iter()
+    .any(|sub| {
+        hklm.open_subkey(sub)
             .and_then(|k| k.get_value::<String, _>("pv"))
             .map(|v| !v.trim().is_empty())
             .unwrap_or(false)
-        {
-            return true;
-        }
+    });
+    if hklm_present {
+        return true;
     }
-    hkcu.open_subkey(r"Software\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}")
+    RegKey::predef(HKEY_CURRENT_USER)
+        .open_subkey(r"Software\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}")
         .and_then(|k| k.get_value::<String, _>("pv"))
         .map(|v| !v.trim().is_empty())
         .unwrap_or(false)

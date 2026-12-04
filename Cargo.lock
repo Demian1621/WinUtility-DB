@@ -331,7 +331,7 @@ dependencies = [
 
 [[package]]
 name = "cleanup-engine"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "chrono",
  "dirs",
@@ -383,7 +383,7 @@ dependencies = [
 
 [[package]]
 name = "core-engine"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "chrono",
  "dirs",
@@ -1198,7 +1198,7 @@ dependencies = [
 
 [[package]]
 name = "hardware-probe"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "raw-cpuid",
  "serde",
@@ -1520,7 +1520,7 @@ checksum = "007d6e6b91097094791302ccc6cd0588e0700ddac5c6829035bcd71eff4dc433"
 
 [[package]]
 name = "iso-studio"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -2251,7 +2251,7 @@ checksum = "04744f49eae99ab78e0d5c0b603ab218f515ea8cfe5a456d7629ad883a3b6e7d"
 
 [[package]]
 name = "package-hub"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -4390,7 +4390,7 @@ dependencies = [
 
 [[package]]
 name = "winutility-db"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "cleanup-engine",
  "core-engine",

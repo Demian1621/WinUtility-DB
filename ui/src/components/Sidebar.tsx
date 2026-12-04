@@ -63,7 +63,7 @@ export function Sidebar({ active, onSelect, activeTaskSection, dict, accentColor
             {tr(dict, "app.name", "WinUtility DB")}
           </div>
           <div className="text-[10px] font-mono-tech" style={{ color: "var(--text-secondary)" }}>
-            v0.1.0 • RUST CORE
+            v0.1.1 • RUST CORE
           </div>
         </div>
       </div>
