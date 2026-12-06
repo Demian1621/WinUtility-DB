@@ -2,9 +2,10 @@
 
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
+use std::io::Read;
 use std::os::windows::process::CommandExt;
-use std::process::Command;
-use std::time::{Duration, Instant};
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use thiserror::Error;
 
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
@@ -153,13 +154,170 @@ pub fn detect_managers() -> PackageManagersStatus {
     }
 }
 
-/// Matches exact whitespace-delimited WinGet package IDs to avoid substring false positives
-/// (e.g. `Mozilla.Firefox.ESR` must not match `Mozilla.Firefox`).
-pub fn match_winget_list_output(stdout: &str, manifest: &AppsManifest) -> Vec<String> {
-    let tokens: HashSet<String> = stdout
-        .split_whitespace()
-        .map(|tok| tok.to_ascii_lowercase())
+fn resolve_windows_binary(prog: &str) -> String {
+    if !matches!(prog, "scoop" | "choco") {
+        return prog.to_string();
+    }
+    if let Ok(out) = Command::new("where.exe")
+        .arg(prog)
+        .creation_flags(CREATE_NO_WINDOW)
+        .output()
+    {
+        if out.status.success() {
+            let text = String::from_utf8_lossy(&out.stdout);
+            let lines: Vec<String> = text
+                .lines()
+                .map(|l| l.trim().to_string())
+                .filter(|l| !l.is_empty())
+                .collect();
+            if let Some(exe) = lines
+                .iter()
+                .find(|l| l.to_ascii_lowercase().ends_with(".exe"))
+            {
+                return exe.clone();
+            }
+            if let Some(shim) = lines.iter().find(|l| {
+                let low = l.to_ascii_lowercase();
+                low.ends_with(".cmd") || low.ends_with(".bat")
+            }) {
+                return shim.clone();
+            }
+            if let Some(first) = lines.into_iter().next() {
+                return first;
+            }
+        }
+    }
+    prog.to_string()
+}
+
+fn run_command_with_timeout(
+    prog: &str,
+    args: &[String],
+    timeout: Duration,
+) -> Result<(Option<i32>, String), String> {
+    let resolved = resolve_windows_binary(prog);
+    let mut cmd = if resolved.to_ascii_lowercase().ends_with(".cmd")
+        || resolved.to_ascii_lowercase().ends_with(".bat")
+    {
+        let mut c = Command::new("cmd.exe");
+        c.arg("/C").arg(&resolved).args(args);
+        c
+    } else {
+        let mut c = Command::new(&resolved);
+        c.args(args);
+        c
+    };
+
+    let mut child = cmd
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .creation_flags(CREATE_NO_WINDOW)
+        .spawn()
+        .map_err(|e| format!("Failed to spawn '{}': {}", resolved, e))?;
+
+    let stdout_pipe = child.stdout.take();
+    let stderr_pipe = child.stderr.take();
+
+    let out_handle = std::thread::spawn(move || {
+        let mut buf = Vec::new();
+        if let Some(mut p) = stdout_pipe {
+            let _ = p.read_to_end(&mut buf);
+        }
+        buf
+    });
+    let err_handle = std::thread::spawn(move || {
+        let mut buf = Vec::new();
+        if let Some(mut p) = stderr_pipe {
+            let _ = p.read_to_end(&mut buf);
+        }
+        buf
+    });
+
+    let start = Instant::now();
+    let mut timed_out = false;
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(st)) => break Some(st),
+            Ok(None) => {
+                if start.elapsed() >= timeout {
+                    timed_out = true;
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    break None;
+                }
+                std::thread::sleep(Duration::from_millis(200));
+            }
+            Err(e) => {
+                let _ = child.kill();
+                let _ = out_handle.join();
+                let _ = err_handle.join();
+                return Err(format!("Failed waiting on '{}': {}", resolved, e));
+            }
+        }
+    };
+
+    let out_bytes = out_handle.join().unwrap_or_default();
+    let err_bytes = err_handle.join().unwrap_or_default();
+    let combined = format!(
+        "{}\n{}",
+        String::from_utf8_lossy(&out_bytes),
+        String::from_utf8_lossy(&err_bytes)
+    );
+
+    if timed_out {
+        return Err(format!(
+            "Timed out after {}s waiting for '{}' — {}",
+            timeout.as_secs(),
+            prog,
+            format_tail_snippet(&combined, 240)
+        ));
+    }
+
+    Ok((status.and_then(|s| s.code()), combined))
+}
+
+fn format_tail_snippet(raw: &str, max_chars: usize) -> String {
+    let cleaned_lines: Vec<&str> = raw
+        .lines()
+        .filter_map(|line| {
+            let after_cr = line.rsplit('\r').next().unwrap_or("").trim();
+            if after_cr.is_empty() || after_cr.chars().all(|c| matches!(c, '-' | '\\' | '|' | '/' | '█' | '▒' | ' ')) {
+                None
+            } else {
+                Some(after_cr)
+            }
+        })
         .collect();
+    let joined = cleaned_lines.join(" | ");
+    let total_chars = joined.chars().count();
+    if total_chars <= max_chars {
+        joined
+    } else {
+        joined.chars().skip(total_chars - max_chars).collect()
+    }
+}
+
+/// Parses `winget export` JSON and returns exact matching app IDs from the manifest.
+pub fn match_winget_export_json(raw_json: &str, manifest: &AppsManifest) -> Vec<String> {
+    let Ok(val) = serde_json::from_str::<serde_json::Value>(raw_json) else {
+        return Vec::new();
+    };
+    let mut installed_ids: HashSet<String> = HashSet::new();
+    if let Some(sources) = val.get("Sources").and_then(|s| s.as_array()) {
+        for src in sources {
+            if let Some(pkgs) = src.get("Packages").and_then(|p| p.as_array()) {
+                for pkg in pkgs {
+                    if let Some(id) = pkg.get("PackageIdentifier").and_then(|v| v.as_str()) {
+                        let low = id.trim().to_ascii_lowercase();
+                        if !low.is_empty() {
+                            installed_ids.insert(low);
+                        }
+                    }
+                }
+            }
+        }
+    }
 
     manifest
         .apps
@@ -167,29 +325,98 @@ pub fn match_winget_list_output(stdout: &str, manifest: &AppsManifest) -> Vec<St
         .filter(|app| {
             app.winget_id
                 .as_ref()
-                .map(|wid| tokens.contains(&wid.to_ascii_lowercase()))
-                .unwrap_or(false)
+                .is_some_and(|wid| installed_ids.contains(&wid.to_ascii_lowercase()))
+        })
+        .map(|app| app.id.clone())
+        .collect()
+}
+
+/// Matches exact whitespace-delimited WinGet package IDs to avoid substring false positives
+/// (e.g. `Mozilla.Firefox.ESR` must not match `Mozilla.Firefox`), plus unambiguous `…`-truncated IDs >= 20 chars.
+pub fn match_winget_list_output(stdout: &str, manifest: &AppsManifest) -> Vec<String> {
+    let mut exact_tokens: HashSet<String> = HashSet::new();
+    let mut truncated_prefixes: Vec<String> = Vec::new();
+
+    for tok in stdout.split_whitespace() {
+        let low = tok.to_ascii_lowercase();
+        if let Some(pref) = low.strip_suffix('…') {
+            if pref.chars().count() >= 20 {
+                truncated_prefixes.push(pref.to_string());
+            }
+        } else {
+            exact_tokens.insert(low);
+        }
+    }
+
+    let all_winget_ids: Vec<String> = manifest
+        .apps
+        .iter()
+        .filter_map(|a| a.winget_id.as_ref().map(|w| w.to_ascii_lowercase()))
+        .collect();
+
+    manifest
+        .apps
+        .iter()
+        .filter(|app| {
+            let Some(wid) = app.winget_id.as_ref() else {
+                return false;
+            };
+            let w_low = wid.to_ascii_lowercase();
+            if exact_tokens.contains(&w_low) {
+                return true;
+            }
+            truncated_prefixes.iter().any(|pref| {
+                w_low.starts_with(pref)
+                    && all_winget_ids.iter().filter(|other| other.starts_with(pref)).count() == 1
+            })
         })
         .map(|app| app.id.clone())
         .collect()
 }
 
 pub fn detect_installed_winget_ids(manifest: &AppsManifest) -> Vec<String> {
-    let out = match Command::new("winget")
-        .args([
-            "list",
-            "--accept-source-agreements",
-            "--disable-interactivity",
-        ])
-        .creation_flags(CREATE_NO_WINDOW)
-        .output()
-    {
-        Ok(o) if o.status.success() => o,
-        _ => return Vec::new(),
-    };
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let export_path = std::env::temp_dir().join(format!(
+        "winutility_db_winget_export_{}_{}.json",
+        std::process::id(),
+        nanos
+    ));
+    let export_str = export_path.display().to_string();
+    let export_args = vec![
+        "export".to_string(),
+        "-o".to_string(),
+        export_str,
+        "--source".to_string(),
+        "winget".to_string(),
+        "--accept-source-agreements".to_string(),
+        "--disable-interactivity".to_string(),
+    ];
 
-    let text = String::from_utf8_lossy(&out.stdout);
-    match_winget_list_output(&text, manifest)
+    let export_res = run_command_with_timeout("winget", &export_args, Duration::from_secs(45));
+    let exported_raw = std::fs::read_to_string(&export_path).ok();
+    let _ = std::fs::remove_file(&export_path);
+
+    if let (Ok((Some(0), _)), Some(raw)) = (export_res, exported_raw) {
+        let matched = match_winget_export_json(&raw, manifest);
+        if !matched.is_empty() {
+            return matched;
+        }
+    }
+
+    let list_args = vec![
+        "list".to_string(),
+        "--source".to_string(),
+        "winget".to_string(),
+        "--accept-source-agreements".to_string(),
+        "--disable-interactivity".to_string(),
+    ];
+    match run_command_with_timeout("winget", &list_args, Duration::from_secs(45)) {
+        Ok((Some(0), text)) => match_winget_list_output(&text, manifest),
+        _ => Vec::new(),
+    }
 }
 
 pub fn build_package_command(
@@ -227,11 +454,11 @@ pub fn build_package_command(
                 ],
                 PackageActionKind::Uninstall => vec![
                     "uninstall".into(),
-                    "--id".into(),
                     pkg,
                     "-e".into(),
                     "--silent".into(),
                     "--disable-interactivity".into(),
+                    "--accept-source-agreements".into(),
                 ],
             };
             Some(("winget".into(), args))
@@ -290,19 +517,29 @@ pub fn classify_winget_exit(
     combined_output: &str,
 ) -> (bool, bool, Option<&'static str>) {
     const UPDATE_NOT_APPLICABLE: i32 = 0x8A15_002Bu32 as i32; // -1978335189
-    const NO_APPLICABLE_UPGRADE: i32 = 0x8A15_002Cu32 as i32; // -1978335188
     const PACKAGE_ALREADY_INSTALLED: i32 = 0x8A15_010Du32 as i32; // -1978334963
+    const INSTALL_DOWNGRADE: i32 = 0x8A15_010Eu32 as i32; // newer version already installed
+    const NO_APPLICATIONS_FOUND: i32 = 0x8A15_0014u32 as i32;
+    const REBOOT_REQUIRED: i32 = 3010;
+    const REBOOT_INITIATED: i32 = 1641;
+    const WINGET_REBOOT_REQUIRED: i32 = 0x8A15_0109u32 as i32;
+    const INSTALLER_HASH_MISMATCH: i32 = 0x8A15_0011u32 as i32;
     const MSI_INSTALL_IN_PROGRESS: i32 = 1618;
     const MSI_INSTALL_IN_PROGRESS_HR: i32 = 0x8007_0652u32 as i32;
     const WINET_CANNOT_CONNECT: i32 = 0x8007_2EFDu32 as i32;
     const WINET_TIMEOUT: i32 = 0x8007_2EE2u32 as i32;
     const WINET_NAME_NOT_RESOLVED: i32 = 0x8007_2EE7u32 as i32;
     const HTTP_NOT_FOUND_404: i32 = 0x8019_0194u32 as i32;
-    const WINGET_DOWNLOAD_HASH: i32 = 0x8A15_000Fu32 as i32;
-    const WINGET_INSTALLER_HASH: i32 = 0x8A15_0041u32 as i32;
 
     if code == Some(0) {
         return (true, false, None);
+    }
+
+    if matches!(
+        code,
+        Some(REBOOT_REQUIRED | REBOOT_INITIATED | WINGET_REBOOT_REQUIRED)
+    ) {
+        return (true, false, Some("Installed (reboot required to finish)"));
     }
 
     if matches!(
@@ -310,9 +547,17 @@ pub fn classify_winget_exit(
         PackageActionKind::Install | PackageActionKind::Upgrade
     ) && matches!(
         code,
-        Some(UPDATE_NOT_APPLICABLE | NO_APPLICABLE_UPGRADE | PACKAGE_ALREADY_INSTALLED)
+        Some(UPDATE_NOT_APPLICABLE | PACKAGE_ALREADY_INSTALLED | INSTALL_DOWNGRADE)
     ) {
         return (true, false, Some("Already installed / up to date"));
+    }
+
+    if action == PackageActionKind::Uninstall && code == Some(NO_APPLICATIONS_FOUND) {
+        return (true, false, Some("Already uninstalled"));
+    }
+
+    if code == Some(INSTALLER_HASH_MISMATCH) {
+        return (false, false, Some("Installer hash mismatch in WinGet manifest"));
     }
 
     let low = combined_output.to_ascii_lowercase();
@@ -324,28 +569,43 @@ pub fn classify_winget_exit(
         || low.contains("ya hay otra instalación")
         || low.contains("ya hay otra instalacion");
 
-    let is_transient_network_or_hash = matches!(
+    let is_transient_network = matches!(
         code,
-        Some(
-            WINET_CANNOT_CONNECT
-                | WINET_TIMEOUT
-                | WINET_NAME_NOT_RESOLVED
-                | HTTP_NOT_FOUND_404
-                | WINGET_DOWNLOAD_HASH
-                | WINGET_INSTALLER_HASH
-        )
+        Some(WINET_CANNOT_CONNECT | WINET_TIMEOUT | WINET_NAME_NOT_RESOLVED | HTTP_NOT_FOUND_404)
     ) || low.contains("0x8019")
         || low.contains("0x80072e")
         || low.contains("timed out")
-        || low.contains("internet")
-        || low.contains("download")
-        || low.contains("hash");
+        || low.contains("failed to download")
+        || low.contains("network error")
+        || low.contains("connection reset");
 
-    if is_msi_busy || is_transient_network_or_hash {
+    if is_msi_busy || is_transient_network {
         return (false, true, Some("Transient MSI/download error"));
     }
 
     (false, false, None)
+}
+
+pub fn classify_choco_exit(
+    code: Option<i32>,
+    combined_output: &str,
+) -> (bool, bool, Option<&'static str>) {
+    match code {
+        Some(0) => (true, false, None),
+        Some(3010 | 1641) => (true, false, Some("Installed (reboot required to finish)")),
+        Some(1618) => (false, true, Some("Transient MSI/download error")),
+        _ => {
+            let low = combined_output.to_ascii_lowercase();
+            if low.contains("1618")
+                || low.contains("another installation is already in progress")
+                || low.contains("timed out")
+            {
+                (false, true, Some("Transient MSI/download error"))
+            } else {
+                (false, false, None)
+            }
+        }
+    }
 }
 
 fn format_exit_note(code: Option<i32>, note: Option<&'static str>) -> String {
@@ -398,6 +658,13 @@ where
         let Some(app) = manifest.apps.iter().find(|a| a.id == *id) else {
             skipped_or_failed += 1;
             let detail = format!("Unknown app id '{}'", id);
+            logs.push(PackageStepLog {
+                app_id: id.clone(),
+                command_line: format!("Lookup '{}'", id),
+                success: false,
+                dry_run,
+                output: detail.clone(),
+            });
             on_progress(PackageProgressUpdate {
                 index,
                 total,
@@ -498,26 +765,16 @@ where
                 std::thread::sleep(Duration::from_secs(3));
             }
 
-            match Command::new(&prog)
-                .args(&args)
-                .creation_flags(CREATE_NO_WINDOW)
-                .output()
-            {
-                Ok(out) => {
-                    let combined = format!(
-                        "{}{}",
-                        String::from_utf8_lossy(&out.stdout),
-                        String::from_utf8_lossy(&out.stderr)
-                    );
-                    let code = out.status.code();
-                    let (ok, should_retry, note) = if manager == PackageManagerKind::Winget {
-                        classify_winget_exit(code, action, &combined)
-                    } else {
-                        (out.status.success(), false, None)
+            match run_command_with_timeout(&prog, &args, Duration::from_secs(480)) {
+                Ok((code, combined)) => {
+                    let (ok, should_retry, note) = match manager {
+                        PackageManagerKind::Winget => classify_winget_exit(code, action, &combined),
+                        PackageManagerKind::Choco => classify_choco_exit(code, &combined),
+                        PackageManagerKind::Scoop => (code == Some(0), false, None),
                     };
 
                     let exit_tag = format_exit_note(code, note);
-                    let snippet: String = combined.trim().chars().take(360).collect();
+                    let snippet = format_tail_snippet(&combined, 360);
                     final_output = match (exit_tag.is_empty(), snippet.is_empty()) {
                         (true, true) => String::new(),
                         (false, true) => exit_tag,
@@ -532,7 +789,7 @@ where
                 }
                 Err(e) => {
                     final_ok = false;
-                    final_output = e.to_string();
+                    final_output = e;
                     break;
                 }
             }
@@ -806,5 +1063,94 @@ GitHub Desktop     Git.GitHubDesktop         3.4.0     winget
         let matched_exact = match_winget_list_output(exact_stdout, &manifest);
         assert!(matched_exact.contains(&"firefox".to_string()));
         assert!(matched_exact.contains(&"git".to_string()));
+    }
+
+    #[test]
+    fn ola2_package_hub_exit_classification_and_export_matching() {
+        assert_eq!(
+            classify_winget_exit(
+                Some(1603),
+                PackageActionKind::Install,
+                "Downloading installer...\nVerifying hash...\nInstaller failed with fatal error"
+            ),
+            (false, false, None)
+        );
+        assert_eq!(
+            classify_winget_exit(Some(3010), PackageActionKind::Install, ""),
+            (true, false, Some("Installed (reboot required to finish)"))
+        );
+        assert_eq!(
+            classify_winget_exit(Some(1641), PackageActionKind::Install, ""),
+            (true, false, Some("Installed (reboot required to finish)"))
+        );
+        assert_eq!(
+            classify_winget_exit(
+                Some(0x8A15_0109u32 as i32),
+                PackageActionKind::Install,
+                ""
+            ),
+            (true, false, Some("Installed (reboot required to finish)"))
+        );
+        assert_eq!(
+            classify_winget_exit(
+                Some(0x8A15_002Cu32 as i32),
+                PackageActionKind::Install,
+                ""
+            ),
+            (false, false, None)
+        );
+        assert_eq!(
+            classify_winget_exit(
+                Some(0x8A15_010Eu32 as i32),
+                PackageActionKind::Install,
+                ""
+            ),
+            (true, false, Some("Already installed / up to date"))
+        );
+        assert_eq!(
+            classify_winget_exit(
+                Some(0x8A15_0014u32 as i32),
+                PackageActionKind::Uninstall,
+                ""
+            ),
+            (true, false, Some("Already uninstalled"))
+        );
+        assert_eq!(
+            classify_winget_exit(
+                Some(0x8A15_0011u32 as i32),
+                PackageActionKind::Install,
+                ""
+            ),
+            (false, false, Some("Installer hash mismatch in WinGet manifest"))
+        );
+
+        assert_eq!(
+            classify_choco_exit(Some(3010), ""),
+            (true, false, Some("Installed (reboot required to finish)"))
+        );
+        assert_eq!(
+            classify_choco_exit(Some(1618), ""),
+            (false, true, Some("Transient MSI/download error"))
+        );
+        assert_eq!(classify_choco_exit(Some(1), "fatal"), (false, false, None));
+
+        let manifest = load_embedded_apps_manifest().unwrap();
+        let export_exact = r#"{"Sources":[{"Packages":[{"PackageIdentifier":"Mozilla.Firefox"},{"PackageIdentifier":"Mozilla.Firefox.ESR"}]}]}"#;
+        let matched_export = match_winget_export_json(export_exact, &manifest);
+        assert!(matched_export.contains(&"firefox".to_string()));
+
+        let export_esr_only =
+            r#"{"Sources":[{"Packages":[{"PackageIdentifier":"Mozilla.Firefox.ESR"}]}]}"#;
+        let matched_esr = match_winget_export_json(export_esr_only, &manifest);
+        assert!(!matched_esr.contains(&"firefox".to_string()));
+
+        // Short <20 char truncated prefix must NOT match arbitrarily, whereas >=20 char unambiguous prefix works if present
+        let short_trunc = "Firefox   Mozilla.Fire…   130.0   winget\n";
+        assert!(!match_winget_list_output(short_trunc, &manifest).contains(&"firefox".to_string()));
+
+        assert_eq!(
+            format_tail_snippet("progress\r- \r|\rActual error line", 40),
+            "Actual error line"
+        );
     }
 }

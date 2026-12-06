@@ -55,12 +55,14 @@ pub fn classify_ryzen_x3d(brand: &str, physical_cores: usize) -> RyzenX3dTier {
 
 fn detect_intel_hybrid_topology() -> (bool, usize, usize) {
     use windows::Win32::System::SystemInformation::{
-        GetLogicalProcessorInformationEx, RelationProcessorCore,
-        SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX,
+        GetLogicalProcessorInformationEx, RelationProcessorCore, LOGICAL_PROCESSOR_RELATIONSHIP,
+        PROCESSOR_RELATIONSHIP, SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX,
     };
 
-    // CPUID leaf 0x07 subleaf 0x00 EDX bit 15 = Hybrid CPU indicator
-    let cpuid_hybrid = (raw_cpuid::cpuid!(0x07, 0x00).edx & (1 << 15)) != 0;
+    // CPUID leaf 0x07 subleaf 0x00 EDX bit 15 = Hybrid CPU indicator (only query if max leaf >= 0x07)
+    let max_leaf = raw_cpuid::cpuid!(0x00, 0x00).eax;
+    let cpuid_hybrid =
+        max_leaf >= 0x07 && (raw_cpuid::cpuid!(0x07, 0x00).edx & (1 << 15)) != 0;
 
     let mut len: u32 = 0;
     unsafe {
@@ -87,21 +89,24 @@ fn detect_intel_hybrid_topology() -> (bool, usize, usize) {
     let mut p_cores = 0usize;
     let mut e_cores = 0usize;
     let mut offset = 0usize;
-    let header_min = std::mem::size_of::<SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX>();
+    let proc_rel_min = 8usize + std::mem::size_of::<PROCESSOR_RELATIONSHIP>();
 
-    while offset + header_min <= len as usize {
-        let info = unsafe {
-            std::ptr::read_unaligned(
-                raw_ptr.add(offset) as *const SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX
-            )
+    // Note: `SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX` union is 80 bytes (due to GROUP_RELATIONSHIP),
+    // while `RelationProcessorCore` records are 48 bytes (8-byte header + 40-byte PROCESSOR_RELATIONSHIP).
+    while offset + 8 <= len as usize {
+        let rel = unsafe {
+            std::ptr::read_unaligned(raw_ptr.add(offset) as *const LOGICAL_PROCESSOR_RELATIONSHIP)
         };
-        let entry_size = info.Size as usize;
-        if entry_size < header_min || offset + entry_size > len as usize {
+        let entry_size =
+            unsafe { std::ptr::read_unaligned(raw_ptr.add(offset + 4) as *const u32) } as usize;
+        if entry_size < 8 || offset + entry_size > len as usize {
             break;
         }
-        if info.Relationship == RelationProcessorCore {
-            let eff_class = unsafe { info.Anonymous.Processor.EfficiencyClass };
-            if eff_class > 0 {
+        if rel == RelationProcessorCore && entry_size >= proc_rel_min {
+            let proc_rel = unsafe {
+                std::ptr::read_unaligned(raw_ptr.add(offset + 8) as *const PROCESSOR_RELATIONSHIP)
+            };
+            if proc_rel.EfficiencyClass > 0 {
                 p_cores += 1;
             } else {
                 e_cores += 1;
@@ -177,10 +182,10 @@ pub fn probe_cpu() -> CpuInfo {
         RyzenX3dTier::None
     };
 
-    let amd_3dvcache_service_present =
-        vendor == CpuVendor::Amd && service_exists_in_registry("amd3dvcache");
-    let ryzen_x3d_protection_active =
-        x3d_tier == RyzenX3dTier::DualCcdX3d || amd_3dvcache_service_present;
+    let amd_3dvcache_service_present = vendor == CpuVendor::Amd
+        && (service_exists_in_registry("amd3dvcacheSvc") || service_exists_in_registry("amd3dvcache"));
+    // Guard applies strictly to Dual-CCD X3D CPUs (standard Ryzen CPUs often have the chipset driver key installed)
+    let ryzen_x3d_protection_active = x3d_tier == RyzenX3dTier::DualCcdX3d;
 
     CpuInfo {
         brand,

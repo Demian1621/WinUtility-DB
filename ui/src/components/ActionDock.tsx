@@ -1,14 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { AlertTriangle, ArrowUpRight, CheckCircle2, ChevronUp, Loader2, RotateCcw, Terminal, X } from "lucide-react";
-import type { ExecutionStepLog, NavSection } from "../types/winutility";
+import type { DockBackupMode, ExecutionStepLog, NavSection } from "../types/winutility";
 import { tr, type LocaleDict } from "../lib/i18n";
 
 interface ActionDockProps {
   visible: boolean;
   running: boolean;
   dryRun: boolean;
-  backupCreated: boolean;
+  backupMode: DockBackupMode;
+  lang: "es" | "en";
   lastSnapshotId: string | null;
   taskTitle?: string | null;
   progressCurrent?: number;
@@ -31,7 +32,8 @@ export function ActionDock({
   visible,
   running,
   dryRun,
-  backupCreated,
+  backupMode,
+  lang,
   lastSnapshotId,
   taskTitle,
   progressCurrent = 0,
@@ -62,8 +64,9 @@ export function ActionDock({
 
   const hasDeterminate = running && progressTotal > 0;
   const pct = hasDeterminate
-    ? Math.min(100, Math.max(4, Math.round((progressCurrent / progressTotal) * 100)))
+    ? Math.min(100, Math.max(0, Math.round((progressCurrent / progressTotal) * 100)))
     : 0;
+  const showDeterminateFill = hasDeterminate && progressCurrent > 0;
 
   return (
     <AnimatePresence>
@@ -73,7 +76,7 @@ export function ActionDock({
           animate={{ y: 0, opacity: 1 }}
           exit={{ y: 90, opacity: 0 }}
           transition={{ type: "spring", stiffness: 360, damping: 30 }}
-          className="fixed bottom-4 left-64 right-6 z-40 rounded-xl border shadow-2xl overflow-hidden"
+          className="fixed bottom-4 left-64 right-6 z-30 rounded-xl border shadow-2xl overflow-hidden"
           style={{
             backgroundColor: "var(--bg-panel-elevated)",
             borderColor: !running && hasErrors ? "#F43F5E" : accentColor,
@@ -81,7 +84,7 @@ export function ActionDock({
         >
           {running && (
             <div className="h-1.5 w-full bg-white/10 overflow-hidden">
-              {hasDeterminate ? (
+              {showDeterminateFill ? (
                 <div
                   className="h-full transition-all duration-300 ease-out"
                   style={{ width: `${pct}%`, backgroundColor: accentColor }}
@@ -100,7 +103,9 @@ export function ActionDock({
                 <Loader2 className="w-4 h-4 animate-spin shrink-0" style={{ color: accentColor }} />
               ) : hasErrors ? (
                 <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />
-              ) : !backupCreated ? (
+              ) : dryRun ? (
+                <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+              ) : backupMode === "skipped" ? (
                 <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
               ) : (
                 <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
@@ -110,11 +115,17 @@ export function ActionDock({
                   ? taskTitle || tr(dict, "dock.running")
                   : hasErrors
                   ? tr(dict, "dock.done_with_errors")
-                  : !backupCreated
-                  ? tr(dict, "dock.done_no_backup")
                   : dryRun
                   ? tr(dict, "dock.done_dry")
-                  : tr(dict, "dock.done_live")}
+                  : backupMode === "skipped"
+                  ? tr(dict, "dock.done_no_backup")
+                  : backupMode === "snapshot"
+                  ? tr(dict, "dock.done_live")
+                  : tr(
+                      dict,
+                      "dock.done_direct",
+                      lang === "es" ? "Operación completada" : "Operation completed"
+                    )}
               </span>
               {hasDeterminate && (
                 <span
@@ -182,7 +193,7 @@ export function ActionDock({
 
           {expanded && (
             <div
-              className="p-3 border-t max-h-52 overflow-y-auto font-mono-tech text-[11px] space-y-1"
+              className="p-3 border-t max-h-52 overflow-y-auto font-mono-tech text-[11px] space-y-1 select-text"
               style={{
                 backgroundColor: "var(--bg-base)",
                 borderColor: "var(--border-subtle)",

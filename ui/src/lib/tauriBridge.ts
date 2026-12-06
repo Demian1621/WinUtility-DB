@@ -11,6 +11,7 @@ import type {
   CleanupProfilePreset,
   CleanupScanResult,
   DisplayTimeoutStatus,
+  DnsPresetInfo,
   ExportedConfig,
   GpuPreferenceEntry,
   IsoBuildConfig,
@@ -19,6 +20,7 @@ import type {
   IsoVerifyResult,
   MaintenanceActionResult,
   MpoState,
+  NetworkAdapterDnsInfo,
   OrphansServicingResult,
   PackageActionKind,
   PackageExecutionResult,
@@ -34,6 +36,7 @@ import type {
   SessionSnapshot,
   ShaderCacheTarget,
   SsdTrimStatus,
+  StartupItem,
   SvcHostSplitStatus,
   SystemRestorePoint,
   TweakDiffPreview,
@@ -564,6 +567,79 @@ export async function setAmdUlpsTask(
   assertTauri();
   return invoke<MaintenanceActionResult>("set_amd_ulps_task_cmd", {
     enable,
+    dryRun,
+  });
+}
+
+export async function listStartupItems(): Promise<StartupItem[]> {
+  assertTauri();
+  return invoke<StartupItem[]>("list_startup_items_cmd");
+}
+
+export async function toggleStartupItem(
+  scope: string,
+  name: string,
+  enable: boolean,
+  dryRun: boolean
+): Promise<MaintenanceActionResult> {
+  assertTauri();
+  return invoke<MaintenanceActionResult>("toggle_startup_item_cmd", {
+    scope,
+    name,
+    enable,
+    dryRun,
+  });
+}
+
+export async function listNetworkAdapters(): Promise<NetworkAdapterDnsInfo[]> {
+  assertTauri();
+  return invoke<NetworkAdapterDnsInfo[]>("list_network_adapters_cmd");
+}
+
+export async function listDnsPresets(): Promise<DnsPresetInfo[]> {
+  assertTauri();
+  return invoke<DnsPresetInfo[]>("list_dns_presets_cmd");
+}
+
+export async function applyDnsPreset(
+  interfaceIndex: number,
+  interfaceGuid: string,
+  presetId: string,
+  enableDoh: boolean,
+  dryRun: boolean
+): Promise<MaintenanceActionResult> {
+  assertTauri();
+  return invoke<MaintenanceActionResult>("apply_dns_preset_cmd", {
+    interfaceIndex,
+    interfaceGuid,
+    presetId,
+    enableDoh,
+    dryRun,
+  });
+}
+
+export async function restoreDnsBackup(
+  interfaceIndex: number,
+  interfaceGuid: string,
+  dryRun: boolean
+): Promise<MaintenanceActionResult> {
+  assertTauri();
+  return invoke<MaintenanceActionResult>("restore_dns_backup_cmd", {
+    interfaceIndex,
+    interfaceGuid,
+    dryRun,
+  });
+}
+
+export async function setAdapterNagle(
+  interfaceGuid: string,
+  disableNagle: boolean,
+  dryRun: boolean
+): Promise<MaintenanceActionResult> {
+  assertTauri();
+  return invoke<MaintenanceActionResult>("set_adapter_nagle_cmd", {
+    interfaceGuid,
+    disableNagle,
     dryRun,
   });
 }

@@ -308,9 +308,8 @@ impl PowerCfgProvider for WindowsPowerCfgProvider {
             };
             let active = line.trim_end().ends_with('*');
             let name = line
-                .split('(')
-                .nth(1)
-                .and_then(|s| s.rsplit_once(')').map(|(n, _)| n.trim().to_string()))
+                .split_once('(')
+                .and_then(|(_, rest)| rest.rsplit_once(')').map(|(n, _)| n.trim().to_string()))
                 .unwrap_or_else(|| guid.clone());
             schemes.push(InstalledPowerScheme { guid, name, active });
         }
@@ -381,10 +380,11 @@ pub fn load_embedded_power_plans() -> Result<PowerPlansManifest, PowerEngineErro
 }
 
 pub fn has_dedicated_intel_arc(system: &SystemProfile) -> bool {
-    system.graphics.adapters.iter().any(|g| {
-        g.vendor == GpuVendor::Intel
-            && (!g.is_integrated || g.name.to_ascii_lowercase().contains("arc"))
-    })
+    system
+        .graphics
+        .adapters
+        .iter()
+        .any(|g| g.vendor == GpuVendor::Intel && !g.is_integrated)
 }
 
 pub fn parse_s3_supported(powercfg_a_output: &str) -> bool {
@@ -516,10 +516,12 @@ pub fn get_power_engine_status(
         .map(|s| s.name.clone())
         .unwrap_or_else(|| base_scheme_label(&active_guid).to_string());
 
-    let s3_supported = provider
-        .query_sleep_states_raw()
-        .map(|raw| parse_s3_supported(&raw))
-        .unwrap_or_else(|_| system.power.s3_sleep_supported.unwrap_or(false));
+    let s3_supported = system.power.s3_sleep_supported.unwrap_or_else(|| {
+        provider
+            .query_sleep_states_raw()
+            .map(|raw| parse_s3_supported(&raw))
+            .unwrap_or(false)
+    });
 
     let is_laptop_or_battery = system.power.laptop_shield_active || system.power.has_battery;
 
@@ -619,11 +621,40 @@ pub fn apply_power_plan(
     let prefix = if options.dry_run { "[DRY-RUN] " } else { "" };
     let mut logs = Vec::new();
 
-    // Step 1: capture active scheme & export .pow backup
-    let original_guid = provider
+    // Step 1: capture active scheme & export .pow backup (preserving original non-WinUtilityDB user backup!)
+    let active_guid_now = provider
         .get_active_scheme()
         .map_err(PowerEngineError::Provider)?;
+    let schemes_snapshot = if options.dry_run {
+        Vec::new()
+    } else {
+        provider.list_schemes().unwrap_or_default()
+    };
+    let existing_record = load_rollback_record(backup_dir);
+    let active_is_managed_scheme = schemes_snapshot
+        .iter()
+        .find(|s| s.guid.eq_ignore_ascii_case(&active_guid_now))
+        .is_some_and(|s| {
+            s.name.starts_with("[WinUtility DB]")
+                || s.name.starts_with("[AegisWin]")
+                || s.name.starts_with("[WinForge]")
+        })
+        || existing_record.as_ref().is_some_and(|r| {
+            r.created_or_activated_guid
+                .eq_ignore_ascii_case(&active_guid_now)
+        });
+
     let pow_path = power_backups_dir(backup_dir).join("prev_plan.pow");
+    let preserve_existing_backup = existing_record.is_some() && active_is_managed_scheme;
+    let original_guid = if let Some(ref rec) = existing_record {
+        if preserve_existing_backup {
+            rec.original_guid.clone()
+        } else {
+            active_guid_now.clone()
+        }
+    } else {
+        active_guid_now.clone()
+    };
     let backup_pow_str = Some(pow_path.display().to_string());
 
     if options.dry_run {
@@ -637,6 +668,17 @@ pub fn apply_power_plan(
             ),
             success: true,
             dry_run: true,
+        });
+    } else if preserve_existing_backup && pow_path.exists() {
+        logs.push(ExecutionStepLog {
+            tweak_id: plan.id.clone(),
+            action_summary: format!(
+                "Preserved original pre-WinUtility DB user scheme {} ({})",
+                original_guid,
+                pow_path.display()
+            ),
+            success: true,
+            dry_run: false,
         });
     } else {
         provider
@@ -666,8 +708,7 @@ pub fn apply_power_plan(
         });
         sim_guid
     } else {
-        let schemes = provider.list_schemes().unwrap_or_default();
-        if let Some(existing) = schemes
+        if let Some(existing) = schemes_snapshot
             .iter()
             .find(|s| s.name.eq_ignore_ascii_case(&plan.display_name))
         {
@@ -675,24 +716,32 @@ pub fn apply_power_plan(
         } else {
             let (new_guid, used_base) = match provider.duplicate_scheme(&base_guid) {
                 Ok(g) => (g, base_guid.clone()),
-                Err(first_err) if base_guid.eq_ignore_ascii_case(GUID_ULTIMATE_PERFORMANCE) => {
+                Err(first_err) if !base_guid.eq_ignore_ascii_case(GUID_BALANCED) => {
                     logs.push(ExecutionStepLog {
                         tweak_id: plan.id.clone(),
                         action_summary: format!(
-                            "Ultimate Performance unavailable on this SKU ({}); falling back to High Performance / Balanced",
+                            "Base scheme {} unavailable ({}); falling back to compatible Windows scheme",
+                            base_scheme_label(&base_guid),
                             first_err.trim()
                         ),
                         success: true,
                         dry_run: false,
                     });
-                    match provider.duplicate_scheme(GUID_HIGH_PERFORMANCE) {
-                        Ok(g) => (g, GUID_HIGH_PERFORMANCE.to_string()),
-                        Err(_) => {
-                            let g = provider
-                                .duplicate_scheme(GUID_BALANCED)
-                                .map_err(PowerEngineError::Provider)?;
-                            (g, GUID_BALANCED.to_string())
+                    if base_guid.eq_ignore_ascii_case(GUID_ULTIMATE_PERFORMANCE) {
+                        match provider.duplicate_scheme(GUID_HIGH_PERFORMANCE) {
+                            Ok(g) => (g, GUID_HIGH_PERFORMANCE.to_string()),
+                            Err(_) => {
+                                let g = provider
+                                    .duplicate_scheme(GUID_BALANCED)
+                                    .map_err(PowerEngineError::Provider)?;
+                                (g, GUID_BALANCED.to_string())
+                            }
                         }
+                    } else {
+                        let g = provider
+                            .duplicate_scheme(GUID_BALANCED)
+                            .map_err(PowerEngineError::Provider)?;
+                        (g, GUID_BALANCED.to_string())
                     }
                 }
                 Err(err) => return Err(PowerEngineError::Provider(err)),
@@ -795,6 +844,7 @@ pub fn apply_power_plan(
                     &rule.setting,
                     rule.dc,
                 );
+                let step_ok = ac_res.is_ok() && dc_res.is_ok();
                 let status_str = match (ac_res, dc_res) {
                     (Ok(()), Ok(())) => "OK".to_string(),
                     (Err(ae), Err(de)) => format!("WARN AC: {} | DC: {}", ae.chars().take(80).collect::<String>(), de.chars().take(80).collect::<String>()),
@@ -810,13 +860,13 @@ pub fn apply_power_plan(
                         rule.dc,
                         status_str
                     ),
-                    success: true,
+                    success: step_ok,
                     dry_run: false,
                 });
             }
         }
 
-        // Optional Desktop Extreme IDLEDISABLE=1 opt-in
+        // Optional Desktop Extreme IDLEDISABLE=1 opt-in (or explicit reset to 0 when disabled on reuse)
         if options.enable_idle_disable {
             if options.dry_run {
                 logs.push(ExecutionStepLog {
@@ -838,6 +888,27 @@ pub fn apply_power_plan(
                 logs.push(ExecutionStepLog {
                     tweak_id: plan.id.clone(),
                     action_summary: "Applied IDLEDISABLE=1 on AC (DC=0)".into(),
+                    success: true,
+                    dry_run: false,
+                });
+            }
+        } else if plan.hardware_guardrails.allow_idle_disable {
+            if options.dry_run {
+                logs.push(ExecutionStepLog {
+                    tweak_id: plan.id.clone(),
+                    action_summary: format!(
+                        "{}SET AC=0 / DC=0 on {}.{} (C-States active)",
+                        prefix, SUB_PROCESSOR, SET_IDLEDISABLE
+                    ),
+                    success: true,
+                    dry_run: true,
+                });
+            } else if !x3d {
+                let _ = provider.set_ac_value_index(&target_guid, SUB_PROCESSOR, SET_IDLEDISABLE, 0);
+                let _ = provider.set_dc_value_index(&target_guid, SUB_PROCESSOR, SET_IDLEDISABLE, 0);
+                logs.push(ExecutionStepLog {
+                    tweak_id: plan.id.clone(),
+                    action_summary: "Ensured IDLEDISABLE=0 on AC/DC (C-States active)".into(),
                     success: true,
                     dry_run: false,
                 });

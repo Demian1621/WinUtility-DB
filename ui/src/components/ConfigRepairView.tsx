@@ -1,11 +1,14 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ExternalLink,
   Flame,
   FolderOpen,
+  Globe,
   HardDrive,
+  LayoutGrid,
   Loader2,
   Plus,
+  Power,
   RefreshCw,
   Shield,
   ShieldCheck,
@@ -32,12 +35,14 @@ import {
   toggleWindowsFeature,
 } from "../lib/tauriBridge";
 import { tr, type LocaleDict } from "../lib/i18n";
+import { StartupManagerPanel } from "./config/StartupManagerPanel";
+import { NetworkDnsPanel } from "./config/NetworkDnsPanel";
 
 interface ConfigRepairViewProps {
   dryRun: boolean;
   dict: LocaleDict;
   accentColor: string;
-  onStartTask: (title: string) => void;
+  onStartTask: (title: string, totalSteps?: number) => void;
   onNotify: (tone: ToastTone, title: string, detail?: string) => void;
   onReportLogs: (logs: ExecutionStepLog[], backupCreated?: boolean) => void;
 }
@@ -81,6 +86,8 @@ const LEGACY_PANELS = [
   "event_viewer",
 ];
 
+type ConfigSubTab = "startup" | "network" | "repairs" | "features";
+
 export function ConfigRepairView({
   dryRun,
   dict,
@@ -89,6 +96,7 @@ export function ConfigRepairView({
   onNotify,
   onReportLogs,
 }: ConfigRepairViewProps) {
+  const [subTab, setSubTab] = useState<ConfigSubTab>("startup");
   const [caches, setCaches] = useState<ShaderCacheTarget[]>([]);
   const [featureStates, setFeatureStates] = useState<Record<string, boolean | null>>({});
   const [scanning, setScanning] = useState(false);
@@ -100,14 +108,16 @@ export function ConfigRepairView({
   const [defenderPaths, setDefenderPaths] = useState<string[]>([]);
   const [defenderInput, setDefenderInput] = useState("");
   const [busyDefender, setBusyDefender] = useState(false);
+  const dictRef = useRef(dict);
+  dictRef.current = dict;
 
   const loadCaches = useCallback(() => {
     setScanning(true);
     scanShaderCaches()
       .then(setCaches)
-      .catch((err) => onNotify("error", tr(dict, "toasts.apply_err"), String(err)))
+      .catch((err) => onNotify("error", tr(dictRef.current, "toasts.apply_err"), String(err)))
       .finally(() => setScanning(false));
-  }, [dict, onNotify]);
+  }, [onNotify]);
 
   const loadFeatureStates = useCallback(() => {
     probeWindowsFeatures()
@@ -239,14 +249,79 @@ export function ConfigRepairView({
   };
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h2 className="text-lg font-semibold">{tr(dict, "config_ui.title")}</h2>
-        <p className="text-xs mt-1" style={{ color: "var(--text-secondary)" }}>
-          {tr(dict, "config_ui.subtitle")}
-        </p>
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h2 className="text-lg font-semibold text-balance">{tr(dict, "config_ui.title")}</h2>
+          <p className="text-xs mt-1" style={{ color: "var(--text-secondary)" }}>
+            {tr(dict, "config_ui.subtitle")}
+          </p>
+        </div>
+
+        <div
+          role="tablist"
+          aria-label={tr(dict, "config_ui.title")}
+          className="inline-flex flex-wrap items-center gap-1 p-1 rounded-xl border"
+          style={{
+            backgroundColor: "var(--bg-panel)",
+            borderColor: "var(--border-subtle)",
+          }}
+        >
+          {(
+            [
+              { id: "startup", icon: Power },
+              { id: "network", icon: Globe },
+              { id: "repairs", icon: Wrench },
+              { id: "features", icon: LayoutGrid },
+            ] as const
+          ).map((tab) => {
+            const Icon = tab.icon;
+            const active = subTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setSubTab(tab.id)}
+                className="px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 cursor-pointer transition-colors hover:bg-white/5"
+                style={{
+                  backgroundColor: active ? `${accentColor}22` : "transparent",
+                  color: active ? accentColor : "var(--text-secondary)",
+                }}
+              >
+                <Icon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                {tr(dict, `config_ui.tabs.${tab.id}`, tab.id)}
+              </button>
+            );
+          })}
+        </div>
       </div>
 
+      {subTab === "startup" && (
+        <StartupManagerPanel
+          dryRun={dryRun}
+          dict={dict}
+          accentColor={accentColor}
+          onStartTask={onStartTask}
+          onNotify={onNotify}
+          onReportLogs={onReportLogs}
+        />
+      )}
+
+      {subTab === "network" && (
+        <NetworkDnsPanel
+          dryRun={dryRun}
+          dict={dict}
+          accentColor={accentColor}
+          onStartTask={onStartTask}
+          onNotify={onNotify}
+          onReportLogs={onReportLogs}
+        />
+      )}
+
+      {subTab === "repairs" && (
+        <div className="space-y-6">
       {/* 1-Click Repairs */}
       <section className="space-y-2.5">
         <div className="text-xs font-mono-tech uppercase" style={{ color: "var(--text-secondary)" }}>
@@ -466,7 +541,7 @@ export function ConfigRepairView({
                   className="px-2.5 py-1 rounded border flex items-center justify-between gap-2 text-[11px] font-mono-tech"
                   style={{ backgroundColor: "var(--bg-base)", borderColor: "var(--border-subtle)" }}
                 >
-                  <span className="truncate">{p}</span>
+                  <span className="truncate select-text">{p}</span>
                   <button
                     disabled={busyDefender}
                     onClick={() => void handleDefenderAction(p, false)}
@@ -480,7 +555,11 @@ export function ConfigRepairView({
           )}
         </section>
       </div>
+        </div>
+      )}
 
+      {subTab === "features" && (
+        <div className="space-y-6">
       {/* Optional Windows Features */}
       <section className="space-y-2.5">
         <div className="text-xs font-mono-tech uppercase" style={{ color: "var(--text-secondary)" }}>
@@ -502,7 +581,7 @@ export function ConfigRepairView({
                   </div>
                   {st !== undefined && st !== null && (
                     <span
-                      className={`inline-block mt-1 text-[10px] font-mono-tech px-1.5 py-0.2 rounded ${
+                      className={`inline-block mt-1 text-[10px] font-mono-tech px-1.5 py-0.5 rounded ${
                         st ? "bg-emerald-500/15 text-emerald-400" : "bg-white/5 text-slate-400"
                       }`}
                     >
@@ -559,6 +638,8 @@ export function ConfigRepairView({
           ))}
         </div>
       </section>
+        </div>
+      )}
     </div>
   );
 }

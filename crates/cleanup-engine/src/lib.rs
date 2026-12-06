@@ -447,4 +447,209 @@ mod tests {
 
         let _ = std::fs::remove_dir_all(&base);
     }
+
+    #[test]
+    fn ola1_security_guardrails_drivers_raii_and_remnants_regression() {
+        // 1. ServiceRestoreGuard restores already-stopped service when a later service stop fails
+        struct PartialFailSvc {
+            running: Arc<Mutex<HashMap<String, bool>>>,
+        }
+        impl ServiceControlBackend for PartialFailSvc {
+            fn is_running(&self, s: &str) -> Result<bool, String> {
+                Ok(*self.running.lock().unwrap().get(s).unwrap_or(&false))
+            }
+            fn stop(&self, s: &str) -> Result<(), String> {
+                if s == "bits" {
+                    return Err("Simulated bits stop failure".into());
+                }
+                self.running.lock().unwrap().insert(s.into(), false);
+                Ok(())
+            }
+            fn start(&self, s: &str) -> Result<(), String> {
+                self.running.lock().unwrap().insert(s.into(), true);
+                Ok(())
+            }
+        }
+        let mut map = HashMap::new();
+        map.insert("wuauserv".to_string(), true);
+        map.insert("bits".to_string(), true);
+        let svc_state = Arc::new(Mutex::new(map));
+        let partial_svc = PartialFailSvc {
+            running: Arc::clone(&svc_state),
+        };
+        let acq = ServiceRestoreGuard::acquire(
+            &partial_svc,
+            &["wuauserv".to_string(), "bits".to_string()],
+            false,
+        );
+        assert!(acq.is_err());
+        assert!(partial_svc.is_running("wuauserv").unwrap());
+
+        // 2. Guardrails: block ancestors & non-C drives; allow Music username, '..' filename, Steam htmlcache
+        for blocked in [
+            r"C:\Users\Demo",
+            r"C:\Users\Demo\AppData",
+            r"C:\Users\Demo\AppData\Local",
+            r"C:\Users\Demo\AppData\Roaming",
+            r"D:\Windows\System32\drivers",
+            r"C:\Users\Demo\Downloads",
+        ] {
+            assert!(
+                validate_cleanup_path(Path::new(blocked)).is_err(),
+                "Expected protected rejection for {}",
+                blocked
+            );
+        }
+        for allowed in [
+            r"C:\Users\Music\AppData\Local\Temp\foo.tmp",
+            r"C:\Users\Demo\AppData\Local\Temp\foo..bar.tmp",
+            r"C:\Program Files (x86)\Steam\config\htmlcache\cache.dat",
+        ] {
+            assert!(
+                validate_cleanup_path(Path::new(allowed)).is_ok(),
+                "Expected allowed cleanup path for {}",
+                allowed
+            );
+        }
+        assert_eq!(
+            guardrails::strip_verbatim_prefix(Path::new(r"\\?\C:\Temp\a")),
+            std::path::PathBuf::from(r"C:\Temp\a")
+        );
+        assert_eq!(
+            guardrails::strip_verbatim_prefix(Path::new(r"\\?\UNC\srv\share")),
+            std::path::PathBuf::from(r"\\srv\share")
+        );
+
+        // 3. pnputil OEM driver parsing (Spanish CP850 lossy + chronological date/version ordering)
+        let pnputil_sample = "\
+Nombre publicado:     oem6.inf
+Nombre original:      amdgpio3.inf
+Nombre del proveedor:      Advanced Micro Devices, Inc
+Nombre de clase:         Dispositivos del sistema
+Versi\u{fffd}n del controlador:     03/09/2020 2.0.1.0
+
+Nombre publicado:     oem13.inf
+Nombre original:      amdgpio3.inf
+Nombre del proveedor:      Advanced Micro Devices, Inc
+Nombre de clase:         Dispositivos del sistema
+Versi\u{fffd}n del controlador:     09/09/2025 3.0.3.0
+
+Published Name:     oem20.inf
+Original Name:      nv_dispig.inf
+Provider Name:      NVIDIA
+Class Name:         Display adapters
+Driver Version:     09/15/2023 31.0.15.3742
+
+Published Name:     oem21.inf
+Original Name:      nv_dispig.inf
+Provider Name:      NVIDIA
+Class Name:         Display adapters
+Driver Version:     01/10/2025 32.0.15.6636
+";
+        let outdated = orphans::parse_pnputil_drivers_output(pnputil_sample);
+        let pub_names: Vec<&str> = outdated.iter().map(|d| d.published_name.as_str()).collect();
+        assert!(pub_names.contains(&"oem6.inf"));
+        assert!(!pub_names.contains(&"oem13.inf"), "Newest AMD 2025 driver must stay protected!");
+        assert!(pub_names.contains(&"oem20.inf"));
+        assert!(!pub_names.contains(&"oem21.inf"), "Newest NVIDIA 2025 driver must stay protected!");
+
+        let cp850_bytes = b"Controladoras de sonido y v\xA1deo y dispositivos de juego (Versi\xA2n)";
+        assert_eq!(
+            orphans::decode_oem_output(cp850_bytes),
+            "Controladoras de sonido y v\u{00ED}deo y dispositivos de juego (Versi\u{00F3}n)"
+        );
+        assert_eq!(orphans::decode_oem_output("UTF-8 válido ñ".as_bytes()), "UTF-8 válido ñ");
+
+        // Fail-closed on unparseable driver version
+        let unparseable_sample = "\
+Published Name:     oem30.inf
+Original Name:      foo.inf
+Provider Name:      Acme
+Class Name:         System
+Driver Version:     unknown
+
+Published Name:     oem31.inf
+Original Name:      foo.inf
+Provider Name:      Acme
+Class Name:         System
+Driver Version:     01/10/2025 2.0.0.0
+";
+        assert!(orphans::parse_pnputil_drivers_output(unparseable_sample).is_empty());
+
+        // 4. Orphan candidate fail-closed on depth > 6 & file action rejection
+        let tmp_root = std::env::temp_dir().join(format!("winutility_db_ola1_{}", Uuid::new_v4()));
+        let mut deep = tmp_root.join("deep_app");
+        for i in 0..8 {
+            deep = deep.join(format!("d{}", i));
+        }
+        std::fs::create_dir_all(&deep).unwrap();
+        let file_in_root = tmp_root.join("sample.exe");
+        std::fs::write(&file_in_root, b"MZ").unwrap();
+        assert!(orphans::inspect_orphan_candidate(&tmp_root.join("deep_app")).is_none());
+        assert!(orphans::perform_orphan_action(&file_in_root.display().to_string(), "open", true).is_err());
+
+        // 5. remove_upgrade_remnant_safe deletes Windows.old-style junction without touching outside target
+        let remnant = tmp_root.join("Windows.old");
+        let outside = tmp_root.join("live_programdata");
+        std::fs::create_dir_all(remnant.join("Users")).unwrap();
+        std::fs::create_dir_all(&outside).unwrap();
+        let secret = outside.join("keep.txt");
+        std::fs::write(&secret, b"LIVE_OS_DATA").unwrap();
+        std::fs::write(remnant.join("old.bin"), b"old").unwrap();
+        let junction = remnant.join("Users").join("All Users");
+        let mk = std::process::Command::new("cmd.exe")
+            .args(["/c", "mklink", "/J", &junction.to_string_lossy(), &outside.to_string_lossy()])
+            .output()
+            .unwrap();
+        assert!(mk.status.success());
+        orphans::remove_upgrade_remnant_safe(&remnant).unwrap();
+        assert!(!remnant.exists());
+        assert!(secret.exists(), "Live junction target MUST survive Windows.old deletion!");
+
+        let _ = std::fs::remove_dir_all(&tmp_root);
+    }
+
+    #[test]
+    fn ola2_scanner_done_progress_and_edge_debloat_regressions() {
+        struct NoopSvc;
+        impl ServiceControlBackend for NoopSvc {
+            fn is_running(&self, _service: &str) -> Result<bool, String> {
+                Ok(false)
+            }
+            fn stop(&self, _service: &str) -> Result<(), String> {
+                Ok(())
+            }
+            fn start(&self, _service: &str) -> Result<(), String> {
+                Ok(())
+            }
+        }
+
+        let sys = mock_system(RyzenX3dTier::DualCcdX3d, FormFactor::Laptop);
+        let svc = NoopSvc;
+        let mut events = Vec::new();
+        let report = scanner::execute_cleanup_with_progress(
+            &["recycle_bin".into(), "nonexistent_target_id".into()],
+            scanner::CleanupExecutionOptions {
+                dry_run: true,
+                schedule_locked_on_reboot: false,
+            },
+            &sys,
+            &svc,
+            |ev| events.push(ev),
+        )
+        .unwrap();
+        assert_eq!(report.steps.len(), 2);
+        assert_eq!(
+            events.iter().filter(|e| e.phase == "done").count(),
+            2,
+            "Every cleanup target must emit a done progress event"
+        );
+
+        assert!(is_protected_appx("Microsoft.MicrosoftEdgeWebView2Runtime", false));
+        let edge_rep =
+            debloat::remove_appx_packages(&["edge_browser_safe".into()], false, true, &sys)
+                .unwrap();
+        assert_eq!(edge_rep.steps.len(), 1);
+        assert!(edge_rep.steps[0].success);
+    }
 }

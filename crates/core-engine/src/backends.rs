@@ -4,8 +4,9 @@ use std::collections::HashMap;
 use std::sync::Mutex;
 use thiserror::Error;
 use winreg::enums::{
-    HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ, KEY_WRITE, REG_DWORD, REG_EXPAND_SZ,
-    REG_QWORD, REG_SZ,
+    RegType, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ, KEY_WRITE, REG_BINARY, REG_DWORD,
+    REG_DWORD_BIG_ENDIAN, REG_EXPAND_SZ, REG_FULL_RESOURCE_DESCRIPTOR, REG_LINK, REG_MULTI_SZ,
+    REG_NONE, REG_QWORD, REG_RESOURCE_LIST, REG_RESOURCE_REQUIREMENTS_LIST, REG_SZ,
 };
 use winreg::{RegKey, RegValue};
 
@@ -26,6 +27,45 @@ pub enum StoredRegistryValue {
     Qword(u64),
     Sz(String),
     ExpandSz(String),
+    Raw { vtype: u32, bytes: Vec<u8> },
+}
+
+fn reg_type_to_u32(rt: &RegType) -> u32 {
+    match rt {
+        REG_NONE => 0,
+        REG_SZ => 1,
+        REG_EXPAND_SZ => 2,
+        REG_BINARY => 3,
+        REG_DWORD => 4,
+        REG_DWORD_BIG_ENDIAN => 5,
+        REG_LINK => 6,
+        REG_MULTI_SZ => 7,
+        REG_RESOURCE_LIST => 8,
+        REG_FULL_RESOURCE_DESCRIPTOR => 9,
+        REG_RESOURCE_REQUIREMENTS_LIST => 10,
+        REG_QWORD => 11,
+    }
+}
+
+fn u32_to_reg_type(vtype: u32) -> Result<RegType, BackendError> {
+    match vtype {
+        0 => Ok(REG_NONE),
+        1 => Ok(REG_SZ),
+        2 => Ok(REG_EXPAND_SZ),
+        3 => Ok(REG_BINARY),
+        4 => Ok(REG_DWORD),
+        5 => Ok(REG_DWORD_BIG_ENDIAN),
+        6 => Ok(REG_LINK),
+        7 => Ok(REG_MULTI_SZ),
+        8 => Ok(REG_RESOURCE_LIST),
+        9 => Ok(REG_FULL_RESOURCE_DESCRIPTOR),
+        10 => Ok(REG_RESOURCE_REQUIREMENTS_LIST),
+        11 => Ok(REG_QWORD),
+        other => Err(BackendError::Registry(
+            "reg_type".into(),
+            format!("Unsupported raw Win32 registry value type: {}", other),
+        )),
+    }
 }
 
 impl StoredRegistryValue {
@@ -33,8 +73,11 @@ impl StoredRegistryValue {
         match value_type {
             RegistryValueType::Dword => val
                 .as_u64()
-                .map(|n| StoredRegistryValue::Dword(n as u32))
-                .ok_or_else(|| BackendError::Registry("json".into(), "Expected DWORD integer".into())),
+                .and_then(|n| u32::try_from(n).ok())
+                .map(StoredRegistryValue::Dword)
+                .ok_or_else(|| {
+                    BackendError::Registry("json".into(), "Expected DWORD u32 integer".into())
+                }),
             RegistryValueType::Qword => val
                 .as_u64()
                 .map(StoredRegistryValue::Qword)
@@ -161,7 +204,10 @@ impl RegistryBackend for WindowsRegistryBackend {
             }
             REG_SZ => Ok(Some(StoredRegistryValue::Sz(decode_utf16_sz(&raw.bytes)))),
             REG_EXPAND_SZ => Ok(Some(StoredRegistryValue::ExpandSz(decode_utf16_sz(&raw.bytes)))),
-            _ => Ok(None),
+            other => Ok(Some(StoredRegistryValue::Raw {
+                vtype: reg_type_to_u32(&other),
+                bytes: raw.bytes.into_owned(),
+            })),
         }
     }
 
@@ -193,6 +239,10 @@ impl RegistryBackend for WindowsRegistryBackend {
             StoredRegistryValue::ExpandSz(s) => RegValue {
                 bytes: encode_utf16_sz(s).into(),
                 vtype: REG_EXPAND_SZ,
+            },
+            StoredRegistryValue::Raw { vtype, bytes } => RegValue {
+                bytes: bytes.clone().into(),
+                vtype: u32_to_reg_type(*vtype)?,
             },
         };
 
@@ -236,7 +286,13 @@ impl RegistryBackend for WindowsRegistryBackend {
                 let p_up = provider.to_ascii_uppercase();
                 let d_up = desc.to_ascii_uppercase();
                 let is_match = match target.as_str() {
-                    "AMD" => p_up.contains("AMD") || p_up.contains("ATI") || d_up.contains("RADEON"),
+                    "AMD" => {
+                        p_up.contains("AMD")
+                            || p_up.contains("ATI")
+                            || p_up.contains("ADVANCED MICRO DEVICES")
+                            || d_up.contains("RADEON")
+                            || d_up.contains("AMD")
+                    }
                     "NVIDIA" => p_up.contains("NVIDIA") || d_up.contains("NVIDIA"),
                     "INTEL" => p_up.contains("INTEL") || d_up.contains("INTEL"),
                     other => p_up.contains(other) || d_up.contains(other),
@@ -277,9 +333,9 @@ impl ServiceBackend for WindowsServiceBackend {
         use crate::win32_raii::SafeScHandle;
         use windows::core::HSTRING;
         use windows::Win32::System::Services::{
-            ChangeServiceConfigW, OpenSCManagerW, OpenServiceW, SC_MANAGER_CONNECT,
-            SERVICE_AUTO_START, SERVICE_CHANGE_CONFIG, SERVICE_DEMAND_START, SERVICE_DISABLED,
-            SERVICE_NO_CHANGE, SERVICE_START_TYPE,
+            ChangeServiceConfigW, ControlService, OpenSCManagerW, OpenServiceW, SC_MANAGER_CONNECT,
+            SERVICE_AUTO_START, SERVICE_CHANGE_CONFIG, SERVICE_CONTROL_STOP, SERVICE_DEMAND_START,
+            SERVICE_DISABLED, SERVICE_NO_CHANGE, SERVICE_START_TYPE, SERVICE_STATUS, SERVICE_STOP,
         };
 
         let start_type: SERVICE_START_TYPE = match startup {
@@ -313,7 +369,17 @@ impl ServiceBackend for WindowsServiceBackend {
                 None,
                 None,
             )
-            .map_err(|e| BackendError::Service(service_name.to_string(), e.to_string()))
+            .map_err(|e| BackendError::Service(service_name.to_string(), e.to_string()))?;
+
+            // Best-effort immediate stop when disabling a service (some tweaks mark requires_reboot: false)
+            if startup == ServiceStartup::Disabled {
+                if let Ok(stop_handle) = OpenServiceW(scm.as_raw(), &svc_name, SERVICE_STOP) {
+                    let stop_svc = SafeScHandle(stop_handle);
+                    let mut st = SERVICE_STATUS::default();
+                    let _ = ControlService(stop_svc.as_raw(), SERVICE_CONTROL_STOP, &mut st);
+                }
+            }
+            Ok(())
         }
     }
 }
@@ -331,9 +397,12 @@ impl CommandBackend for WindowsCommandBackend {
             .output()
             .map_err(|e| BackendError::Command(e.to_string()))?;
         if !out.status.success() {
-            return Err(BackendError::Command(
-                String::from_utf8_lossy(&out.stderr).to_string(),
-            ));
+            let combined = format!(
+                "{} {}",
+                String::from_utf8_lossy(&out.stdout).trim(),
+                String::from_utf8_lossy(&out.stderr).trim()
+            );
+            return Err(BackendError::Command(combined.trim().to_string()));
         }
         Ok(String::from_utf8_lossy(&out.stdout).to_string())
     }

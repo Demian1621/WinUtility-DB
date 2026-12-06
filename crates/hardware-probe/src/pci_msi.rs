@@ -56,6 +56,10 @@ pub fn probe_msi_devices() -> Vec<PciMsiDevice> {
             let Ok(inst_key) = dev_key.open_subkey(&inst_id) else {
                 continue;
             };
+            // Filter out phantom/disconnected historical PCI devices lacking an active Control subkey
+            if inst_key.open_subkey("Control").is_err() {
+                continue;
+            }
             let class_guid: String = inst_key.get_value("ClassGUID").unwrap_or_default();
             let Some(kind) = classify_pci_class_guid(&class_guid) else {
                 continue;

@@ -346,4 +346,49 @@ mod tests {
             let _ = gpu::parse_cm_resource_list_max_bar_mb(&buf);
         }
     }
+
+    #[test]
+    fn ola2_hardware_probe_regressions() {
+        assert!(!gpu::classify_is_integrated(
+            gpu::GpuVendor::Amd,
+            "AMD Radeon RX Vega 64",
+            8192
+        ));
+        assert!(gpu::classify_is_integrated(
+            gpu::GpuVendor::Amd,
+            "AMD Radeon(TM) Vega 8 Graphics",
+            512
+        ));
+
+        assert!(power_chassis::is_portable_chassis_type(11));
+        assert_eq!(
+            power_chassis::classify_form_factor(true, Some(3)),
+            power_chassis::FormFactor::Desktop
+        );
+        assert_eq!(
+            power_chassis::classify_form_factor(true, None),
+            power_chassis::FormFactor::Laptop
+        );
+
+        assert_eq!(
+            battery::parse_battery_wmi_json(
+                r#"{"designed":4294967295,"full":0,"rate":-2147483648,"cycles":4294967295}"#
+            ),
+            (None, None, None, None)
+        );
+        assert_eq!(
+            battery::parse_battery_wmi_json(
+                r#"{"designed":50000,"full":45000,"rate":12000,"cycles":42}"#
+            ),
+            (Some(50000), Some(45000), Some(12000), Some(42))
+        );
+
+        let mut dimm_64gb = vec![0u8; 0x20];
+        dimm_64gb[0] = 17;
+        dimm_64gb[1] = 0x20;
+        dimm_64gb[0x0C..0x0E].copy_from_slice(&0x7FFFu16.to_le_bytes());
+        dimm_64gb[0x1C..0x20].copy_from_slice(&65536u32.to_le_bytes());
+        let raw_ext = build_synthetic_rsmb(vec![dimm_64gb]);
+        assert_eq!(parse_smbios_memory_dimms(&raw_ext), (1, 1));
+    }
 }

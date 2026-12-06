@@ -25,6 +25,11 @@
     "wal_recovered_toast": "Sesión WAL revertida correctamente",
     "wal_dismissed_toast": "Registro WAL descartado"
   },
+  "nav_groups": {
+    "overview": "Visión General",
+    "optimize": "Optimización",
+    "system": "Sistema & Recuperación"
+  },
   "nav": {
     "dashboard": "Inicio",
     "app_hub": "Instalar (App Hub)",
@@ -382,6 +387,53 @@
       "task_sched": "Programador de Tareas",
       "services": "Servicios (services.msc)",
       "event_viewer": "Visor de Eventos"
+    },
+    "tabs": {
+      "startup": "Inicio de Windows",
+      "network": "Red, DNS y DoH",
+      "repairs": "Reparaciones y Shaders",
+      "features": "Funciones y Paneles"
+    },
+    "startup": {
+      "title": "Gestor de Programas al Inicio (StartupApproved)",
+      "desc": "Activa o desactiva entradas de inicio sin borrarlas del Registro, igual que el Administrador de Tareas de Windows.",
+      "search_placeholder": "Buscar app, ejecutable o ruta…",
+      "filter_all": "Todos",
+      "total": "Total",
+      "enabled": "Activos",
+      "disabled": "Deshabilitados",
+      "protected_badge": "Protegido",
+      "protected_tip": "Entrada esencial de seguridad o IME de Windows",
+      "enable_btn": "Habilitar",
+      "disable_btn": "Deshabilitar",
+      "empty": "No se encontraron entradas de inicio en Run para el filtro actual."
+    },
+    "network": {
+      "title": "Cambiador Rápido de DNS + DoH y Latencia TCP",
+      "desc": "Cambia los servidores DNS de tu adaptador activo en 1 clic con respaldo automático previo y soporte opcional de DNS-over-HTTPS (Windows 11).",
+      "adapter_label": "Adaptador activo",
+      "no_adapters": "No se detectaron adaptadores de red activos (Status: Up).",
+      "current_dns": "DNS actuales",
+      "dhcp_auto": "Automático (DHCP)",
+      "custom_dns": "Personalizado",
+      "doh_label": "Habilitar DNS-over-HTTPS (DoH) nativo en Windows 11",
+      "doh_hint": "Cifra las consultas DNS cuando Windows 11 soporta la plantilla DoH (con respaldo seguro a estándar).",
+      "restore_btn": "Restaurar DNS anterior",
+      "apply_preset": "Aplicar DNS",
+      "active_preset": "En uso",
+      "nagle_title": "Algoritmo Nagle (TcpAckFrequency / TCPNoDelay)",
+      "nagle_desc": "Envía paquetes TCP pequeños de inmediato sin esperar acumulación en el adaptador seleccionado. Útil para juegos sensibles a micro-latencia.",
+      "nagle_disabled_badge": "Nagle Desactivado (Baja latencia)",
+      "nagle_default_badge": "Nagle Predeterminado",
+      "nagle_disable_btn": "Desactivar Nagle",
+      "nagle_restore_btn": "Restaurar Default",
+      "categories": {
+        "automatic": "Automático",
+        "speed": "Velocidad",
+        "security": "Seguridad",
+        "privacy": "Privacidad",
+        "adblock": "Anti-Publicidad"
+      }
     }
   },
   "updates_ui": {
@@ -961,6 +1013,48 @@
       "title": "Desactivar Reproducción Automática y Asistencia Remota",
       "simple": "Evita ejecución automática al conectar USB/medios y cierra solicitudes entrantes de Asistencia Remota.",
       "tradeoffs": "Deberás abrir USB/DVDs manualmente desde el Explorador.",
+      "risk_badge": "Nulo"
+    },
+    "ai_click_to_do_paint_notepad_disable": {
+      "title": "Desactivar Click to Do y funciones IA en Paint / Bloc de Notas",
+      "simple": "Aplica políticas oficiales de Windows 11 24H2+ para apagar Click to Do, Paint Cocreator / Generative Fill e IA del Bloc de Notas.",
+      "tradeoffs": "El Bloc de Notas y Paint vuelven a modo clásico sin botones ni envíos de IA.",
+      "risk_badge": "Muy bajo"
+    },
+    "windows_spotlight_suggestions_disable": {
+      "title": "Desactivar Windows Spotlight y Sugerencias en Configuración",
+      "simple": "Oculta destacados de Microsoft, avisos promocionales y recomendaciones patrocinadas en Configuración y Centro de Actividades.",
+      "tradeoffs": "Dejarán de mostrarse fondos/sugerencias online de Windows Spotlight.",
+      "risk_badge": "Nulo"
+    },
+    "inking_typing_personalization_off": {
+      "title": "Desactivar Personalización de Escritura e Idioma",
+      "simple": "Detiene la recopilación implícita de escritura, trazo de lápiz e historial de diccionario personal.",
+      "tradeoffs": "El diccionario de predicción táctil/lápiz dejará de entrenarse localmente.",
+      "risk_badge": "Nulo"
+    },
+    "ntfs_disable_last_access": {
+      "title": "Reducir Escrituras NTFS (Desactivar Último Acceso en SSD)",
+      "simple": "Fija NtfsDisableLastAccessUpdate = 0x80000001 para evitar actualizar la marca de último acceso cada vez que se lee un archivo.",
+      "tradeoffs": "Reduce escrituras innecesarias en SSD; algunas herramientas legacy de auditoría no verán la fecha de última lectura.",
+      "risk_badge": "Muy bajo"
+    },
+    "explorer_open_this_pc": {
+      "title": "Abrir Explorador de Archivos en 'Este equipo'",
+      "simple": "Cambia la vista inicial del Explorador (LaunchTo = 1) directamente a tus unidades en vez de Inicio / Acceso rápido.",
+      "tradeoffs": "Inicio sigue accesible desde la barra lateral del Explorador.",
+      "risk_badge": "Nulo"
+    },
+    "alt_tab_classic_no_edge_tabs": {
+      "title": "Alt+Tab Clásico (Ocultar Pestañas de Edge)",
+      "simple": "Muestra únicamente ventanas abiertas reales al presionar Alt+Tab sin mezclar pestañas individuales de Microsoft Edge.",
+      "tradeoffs": "No cambiarás a pestañas individuales de Edge con Alt+Tab (usá Ctrl+Tab dentro del navegador).",
+      "risk_badge": "Nulo"
+    },
+    "aero_shake_disable": {
+      "title": "Desactivar Aero Shake (Agitar Ventana)",
+      "simple": "Evita que todas tus demás ventanas se minimicen por accidente cuando arrastrás rápido la barra de título.",
+      "tradeoffs": "Si usabas el gesto de agitar para despejar el escritorio, usá Win+M o Win+Inicio.",
       "risk_badge": "Nulo"
     }
   }

@@ -242,9 +242,21 @@ fn validate_safe_output_path(path: &Path, expected_ext: &str) -> Result<(), IsoS
         )));
     }
     let low = norm.to_ascii_lowercase();
-    if low.starts_with(r"c:\windows")
-        || low.starts_with(r"c:\program files")
-        || low.starts_with(r"c:\program files (x86)")
+    let rel = &low[2..];
+    let sys_root_low = std::env::var("SystemRoot")
+        .ok()
+        .map(|s| s.trim().replace('/', "\\").trim_end_matches('\\').to_ascii_lowercase());
+    let in_sys_root = sys_root_low
+        .as_deref()
+        .is_some_and(|sr| low == sr || low.starts_with(&format!(r"{}\", sr)));
+
+    if in_sys_root
+        || rel.starts_with(r"\windows\")
+        || rel == r"\windows"
+        || rel.starts_with(r"\program files\")
+        || rel == r"\program files"
+        || rel.starts_with(r"\program files (x86)\")
+        || rel == r"\program files (x86)"
     {
         return Err(IsoStudioError::UnsafePath(format!(
             "Writing to protected OS directory is forbidden: {}",
@@ -409,6 +421,10 @@ pub fn generate_autounattend_xml(cfg: &IsoBuildConfig) -> String {
     </component>
     <component name="Microsoft-Windows-Setup" processorArchitecture="amd64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS" xmlns:wcm="http://schemas.microsoft.com/WMIConfig/2002/State">
 {pe_block}      <UserData>
+        <ProductKey>
+          <Key></Key>
+          <WillShowUI>OnError</WillShowUI>
+        </ProductKey>
         <AcceptEula>true</AcceptEula>
       </UserData>
     </component>
@@ -482,26 +498,62 @@ fn validate_safe_input_path(raw: &str, label: &str) -> Result<(), IsoStudioError
     Ok(())
 }
 
-fn run_cmd(prog: &str, args: &[&str]) -> Result<String, IsoStudioError> {
-    let out = Command::new(prog)
-        .args(args)
-        .creation_flags(CREATE_NO_WINDOW)
-        .output()?;
+const ISO_MOUNT_AND_COPY_SCRIPT: &str = r#"$ErrorActionPreference = 'Stop'
+$src = $env:WINUTILITY_ISO_SRC
+$dst = $env:WINUTILITY_ISO_DST
+$img = Mount-DiskImage -ImagePath $src -PassThru
+try {
+    $vol = $img | Get-Volume | Where-Object { $_.DriveLetter } | Select-Object -First 1
+    if (-not $vol) { throw 'Mounted ISO drive letter not found' }
+    $drv = "$($vol.DriveLetter):\"
+    robocopy $drv $dst /E /NFL /NDL /NJH /NJS | Out-Null
+    if ($LASTEXITCODE -gt 7) { throw "robocopy failed with exit code $LASTEXITCODE" }
+    Get-ChildItem -LiteralPath $dst -Recurse -Force | ForEach-Object {
+        $_.Attributes = $_.Attributes -band (-bnot [IO.FileAttributes]::ReadOnly)
+    }
+} finally {
+    Dismount-DiskImage -ImagePath $src -ErrorAction SilentlyContinue | Out-Null
+}
+"#;
+
+fn run_cmd_with_env(
+    prog: &str,
+    args: &[&str],
+    envs: &[(&str, &std::ffi::OsStr)],
+) -> Result<String, IsoStudioError> {
+    let mut cmd = Command::new(prog);
+    cmd.args(args).creation_flags(CREATE_NO_WINDOW);
+    for (k, v) in envs {
+        cmd.env(k, v);
+    }
+    let out = cmd.output()?;
     if !out.status.success() {
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        let stdout = String::from_utf8_lossy(&out.stdout);
+        let combined = format!("{} {}", stderr.trim(), stdout.trim());
         return Err(IsoStudioError::CommandFailed(format!(
             "{} {} -> {}",
             prog,
             args.join(" "),
-            String::from_utf8_lossy(&out.stderr)
+            combined.trim()
         )));
     }
     Ok(String::from_utf8_lossy(&out.stdout).to_string())
+}
+
+fn run_cmd(prog: &str, args: &[&str]) -> Result<String, IsoStudioError> {
+    run_cmd_with_env(prog, args, &[])
 }
 
 pub fn build_custom_iso(
     cfg: &IsoBuildConfig,
     dry_run: bool,
 ) -> Result<IsoBuildResult, IsoStudioError> {
+    if cfg.edition_index == 0 {
+        return Err(IsoStudioError::InvalidConfig(
+            "Edition index must be at least 1".to_string(),
+        ));
+    }
     validate_safe_input_path(&cfg.source_iso_path, "Source ISO")?;
     validate_safe_output_path(Path::new(&cfg.output_iso_path), "iso")?;
 
@@ -635,16 +687,13 @@ pub fn build_custom_iso(
     let _work_guard = TempWorkDirGuard(work_dir.clone());
     std::fs::create_dir_all(&mount_dir)?;
 
-    let copy_script = format!(
-        "$img = Mount-DiskImage -ImagePath '{}' -PassThru; try {{ $drv = ($img | Get-Volume).DriveLetter + ':\\'; robocopy $drv '{}' /E /NFL /NDL /NJH /NJS | Out-Null; if ($LASTEXITCODE -gt 7) {{ throw \"robocopy failed with exit code $LASTEXITCODE\" }}; Get-ChildItem -Path '{}' -Recurse -Force | ForEach-Object {{ $_.Attributes = $_.Attributes -band (-bnot [IO.FileAttributes]::ReadOnly) }} }} finally {{ Dismount-DiskImage -ImagePath '{}' | Out-Null }}",
-        cfg.source_iso_path.replace('\'', "''"),
-        iso_root.display(),
-        iso_root.display(),
-        cfg.source_iso_path.replace('\'', "''"),
-    );
-    run_cmd(
+    run_cmd_with_env(
         "powershell.exe",
-        &["-NoProfile", "-NonInteractive", "-Command", &copy_script],
+        &["-NoProfile", "-NonInteractive", "-Command", ISO_MOUNT_AND_COPY_SCRIPT],
+        &[
+            ("WINUTILITY_ISO_SRC", std::ffi::OsStr::new(&cfg.source_iso_path)),
+            ("WINUTILITY_ISO_DST", iso_root.as_os_str()),
+        ],
     )?;
     logs.push(IsoStepLog {
         step: "mount_iso".into(),
@@ -657,8 +706,8 @@ pub fn build_custom_iso(
     // Write autounattend.xml to ISO root and $OEM$\$$\Panther
     std::fs::write(iso_root.join("autounattend.xml"), &xml)?;
     let panther_dir = iso_root.join("sources").join("$OEM$").join("$$").join("Panther");
-    let _ = std::fs::create_dir_all(&panther_dir);
-    let _ = std::fs::write(panther_dir.join("unattend.xml"), &xml);
+    std::fs::create_dir_all(&panther_dir)?;
+    std::fs::write(panther_dir.join("unattend.xml"), &xml)?;
     logs.push(IsoStepLog {
         step: "inject_autounattend".into(),
         command: "WRITE autounattend.xml".into(),
@@ -669,7 +718,13 @@ pub fn build_custom_iso(
 
     let wim_path = iso_root.join("sources").join("install.wim");
     let esd_path = iso_root.join("sources").join("install.esd");
-    let exported_from_esd = !wim_path.exists() && esd_path.exists();
+    let has_drivers = cfg
+        .drivers_dir
+        .as_deref()
+        .is_some_and(|d| !d.trim().is_empty() && Path::new(d).exists());
+    let needs_wim_edit = cfg.debloat_appx || has_drivers;
+
+    let exported_from_esd = needs_wim_edit && !wim_path.exists() && esd_path.exists();
     if exported_from_esd {
         let src_arg = format!("/SourceImageFile:{}", esd_path.display());
         let idx_arg = format!("/SourceIndex:{}", cfg.edition_index);
@@ -697,7 +752,7 @@ pub fn build_custom_iso(
     }
 
     let mount_arg = format!("/MountDir:{}", mount_dir.display());
-    if wim_path.exists() {
+    if needs_wim_edit && wim_path.exists() {
         let img_arg = format!("/ImageFile:{}", wim_path.display());
         let idx_arg = format!("/Index:{}", if exported_from_esd { 1 } else { cfg.edition_index });
         run_cmd(
@@ -790,16 +845,21 @@ pub fn build_custom_iso(
         }
     }
 
-    let boot_data = format!(
-        "-bootdata:2#p0,e,b{}#pEF,e,b{}",
-        iso_root.join("boot").join("etfsboot.com").display(),
-        iso_root.join("efi").join("microsoft").join("boot").join("efisys.bin").display()
-    );
-    let iso_root_str = iso_root.display().to_string();
-    run_cmd(
-        &oscdimg,
-        &["-m", "-o", "-u2", "-udfver102", &boot_data, &iso_root_str, &cfg.output_iso_path],
-    )?;
+    // Run oscdimg with CWD = iso_root so `-bootdata` never breaks on spaces in %TEMP%
+    let boot_data = r"-bootdata:2#p0,e,bboot\etfsboot.com#pEF,e,befi\microsoft\boot\efisys.bin";
+    let oscdimg_out = Command::new(&oscdimg)
+        .current_dir(&iso_root)
+        .args(["-m", "-o", "-u2", "-udfver102", boot_data, ".", &cfg.output_iso_path])
+        .creation_flags(CREATE_NO_WINDOW)
+        .output()?;
+    if !oscdimg_out.status.success() {
+        return Err(IsoStudioError::CommandFailed(format!(
+            "{} -> {} {}",
+            oscdimg,
+            String::from_utf8_lossy(&oscdimg_out.stderr).trim(),
+            String::from_utf8_lossy(&oscdimg_out.stdout).trim()
+        )));
+    }
 
     logs.push(IsoStepLog {
         step: "pack_iso".into(),
@@ -897,5 +957,33 @@ mod tests {
         let mut same = sample_cfg();
         same.output_iso_path = same.source_iso_path.clone();
         assert!(build_custom_iso(&same, true).is_err());
+
+        // Verify mount/copy script never interpolates user paths directly
+        assert!(ISO_MOUNT_AND_COPY_SCRIPT.contains("$env:WINUTILITY_ISO_SRC"));
+        assert!(ISO_MOUNT_AND_COPY_SCRIPT.contains("$env:WINUTILITY_ISO_DST"));
+        assert!(ISO_MOUNT_AND_COPY_SCRIPT.contains("-LiteralPath"));
+
+        let mut unicode_iso = sample_cfg();
+        unicode_iso.source_iso_path = "C:\\ISOs\\Win11\u{2019}; calc; #.iso".into();
+        let unicode_dry = build_custom_iso(&unicode_iso, true).unwrap();
+        assert!(unicode_dry.success);
+    }
+
+    #[test]
+    fn ola2_iso_studio_path_key_and_edition_regressions() {
+        let mut win11_dir_cfg = sample_cfg();
+        win11_dir_cfg.output_iso_path = r"C:\Windows11\WinUtility_Out.iso".into();
+        assert!(build_custom_iso(&win11_dir_cfg, true).is_ok());
+
+        let mut sys_dir_cfg = sample_cfg();
+        sys_dir_cfg.output_iso_path = r"C:\Windows\WinUtility_Out.iso".into();
+        assert!(build_custom_iso(&sys_dir_cfg, true).is_err());
+
+        let mut bad_ed = sample_cfg();
+        bad_ed.edition_index = 0;
+        assert!(build_custom_iso(&bad_ed, true).is_err());
+
+        let xml = generate_autounattend_xml(&sample_cfg());
+        assert!(xml.contains("<WillShowUI>OnError</WillShowUI>"));
     }
 }

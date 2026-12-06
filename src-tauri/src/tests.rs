@@ -1,5 +1,5 @@
 use crate::commands::{
-    cleanup::{cleanup_get_profile_preset_cmd, cleanup_servicing_exec},
+    cleanup::{cleanup_get_profile_preset_cmd, cleanup_servicing_exec, ensure_orphan_path_cached},
     core_cmds::{
         apply_tweaks_in_state, build_bootstrap_from_state, export_config_cmd, import_config_cmd,
         refresh_profile_in_state,
@@ -8,7 +8,7 @@ use crate::commands::{
         apply_oled_timeout_guardrail_cmd, ensure_msi_path_cached, save_auto_switch_in_state,
     },
     iso::{
-        build_custom_iso_cmd, export_autounattend_cmd, preview_autounattend_cmd,
+        build_custom_iso_exec, export_autounattend_cmd, preview_autounattend_cmd,
         verify_iso_sha256_cmd,
     },
     system::{
@@ -26,7 +26,10 @@ use hardware_probe::probe_system;
 use iso_studio::{IsoBuildConfig, IsoTargetOs};
 use package_hub::load_embedded_apps_manifest;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
+use std::sync::{
+    atomic::{AtomicU64, Ordering},
+    Arc, Mutex,
+};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 struct TempDirGuard {
@@ -62,12 +65,18 @@ fn make_test_state(backup_dir: PathBuf) -> AppState {
     let system = probe_system();
     let msi_cache = system.msi_devices.clone();
     AppState {
-        system: Mutex::new(system),
-        msi_cache: Mutex::new(msi_cache),
+        system: Arc::new(Mutex::new(system)),
+        msi_cache: Arc::new(Mutex::new(msi_cache)),
+        orphan_cache: Mutex::new(Vec::new()),
         auto_switch_cfg: Arc::new(Mutex::new(AutoSwitchConfig::default())),
-        manifests,
+        auto_switch_generation: Arc::new(AtomicU64::new(0)),
+        manifests: Arc::new(manifests),
         apps_manifest,
         backup_dir,
+        package_lock: Arc::new(Mutex::new(())),
+        dism_lock: Arc::new(Mutex::new(())),
+        tx_lock: Arc::new(Mutex::new(())),
+        power_lock: Arc::new(Mutex::new(())),
     }
 }
 
@@ -246,7 +255,9 @@ fn iso_ipc_handlers_temp_sha256_xml_and_unsafe_path_guards() {
         .expect("sha256 mismatch check");
         assert_eq!(mismatched.matches_expected, Some(false));
 
-        let dry_build = build_custom_iso_cmd(cfg, true).await.expect("dry-run iso build");
+        let dry_build = build_custom_iso_exec(cfg, true, None)
+            .await
+            .expect("dry-run iso build");
         assert!(dry_build.dry_run);
         assert!(!out_iso.exists());
     });
@@ -275,13 +286,13 @@ fn cleanup_and_system_ipc_dry_run_and_readonly_probes() {
             .expect("dry-run shader");
         assert!(shader.dry_run);
 
-        let repair = run_repair_exec("sfc_dism".into(), true, None)
+        let repair = run_repair_exec("sfc_dism".into(), true, None, None)
             .await
             .expect("dry-run sfc_dism");
         assert!(repair.dry_run);
         assert!(repair.success);
 
-        let unknown_repair = run_repair_exec("nonexistent_repair".into(), true, None)
+        let unknown_repair = run_repair_exec("nonexistent_repair".into(), true, None, None)
             .await
             .expect("unknown repair handled gracefully");
         assert!(!unknown_repair.success);
@@ -290,6 +301,7 @@ fn cleanup_and_system_ipc_dry_run_and_readonly_probes() {
             "Containers-DisposableClientVM".into(),
             true,
             true,
+            None,
             None,
         )
         .await
@@ -306,14 +318,120 @@ fn cleanup_and_system_ipc_dry_run_and_readonly_probes() {
             .expect("dry-run defender exclusion");
         assert!(defender.dry_run);
 
-        let servicing = cleanup_servicing_exec("analyze".into(), false, true, None)
+        let servicing = cleanup_servicing_exec("winsxs_safe".into(), false, true, None, None)
             .await
-            .expect("dry-run dism analyze");
+            .expect("dry-run dism winsxs_safe");
         assert!(servicing.dry_run);
+        assert!(servicing.success);
+
+        let unknown_servicing = cleanup_servicing_exec("analyze".into(), false, true, None, None)
+            .await
+            .expect("unknown servicing handled gracefully");
+        assert!(!unknown_servicing.success);
 
         let oled = apply_oled_timeout_guardrail_cmd(180, true)
             .await
             .expect("dry-run oled timeout");
         assert!(oled.dry_run);
     });
+}
+
+#[test]
+fn orphan_cache_guard_rejects_uncached_and_files_accepts_cached_dir() {
+    let temp = TempDirGuard::new("tauri_orphan_cache");
+    let state = make_test_state(temp.path.clone());
+    let orphan_dir = temp.path.join("StaleVendorApp");
+    let uncached_dir = temp.path.join("OtherApp");
+    let exe_file = temp.path.join("evil.exe");
+    std::fs::create_dir_all(&orphan_dir).expect("create orphan dir");
+    std::fs::create_dir_all(&uncached_dir).expect("create uncached dir");
+    std::fs::write(&exe_file, b"MZ").expect("create dummy exe");
+
+    assert!(ensure_orphan_path_cached(&state, &uncached_dir.display().to_string()).is_err());
+
+    let canon = std::fs::canonicalize(&orphan_dir).expect("canon orphan");
+    let clean = cleanup_engine::guardrails::strip_verbatim_prefix(&canon)
+        .to_string_lossy()
+        .replace('/', "\\")
+        .trim_end_matches('\\')
+        .to_ascii_lowercase();
+    {
+        let mut cache = state.orphan_cache.lock().expect("lock orphan_cache");
+        cache.push(clean);
+    }
+
+    assert!(ensure_orphan_path_cached(&state, &orphan_dir.display().to_string()).is_ok());
+    assert!(ensure_orphan_path_cached(&state, &exe_file.display().to_string()).is_err());
+}
+
+#[test]
+fn ola2_locks_and_auto_switch_generation_regression() {
+    let temp = TempDirGuard::new("tauri_ola2_locks");
+    let state = make_test_state(temp.path.clone());
+
+    {
+        let _tx_guard = state.tx_lock.lock().expect("lock tx_lock");
+        let tx_busy = apply_tweaks_in_state(
+            &state,
+            &["telemetry_basic".into()],
+            "Contended",
+            true,
+            Some(false),
+            Some(false),
+        );
+        assert!(tx_busy.is_err());
+    }
+
+    {
+        let _dism_guard = state.dism_lock.lock().expect("lock dism_lock");
+        let cfg = IsoBuildConfig {
+            source_iso_path: temp.path.join("src.iso").display().to_string(),
+            output_iso_path: temp.path.join("out.iso").display().to_string(),
+            target_os: IsoTargetOs::Windows11,
+            edition_index: 1,
+            locale: "es-ES".into(),
+            local_username: "Gamer".into(),
+            bypass_tpm_secureboot_ram: true,
+            bypass_ms_account: true,
+            privacy_oobe: true,
+            disable_windows_ai: true,
+            debloat_appx: false,
+            drivers_dir: None,
+            custom_scripts_dir: None,
+        };
+        let dism_lock = Arc::clone(&state.dism_lock);
+        tauri::async_runtime::block_on(async move {
+            let iso_busy = build_custom_iso_exec(cfg, true, Some(Arc::clone(&dism_lock))).await;
+            assert!(iso_busy.is_err());
+
+            let repair_busy =
+                run_repair_exec("sfc_dism".into(), true, None, Some(Arc::clone(&dism_lock))).await;
+            assert!(repair_busy.is_err());
+
+            let feat_busy = toggle_windows_feature_exec(
+                "Containers-DisposableClientVM".into(),
+                true,
+                true,
+                None,
+                Some(Arc::clone(&dism_lock)),
+            )
+            .await;
+            assert!(feat_busy.is_err());
+
+            let serv_busy = cleanup_servicing_exec(
+                "winsxs_safe".into(),
+                false,
+                true,
+                None,
+                Some(Arc::clone(&dism_lock)),
+            )
+            .await;
+            assert!(serv_busy.is_err());
+        });
+    }
+
+    let before_gen = state.auto_switch_generation.load(Ordering::SeqCst);
+    save_auto_switch_in_state(&state, AutoSwitchConfig::default()).expect("save default auto switch");
+    let after_gen = state.auto_switch_generation.load(Ordering::SeqCst);
+    assert_eq!(after_gen, before_gen + 1);
 }

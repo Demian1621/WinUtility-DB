@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { memo, useCallback, useDeferredValue, useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
   Check,
@@ -29,7 +29,6 @@ import {
   runPackageAction,
 } from "../lib/tauriBridge";
 import { tr, type LocaleDict } from "../lib/i18n";
-import { HoverTooltip } from "./HoverTooltip";
 import { PackCard } from "./app-hub/PackCard";
 
 interface AppHubViewProps {
@@ -65,22 +64,22 @@ const FOOTPRINT_STYLES: Record<
 > = {
   minimal: {
     bg: "rgba(16, 185, 129, 0.14)",
-    color: "#34D399",
+    color: "var(--tone-emerald, #34D399)",
     border: "rgba(16, 185, 129, 0.35)",
   },
   low: {
     bg: "rgba(6, 182, 212, 0.14)",
-    color: "#22D3EE",
+    color: "var(--tone-cyan, #22D3EE)",
     border: "rgba(6, 182, 212, 0.35)",
   },
   medium: {
     bg: "rgba(245, 158, 11, 0.14)",
-    color: "#FBBF24",
+    color: "var(--tone-amber, #FBBF24)",
     border: "rgba(245, 158, 11, 0.35)",
   },
   heavy: {
     bg: "rgba(244, 63, 94, 0.14)",
-    color: "#FB7185",
+    color: "var(--tone-rose, #FB7185)",
     border: "rgba(244, 63, 94, 0.35)",
   },
 };
@@ -121,6 +120,123 @@ function AppLogo({ app, accentColor }: { app: AppEntry; accentColor: string }) {
     </div>
   );
 }
+
+interface AppCardProps {
+  app: AppEntry;
+  selected: boolean;
+  installed: boolean;
+  manager: PackageManagerKind;
+  lang: "es" | "en";
+  dict: LocaleDict;
+  accentColor: string;
+  onToggle: (id: string) => void;
+}
+
+const AppCard = memo(function AppCard({
+  app,
+  selected,
+  installed,
+  manager,
+  lang,
+  dict,
+  accentColor,
+  onToggle,
+}: AppCardProps) {
+  const fp = app.footprint ?? "low";
+  const fpStyle = FOOTPRINT_STYLES[fp];
+  const fpLabel = tr(dict, `app_hub_ui.footprint_${fp}`, fp);
+
+  return (
+    <div
+      role="button"
+      tabIndex={0}
+      onClick={() => onToggle(app.id)}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          onToggle(app.id);
+        }
+      }}
+      className="p-4 rounded-xl border text-left flex flex-col justify-between gap-2.5 cursor-pointer transition-colors hover:border-white/20 [content-visibility:auto] [contain-intrinsic-size:185px]"
+      style={{
+        backgroundColor: selected ? "var(--bg-panel-elevated)" : "var(--bg-panel)",
+        borderColor: selected ? accentColor : "var(--border-subtle)",
+      }}
+    >
+      <div className="space-y-2">
+        <div className="flex items-start justify-between gap-2.5">
+          <div className="flex items-center gap-2.5 min-w-0 flex-1">
+            <div
+              className="w-4 h-4 rounded border flex items-center justify-center shrink-0"
+              style={{
+                backgroundColor: selected ? accentColor : "var(--bg-base)",
+                borderColor: selected ? accentColor : "var(--border-subtle)",
+              }}
+            >
+              {selected && <Check className="w-3 h-3 text-black stroke-[3]" />}
+            </div>
+            <AppLogo app={app} accentColor={accentColor} />
+            <div className="min-w-0 flex-1">
+              <div className="font-semibold text-sm leading-snug">{app.name}</div>
+              {app.replaces && (
+                <div className="text-[11px] font-mono-tech text-cyan-400/90 leading-snug">
+                  {tr(dict, "app_hub_ui.replaces_prefix")}: {app.replaces}
+                </div>
+              )}
+            </div>
+          </div>
+          {installed && (
+            <span className="text-[10px] font-mono-tech px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 flex items-center gap-1 shrink-0">
+              <ShieldCheck className="w-3 h-3" />
+              {tr(dict, "app_hub_ui.installed_badge")}
+            </span>
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-1.5">
+          {app.ram_estimate && (
+            <span
+              title={tr(dict, "app_hub_ui.ram_tip")}
+              className="text-[10px] font-mono-tech px-1.5 py-0.5 rounded border inline-flex items-center gap-1"
+              style={{
+                backgroundColor: fpStyle.bg,
+                color: fpStyle.color,
+                borderColor: fpStyle.border,
+              }}
+            >
+              RAM {app.ram_estimate} · {fpLabel}
+            </span>
+          )}
+          {app.optimized && (
+            <span
+              title={tr(dict, "app_hub_ui.optimized_tip")}
+              className="text-[10px] font-mono-tech px-1.5 py-0.5 rounded bg-cyan-500/15 text-cyan-300 inline-flex items-center gap-0.5"
+            >
+              <Zap className="w-2.5 h-2.5" />
+              {tr(dict, "app_hub_ui.optimized_badge")}
+            </span>
+          )}
+          {app.foss && (
+            <span className="text-[10px] font-mono-tech px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400">
+              FOSS
+            </span>
+          )}
+        </div>
+
+        <p className="text-xs leading-relaxed" style={{ color: "var(--text-secondary)" }}>
+          {lang === "es" ? app.description_es : app.description_en}
+        </p>
+      </div>
+      <div className="text-[10px] font-mono-tech truncate select-text" style={{ color: "var(--text-secondary)" }}>
+        {manager === "winget"
+          ? app.winget_id ?? "N/A"
+          : manager === "choco"
+          ? app.choco_id ?? "N/A"
+          : app.scoop_id ?? "N/A"}
+      </div>
+    </div>
+  );
+});
 
 export function AppHubView({
   lang,
@@ -197,14 +313,18 @@ export function AppHubView({
     return all;
   }, [catalog, packGroupFilter]);
 
+  const deferredQuery = useDeferredValue(query);
+  const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds]);
+  const installedSet = useMemo(() => new Set(installedIds), [installedIds]);
+
   const filteredApps = useMemo(() => {
     if (!catalog) return [];
-    const q = query.trim().toLowerCase();
+    const q = deferredQuery.trim().toLowerCase();
     return catalog.apps.filter((app) => {
       if (category !== "all" && app.category !== category) return false;
       if (fossOnly && !app.foss) return false;
       if (optimizedOnly && !app.optimized) return false;
-      if (installedOnly && !installedIds.includes(app.id)) return false;
+      if (installedOnly && !installedSet.has(app.id)) return false;
       if (
         q &&
         !app.name.toLowerCase().includes(q) &&
@@ -217,22 +337,22 @@ export function AppHubView({
       }
       return true;
     });
-  }, [catalog, category, fossOnly, optimizedOnly, installedOnly, installedIds, query]);
+  }, [catalog, category, fossOnly, optimizedOnly, installedOnly, installedSet, deferredQuery]);
 
-  const toggleId = (id: string) => {
+  const toggleId = useCallback((id: string) => {
     setSelectedIds((prev) =>
       prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
     );
-  };
+  }, []);
 
-  const handleTogglePack = (ids: string[], allSelected: boolean) => {
+  const handleTogglePack = useCallback((ids: string[], allSelected: boolean) => {
     if (allSelected) {
       const removeSet = new Set(ids);
       setSelectedIds((prev) => prev.filter((id) => !removeSet.has(id)));
     } else {
       setSelectedIds((prev) => Array.from(new Set([...prev, ...ids])));
     }
-  };
+  }, []);
 
   const appHubRunning = busy || activeTask?.sourceSection === "app_hub";
 
@@ -485,11 +605,11 @@ export function AppHubView({
             )}
           </div>
           <div className="h-1.5 w-full rounded-full bg-white/10 overflow-hidden">
-            {activeTask && activeTask.total > 0 ? (
+            {activeTask && activeTask.total > 0 && activeTask.current > 0 ? (
               <div
                 className="h-full transition-all duration-300 ease-out"
                 style={{
-                  width: `${Math.min(100, Math.max(5, Math.round((activeTask.current / activeTask.total) * 100)))}%`,
+                  width: `${Math.min(100, Math.round((activeTask.current / activeTask.total) * 100))}%`,
                   backgroundColor: accentColor,
                 }}
               />
@@ -579,105 +699,19 @@ export function AppHubView({
           </div>
 
           <div className="grid gap-3 grid-cols-[repeat(auto-fit,minmax(290px,1fr))]">
-            {filteredApps.map((app) => {
-              const selected = selectedIds.includes(app.id);
-              const installed = installedIds.includes(app.id);
-              const fp = app.footprint ?? "low";
-              const fpStyle = FOOTPRINT_STYLES[fp];
-              const fpLabel = tr(dict, `app_hub_ui.footprint_${fp}`, fp);
-
-              return (
-                <div
-                  key={app.id}
-                  role="button"
-                  tabIndex={0}
-                  onClick={() => toggleId(app.id)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" || e.key === " ") {
-                      e.preventDefault();
-                      toggleId(app.id);
-                    }
-                  }}
-                  className="p-4 rounded-xl border text-left flex flex-col justify-between gap-2.5 cursor-pointer transition-colors hover:border-white/20"
-                  style={{
-                    backgroundColor: selected ? "var(--bg-panel-elevated)" : "var(--bg-panel)",
-                    borderColor: selected ? accentColor : "var(--border-subtle)",
-                  }}
-                >
-                  <div className="space-y-2">
-                    <div className="flex items-start justify-between gap-2.5">
-                      <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                        <div
-                          className="w-4 h-4 rounded border flex items-center justify-center shrink-0"
-                          style={{
-                            backgroundColor: selected ? accentColor : "var(--bg-base)",
-                            borderColor: selected ? accentColor : "var(--border-subtle)",
-                          }}
-                        >
-                          {selected && <Check className="w-3 h-3 text-black stroke-[3]" />}
-                        </div>
-                        <AppLogo app={app} accentColor={accentColor} />
-                        <div className="min-w-0 flex-1">
-                          <div className="font-semibold text-sm leading-snug">{app.name}</div>
-                          {app.replaces && (
-                            <div className="text-[11px] font-mono-tech text-cyan-400/90 leading-snug">
-                              {tr(dict, "app_hub_ui.replaces_prefix")}: {app.replaces}
-                            </div>
-                          )}
-                        </div>
-                      </div>
-                      {installed && (
-                        <span className="text-[10px] font-mono-tech px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 flex items-center gap-1 shrink-0">
-                          <ShieldCheck className="w-3 h-3" />
-                          {tr(dict, "app_hub_ui.installed_badge")}
-                        </span>
-                      )}
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      {app.ram_estimate && (
-                        <HoverTooltip content={tr(dict, "app_hub_ui.ram_tip")} tone="cyan">
-                          <span
-                            className="text-[10px] font-mono-tech px-1.5 py-0.5 rounded border inline-flex items-center gap-1"
-                            style={{
-                              backgroundColor: fpStyle.bg,
-                              color: fpStyle.color,
-                              borderColor: fpStyle.border,
-                            }}
-                          >
-                            RAM {app.ram_estimate} · {fpLabel}
-                          </span>
-                        </HoverTooltip>
-                      )}
-                      {app.optimized && (
-                        <HoverTooltip content={tr(dict, "app_hub_ui.optimized_tip")} tone="cyan">
-                          <span className="text-[10px] font-mono-tech px-1.5 py-0.5 rounded bg-cyan-500/15 text-cyan-300 inline-flex items-center gap-0.5">
-                            <Zap className="w-2.5 h-2.5" />
-                            {tr(dict, "app_hub_ui.optimized_badge")}
-                          </span>
-                        </HoverTooltip>
-                      )}
-                      {app.foss && (
-                        <span className="text-[10px] font-mono-tech px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400">
-                          FOSS
-                        </span>
-                      )}
-                    </div>
-
-                    <p className="text-xs leading-relaxed" style={{ color: "var(--text-secondary)" }}>
-                      {lang === "es" ? app.description_es : app.description_en}
-                    </p>
-                  </div>
-                  <div className="text-[10px] font-mono-tech truncate" style={{ color: "var(--text-secondary)" }}>
-                    {manager === "winget"
-                      ? app.winget_id ?? "N/A"
-                      : manager === "choco"
-                      ? app.choco_id ?? "N/A"
-                      : app.scoop_id ?? "N/A"}
-                  </div>
-                </div>
-              );
-            })}
+            {filteredApps.map((app) => (
+              <AppCard
+                key={app.id}
+                app={app}
+                selected={selectedSet.has(app.id)}
+                installed={installedSet.has(app.id)}
+                manager={manager}
+                lang={lang}
+                dict={dict}
+                accentColor={accentColor}
+                onToggle={toggleId}
+              />
+            ))}
           </div>
         </div>
       )}
@@ -771,8 +805,8 @@ export function AppHubView({
                 pack={pack}
                 tier={packTier}
                 appsById={appsById}
-                selectedIds={selectedIds}
-                installedIds={installedIds}
+                selectedSet={selectedSet}
+                installedSet={installedSet}
                 lang={lang}
                 dict={dict}
                 accentColor={accentColor}

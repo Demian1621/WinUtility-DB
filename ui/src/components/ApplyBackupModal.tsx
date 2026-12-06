@@ -46,6 +46,15 @@ export function ApplyBackupModal({
     }
   }, [open, label]);
 
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onCancel();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, onCancel]);
+
   const handleToggleDiff = () => {
     const next = !diffOpen;
     setDiffOpen(next);
@@ -64,8 +73,15 @@ export function ApplyBackupModal({
   const anyBackup = createRestorePoint || createBackup;
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/65 backdrop-blur-[2px] flex items-center justify-center p-4">
+    <div
+      onClick={onCancel}
+      className="fixed inset-0 z-50 bg-black/65 backdrop-blur-[2px] flex items-center justify-center p-4"
+    >
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="apply-backup-modal-title"
+        onClick={(e) => e.stopPropagation()}
         className="max-w-lg w-full p-6 rounded-2xl border space-y-5 shadow-2xl"
         style={{
           backgroundColor: "var(--bg-panel)",
@@ -76,7 +92,7 @@ export function ApplyBackupModal({
           <div className="space-y-1">
             <div className="flex items-center gap-2 flex-wrap">
               <ShieldCheck className="w-5 h-5" style={{ color: accentColor }} />
-              <h3 className="text-base font-semibold">
+              <h3 id="apply-backup-modal-title" className="text-base font-semibold">
                 {tr(dict, "modals.backup_apply.title")}
               </h3>
             </div>
@@ -229,7 +245,7 @@ export function ApplyBackupModal({
                 <Code2 className="w-3.5 h-3.5" style={{ color: accentColor }} />
                 {tr(dict, "modals.backup_apply.diff_toggle")}
                 {diffPreview && (
-                  <span className="text-[10px] px-1.5 py-0.2 rounded bg-cyan-500/15 text-cyan-300">
+                  <span className="text-[10px] px-1.5 py-0.5 rounded bg-cyan-500/15 text-cyan-300">
                     +{diffPreview.changed_count} / ={diffPreview.unchanged_count}
                   </span>
                 )}
@@ -240,7 +256,7 @@ export function ApplyBackupModal({
             </button>
             {diffOpen && (
               <div
-                className="border-t p-3 max-h-44 overflow-y-auto font-mono-tech text-[11px] space-y-2"
+                className="border-t p-3 max-h-44 overflow-y-auto font-mono-tech text-[11px] space-y-2 select-text"
                 style={{ borderColor: "var(--border-subtle)" }}
               >
                 {diffLoading ? (

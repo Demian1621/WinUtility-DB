@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { memo, useMemo, useState } from "react";
 import { Check, ChevronDown, ChevronUp, Plus, ShieldCheck } from "lucide-react";
 import type { AppEntry, AppPack, PackTierKey } from "../../types/winutility";
 import { tr, type LocaleDict } from "../../lib/i18n";
@@ -7,8 +7,8 @@ interface PackCardProps {
   pack: AppPack;
   tier: PackTierKey;
   appsById: Record<string, AppEntry>;
-  selectedIds: string[];
-  installedIds: string[];
+  selectedSet: ReadonlySet<string>;
+  installedSet: ReadonlySet<string>;
   lang: "es" | "en";
   dict: LocaleDict;
   accentColor: string;
@@ -55,12 +55,12 @@ function MiniAppIcon({ app, accentColor }: { app?: AppEntry; accentColor: string
   );
 }
 
-export function PackCard({
+export const PackCard = memo(function PackCard({
   pack,
   tier,
   appsById,
-  selectedIds,
-  installedIds,
+  selectedSet,
+  installedSet,
   lang,
   dict,
   accentColor,
@@ -73,9 +73,6 @@ export function PackCard({
     if (pack.tiers) return pack.tiers[tier];
     return pack.app_ids;
   }, [pack, tier]);
-
-  const installedSet = useMemo(() => new Set(installedIds), [installedIds]);
-  const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds]);
 
   const selectedCount = useMemo(
     () => activeIds.filter((id) => selectedSet.has(id)).length,
@@ -177,7 +174,7 @@ export function PackCard({
                     color: isSel
                       ? accentColor
                       : isInst
-                      ? "#34D399"
+                      ? "var(--tone-emerald, #34D399)"
                       : "var(--text-secondary)",
                   }}
                 >
@@ -220,4 +217,4 @@ export function PackCard({
       </div>
     </div>
   );
-}
+});

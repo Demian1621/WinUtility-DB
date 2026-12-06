@@ -13,7 +13,9 @@ use core_engine::power_engine::{
     save_auto_switch_config, AutoSwitchConfig, PowerApplyOptions, PowerApplyResult,
     PowerEngineStatus, PowerRollbackResult, WindowsPowerCfgProvider,
 };
+use hardware_probe::gpu::MpoState;
 use hardware_probe::pci_msi::{probe_msi_devices, PciMsiDevice};
+use std::sync::atomic::Ordering;
 use tauri::State;
 
 #[tauri::command]
@@ -23,9 +25,8 @@ pub async fn get_pci_msi_devices_cmd(
     let devs = tauri::async_runtime::spawn_blocking(probe_msi_devices)
         .await
         .map_err(|e| e.to_string())?;
-    if let Ok(mut cache) = state.msi_cache.lock() {
-        *cache = devs.clone();
-    }
+    let mut cache = state.msi_cache.lock().map_err(|e| e.to_string())?;
+    *cache = devs.clone();
     Ok(devs)
 }
 
@@ -37,36 +38,73 @@ pub async fn get_cpu_boost_modes_cmd() -> Result<(u32, u32), String> {
 }
 
 #[tauri::command]
-pub fn set_mpo_mode_cmd(
+pub async fn set_mpo_mode_cmd(
     target: MpoTarget,
     dry_run: bool,
     create_backup: Option<bool>,
     state: State<'_, AppState>,
 ) -> Result<ApplyResult, String> {
-    let reg = WindowsRegistryBackend;
-    let opts = ApplyOptions {
-        mode: if dry_run { ExecutionMode::DryRun } else { ExecutionMode::Live },
-        create_backup: create_backup.unwrap_or(true),
-        create_restore_point: false,
-    };
-    set_mpo_mode(target, opts, &reg, &state.backup_dir).map_err(|e| e.to_string())
+    let tx_lock = state.tx_lock.clone();
+    let system_arc = state.system.clone();
+    let backup_dir = state.backup_dir.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let _tx = tx_lock.try_lock().map_err(|_| {
+            "Another optimization or hardware control operation is already running.".to_string()
+        })?;
+        let reg = WindowsRegistryBackend;
+        let opts = ApplyOptions {
+            mode: if dry_run {
+                ExecutionMode::DryRun
+            } else {
+                ExecutionMode::Live
+            },
+            create_backup: create_backup.unwrap_or(true),
+            create_restore_point: false,
+        };
+        let res = set_mpo_mode(target, opts, &reg, &backup_dir).map_err(|e| e.to_string())?;
+        if !dry_run {
+            if let Ok(mut sys) = system_arc.lock() {
+                sys.graphics.mpo_state = match target {
+                    MpoTarget::Default => MpoState::Default,
+                    MpoTarget::SmartFix => MpoState::SmartFix,
+                    MpoTarget::Disabled => MpoState::Disabled,
+                };
+            }
+        }
+        Ok(res)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
-pub fn set_cpu_boost_mode_cmd(
+pub async fn set_cpu_boost_mode_cmd(
     ac_mode: u32,
     dc_mode: u32,
     dry_run: bool,
     create_backup: Option<bool>,
     state: State<'_, AppState>,
 ) -> Result<ApplyResult, String> {
-    let reg = WindowsRegistryBackend;
-    let opts = ApplyOptions {
-        mode: if dry_run { ExecutionMode::DryRun } else { ExecutionMode::Live },
-        create_backup: create_backup.unwrap_or(true),
-        create_restore_point: false,
-    };
-    set_cpu_boost_mode(ac_mode, dc_mode, opts, &reg, &state.backup_dir).map_err(|e| e.to_string())
+    let tx_lock = state.tx_lock.clone();
+    let backup_dir = state.backup_dir.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let _tx = tx_lock.try_lock().map_err(|_| {
+            "Another optimization or hardware control operation is already running.".to_string()
+        })?;
+        let reg = WindowsRegistryBackend;
+        let opts = ApplyOptions {
+            mode: if dry_run {
+                ExecutionMode::DryRun
+            } else {
+                ExecutionMode::Live
+            },
+            create_backup: create_backup.unwrap_or(true),
+            create_restore_point: false,
+        };
+        set_cpu_boost_mode(ac_mode, dc_mode, opts, &reg, &backup_dir).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 pub(crate) fn ensure_msi_path_cached(state: &AppState, reg_path: &str) -> Result<(), String> {
@@ -78,7 +116,7 @@ pub(crate) fn ensure_msi_path_cached(state: &AppState, reg_path: &str) -> Result
 }
 
 #[tauri::command]
-pub fn set_pci_msi_mode_cmd(
+pub async fn set_pci_msi_mode_cmd(
     reg_path: String,
     enabled: bool,
     dry_run: bool,
@@ -86,13 +124,26 @@ pub fn set_pci_msi_mode_cmd(
     state: State<'_, AppState>,
 ) -> Result<ApplyResult, String> {
     ensure_msi_path_cached(&state, &reg_path)?;
-    let reg = WindowsRegistryBackend;
-    let opts = ApplyOptions {
-        mode: if dry_run { ExecutionMode::DryRun } else { ExecutionMode::Live },
-        create_backup: create_backup.unwrap_or(true),
-        create_restore_point: false,
-    };
-    set_pci_msi_mode(&reg_path, enabled, opts, &reg, &state.backup_dir).map_err(|e| e.to_string())
+    let tx_lock = state.tx_lock.clone();
+    let backup_dir = state.backup_dir.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let _tx = tx_lock.try_lock().map_err(|_| {
+            "Another optimization or hardware control operation is already running.".to_string()
+        })?;
+        let reg = WindowsRegistryBackend;
+        let opts = ApplyOptions {
+            mode: if dry_run {
+                ExecutionMode::DryRun
+            } else {
+                ExecutionMode::Live
+            },
+            create_backup: create_backup.unwrap_or(true),
+            create_restore_point: false,
+        };
+        set_pci_msi_mode(&reg_path, enabled, opts, &reg, &backup_dir).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -101,21 +152,34 @@ pub fn list_gpu_preferences_cmd() -> Vec<GpuPreferenceEntry> {
 }
 
 #[tauri::command]
-pub fn set_gpu_preference_cmd(
+pub async fn set_gpu_preference_cmd(
     exe_path: String,
     preference: u32,
     dry_run: bool,
     create_backup: Option<bool>,
     state: State<'_, AppState>,
 ) -> Result<ApplyResult, String> {
-    let reg = WindowsRegistryBackend;
-    let opts = ApplyOptions {
-        mode: if dry_run { ExecutionMode::DryRun } else { ExecutionMode::Live },
-        create_backup: create_backup.unwrap_or(true),
-        create_restore_point: false,
-    };
-    set_gpu_preference(&exe_path, preference, opts, &reg, &state.backup_dir)
-        .map_err(|e| e.to_string())
+    let tx_lock = state.tx_lock.clone();
+    let backup_dir = state.backup_dir.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let _tx = tx_lock.try_lock().map_err(|_| {
+            "Another optimization or hardware control operation is already running.".to_string()
+        })?;
+        let reg = WindowsRegistryBackend;
+        let opts = ApplyOptions {
+            mode: if dry_run {
+                ExecutionMode::DryRun
+            } else {
+                ExecutionMode::Live
+            },
+            create_backup: create_backup.unwrap_or(true),
+            create_restore_point: false,
+        };
+        set_gpu_preference(&exe_path, preference, opts, &reg, &backup_dir)
+            .map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -126,21 +190,34 @@ pub fn get_svchost_split_status_cmd(state: State<'_, AppState>) -> Result<SvcHos
 }
 
 #[tauri::command]
-pub fn set_svchost_split_cmd(
+pub async fn set_svchost_split_cmd(
     merge_for_ram: bool,
     dry_run: bool,
     create_backup: Option<bool>,
     state: State<'_, AppState>,
 ) -> Result<ApplyResult, String> {
     let total_ram_gb = state.system.lock().map_err(|e| e.to_string())?.memory.total_gb;
-    let reg = WindowsRegistryBackend;
-    let opts = ApplyOptions {
-        mode: if dry_run { ExecutionMode::DryRun } else { ExecutionMode::Live },
-        create_backup: create_backup.unwrap_or(true),
-        create_restore_point: false,
-    };
-    set_svchost_split_threshold(merge_for_ram, total_ram_gb, opts, &reg, &state.backup_dir)
-        .map_err(|e| e.to_string())
+    let tx_lock = state.tx_lock.clone();
+    let backup_dir = state.backup_dir.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let _tx = tx_lock.try_lock().map_err(|_| {
+            "Another optimization or hardware control operation is already running.".to_string()
+        })?;
+        let reg = WindowsRegistryBackend;
+        let opts = ApplyOptions {
+            mode: if dry_run {
+                ExecutionMode::DryRun
+            } else {
+                ExecutionMode::Live
+            },
+            create_backup: create_backup.unwrap_or(true),
+            create_restore_point: false,
+        };
+        set_svchost_split_threshold(merge_for_ram, total_ram_gb, opts, &reg, &backup_dir)
+            .map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -202,10 +279,20 @@ pub async fn power_apply_plan_cmd(
 ) -> Result<PowerApplyResult, String> {
     let system = state.system.lock().map_err(|e| e.to_string())?.clone();
     let backup_dir = state.backup_dir.clone();
+    let power_lock = state.power_lock.clone();
+    let gen = state.auto_switch_generation.clone();
+    let is_live = !options.dry_run;
     tauri::async_runtime::spawn_blocking(move || {
+        let _guard = power_lock
+            .try_lock()
+            .map_err(|_| "Power engine operation is already in progress.".to_string())?;
         let provider = WindowsPowerCfgProvider;
-        apply_power_plan(&plan_id, options, &system, &provider, &backup_dir)
-            .map_err(|e| e.to_string())
+        let res = apply_power_plan(&plan_id, options, &system, &provider, &backup_dir)
+            .map_err(|e| e.to_string())?;
+        if is_live {
+            gen.fetch_add(1, Ordering::SeqCst);
+        }
+        Ok(res)
     })
     .await
     .map_err(|e| e.to_string())?
@@ -217,17 +304,33 @@ pub async fn power_rollback_cmd(
     state: State<'_, AppState>,
 ) -> Result<PowerRollbackResult, String> {
     let backup_dir = state.backup_dir.clone();
+    let power_lock = state.power_lock.clone();
+    let gen = state.auto_switch_generation.clone();
     tauri::async_runtime::spawn_blocking(move || {
+        let _guard = power_lock
+            .try_lock()
+            .map_err(|_| "Power engine operation is already in progress.".to_string())?;
         let provider = WindowsPowerCfgProvider;
-        rollback_power_plan(dry_run, &provider, &backup_dir).map_err(|e| e.to_string())
+        let res = rollback_power_plan(dry_run, &provider, &backup_dir).map_err(|e| e.to_string())?;
+        if !dry_run {
+            gen.fetch_add(1, Ordering::SeqCst);
+        }
+        Ok(res)
     })
     .await
     .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
-pub async fn power_cleanup_orphans_cmd(dry_run: bool) -> Result<Vec<String>, String> {
+pub async fn power_cleanup_orphans_cmd(
+    dry_run: bool,
+    state: State<'_, AppState>,
+) -> Result<Vec<String>, String> {
+    let power_lock = state.power_lock.clone();
     tauri::async_runtime::spawn_blocking(move || {
+        let _guard = power_lock
+            .try_lock()
+            .map_err(|_| "Power engine operation is already in progress.".to_string())?;
         let provider = WindowsPowerCfgProvider;
         cleanup_orphan_winforge_plans(dry_run, &provider).map_err(|e| e.to_string())
     })
@@ -239,9 +342,10 @@ pub(crate) fn save_auto_switch_in_state(
     state: &AppState,
     config: AutoSwitchConfig,
 ) -> Result<AutoSwitchConfig, String> {
-    save_auto_switch_config(&state.backup_dir, &config).map_err(|e| e.to_string())?;
     let mut guard = state.auto_switch_cfg.lock().map_err(|e| e.to_string())?;
+    save_auto_switch_config(&state.backup_dir, &config).map_err(|e| e.to_string())?;
     *guard = config.clone();
+    state.auto_switch_generation.fetch_add(1, Ordering::SeqCst);
     Ok(config)
 }
 

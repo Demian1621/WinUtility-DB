@@ -13,17 +13,24 @@ use serde::Serialize;
 use serde_json::Value;
 use std::collections::HashMap;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 pub const BACKEND_API_VERSION: u32 = 6;
 
 pub struct AppState {
-    pub system: Mutex<SystemProfile>,
-    pub msi_cache: Mutex<Vec<PciMsiDevice>>,
+    pub system: Arc<Mutex<SystemProfile>>,
+    pub msi_cache: Arc<Mutex<Vec<PciMsiDevice>>>,
+    pub orphan_cache: Mutex<Vec<String>>,
     pub auto_switch_cfg: Arc<Mutex<AutoSwitchConfig>>,
-    pub manifests: LoadedManifests,
+    pub auto_switch_generation: Arc<AtomicU64>,
+    pub manifests: Arc<LoadedManifests>,
     pub apps_manifest: AppsManifest,
     pub backup_dir: PathBuf,
+    pub package_lock: Arc<Mutex<()>>,
+    pub dism_lock: Arc<Mutex<()>>,
+    pub tx_lock: Arc<Mutex<()>>,
+    pub power_lock: Arc<Mutex<()>>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -113,11 +120,15 @@ pub fn show_fatal_error_dialog(title: &str, body: &str) {
 /// Optional background worker for automatic power-plan switching (zero overhead when disabled).
 pub fn spawn_auto_switch_worker(
     worker_cfg: Arc<Mutex<AutoSwitchConfig>>,
-    worker_sys: SystemProfile,
+    worker_gen: Arc<AtomicU64>,
+    worker_sys: Arc<Mutex<SystemProfile>>,
+    worker_power_lock: Arc<Mutex<()>>,
     worker_backup_dir: PathBuf,
 ) {
     std::thread::spawn(move || {
-        let mut last_plan_id: Option<String> = None;
+        // Tracks (plan_id, dry_run, config_generation) so toggling dry_run->live or manual changes
+        // triggers an immediate re-apply rather than skipping on matching plan_id.
+        let mut last_applied: Option<(String, bool, u64)> = None;
         let mut error_cooldown_ticks: u32 = 0;
         let mut proc_sys: Option<sysinfo::System> = None;
 
@@ -125,10 +136,13 @@ pub fn spawn_auto_switch_worker(
             std::thread::sleep(std::time::Duration::from_secs(3));
             let cfg = match worker_cfg.lock() {
                 Ok(g) => g.clone(),
-                Err(_) => continue,
+                Err(poison) => {
+                    tracing::warn!("auto_switch_cfg mutex recovered from poison");
+                    poison.into_inner().clone()
+                }
             };
             if !cfg.enabled {
-                last_plan_id = None;
+                last_applied = None;
                 error_cooldown_ticks = 0;
                 proc_sys = None;
                 continue;
@@ -160,9 +174,21 @@ pub fn spawn_auto_switch_worker(
                     true
                 }
             };
-            let is_laptop = worker_sys.power.laptop_shield_active || worker_sys.power.has_battery;
+            let sys_snapshot = match worker_sys.lock() {
+                Ok(g) => g.clone(),
+                Err(poison) => poison.into_inner().clone(),
+            };
+            let is_laptop =
+                sys_snapshot.power.laptop_shield_active || sys_snapshot.power.has_battery;
+            let gen = worker_gen.load(Ordering::SeqCst);
             if let Some(target_plan) = evaluate_auto_switch_tick(&cfg, &exes, is_on_ac, is_laptop) {
-                if last_plan_id.as_deref() != Some(target_plan.as_str()) {
+                let needs_apply = last_applied
+                    .as_ref()
+                    .is_none_or(|(p, d, g)| p != &target_plan || *d != cfg.dry_run || *g != gen);
+                if needs_apply {
+                    let Ok(_power_guard) = worker_power_lock.try_lock() else {
+                        continue;
+                    };
                     let provider = WindowsPowerCfgProvider;
                     let opts = PowerApplyOptions {
                         dry_run: cfg.dry_run,
@@ -172,14 +198,15 @@ pub fn spawn_auto_switch_worker(
                     match apply_power_plan(
                         &target_plan,
                         opts,
-                        &worker_sys,
+                        &sys_snapshot,
                         &provider,
                         &worker_backup_dir,
                     ) {
                         Ok(_) => {
-                            last_plan_id = Some(target_plan);
+                            last_applied = Some((target_plan, cfg.dry_run, gen));
                         }
-                        Err(_) => {
+                        Err(e) => {
+                            tracing::warn!("Auto-switch apply_power_plan('{}') failed: {}", target_plan, e);
                             error_cooldown_ticks = 10; // 30s backoff before retry
                         }
                     }

@@ -34,10 +34,10 @@ export function HoverTooltip({
 
   const titleColor =
     tone === "emerald"
-      ? "#34D399"
+      ? "var(--tone-emerald, #34D399)"
       : tone === "cyan"
-      ? "#22D3EE"
-      : "#FBBF24";
+      ? "var(--tone-cyan, #22D3EE)"
+      : "var(--tone-amber, #FBBF24)";
 
   const updatePosition = useCallback(() => {
     const triggerEl = triggerRef.current;
@@ -48,16 +48,17 @@ export function HoverTooltip({
     const tipRect = tipEl?.getBoundingClientRect();
     const tipW = tipRect && tipRect.width > 0 ? tipRect.width : 288;
     const tipH = tipRect && tipRect.height > 0 ? tipRect.height : 88;
+    const TOP_SAFE_MARGIN = 56;
 
     const placeBelow =
       preferredPlacement === "bottom" ||
       (preferredPlacement === "auto" &&
-        rect.top < tipH + 16 &&
-        window.innerHeight - rect.bottom >= tipH + 12);
+        rect.top < tipH + TOP_SAFE_MARGIN + 8 &&
+        window.innerHeight - rect.bottom >= Math.min(tipH + 12, rect.top));
 
     const rawTop = placeBelow ? rect.bottom + 8 : rect.top - tipH - 8;
-    const maxTop = Math.max(8, window.innerHeight - tipH - 8);
-    const top = Math.min(Math.max(8, rawTop), maxTop);
+    const maxTop = Math.max(TOP_SAFE_MARGIN, window.innerHeight - tipH - 8);
+    const top = Math.min(Math.max(TOP_SAFE_MARGIN, rawTop), maxTop);
 
     const rawLeft = rect.right - tipW;
     const maxLeft = Math.max(12, window.innerWidth - tipW - 12);

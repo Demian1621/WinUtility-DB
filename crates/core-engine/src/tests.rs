@@ -828,7 +828,7 @@ fn bitmask_same_session_composition_and_rollback() {
                 "DisabledComponents",
             )
             .unwrap(),
-        Some(StoredRegistryValue::Dword(33))
+        Some(StoredRegistryValue::Dword(40))
     );
 
     rollback_snapshot(&res.snapshot.unwrap().id, &backend, &backend, &backup_dir).unwrap();
@@ -1430,7 +1430,7 @@ fn preview_tweak_diff_is_readonly_and_composes_bitmasks() {
             && e.will_change
     }));
     assert!(diff.entries.iter().any(|e| {
-        e.tweak_id == "teredo_disable" && e.proposed_value.contains("DWORD 33")
+        e.tweak_id == "teredo_disable" && e.proposed_value.contains("DWORD 40")
     }));
     // Must remain strictly read-only
     assert_eq!(before_reg, backend.registry.lock().unwrap().clone());
@@ -1582,4 +1582,376 @@ fn game_dvr_ryzen_x3d_guard_and_spanish_s3_cp850() {
     // Spanish Windows CP850 lossy replacement character `\u{fffd}` in powercfg /a
     let cp850_lossy = "Los siguientes estados de suspensi\u{fffd}n no est\u{fffd}n disponibles en este sistema:\n  Modo de espera (S3)";
     assert!(!parse_s3_supported(cp850_lossy));
+}
+
+#[test]
+fn defender_unicode_quotes_and_ulps_hardened_path() {
+    assert!(maintenance::validate_defender_exclusion_folder("D:\\Games\u{2019} (calc) \u{2018}x").is_err());
+    assert!(maintenance::sanitize_defender_removal_path("D:\\Games\u{2019}; Remove-MpPreference").is_err());
+
+    let (script_path, tr_cmd) =
+        hardware_controls::amd_ulps_task_script_and_tr(std::path::Path::new(r"C:\Users\Demo\AppData\Local\Temp"));
+    assert!(
+        script_path.to_string_lossy().to_ascii_lowercase().contains("system_scripts"),
+        "ULPS script must live in hardened system_scripts, got {}",
+        script_path.display()
+    );
+    assert!(tr_cmd.len() <= 261);
+}
+
+#[test]
+fn raw_registry_value_roundtrip_and_wal_snapshot_integrity() {
+    let manifests = load_embedded_manifests().unwrap();
+    let backup_dir = temp_backup_dir();
+    let sys = mock_system(OsFamily::Windows11, 26100, FormFactor::Desktop, GpuVendor::Nvidia, RyzenX3dTier::None);
+    let opts = ApplyOptions {
+        mode: ExecutionMode::Live,
+        create_backup: true,
+        create_restore_point: false,
+    };
+
+    // 1. Raw registry values round-trip JSON and preserve type/bytes on rollback
+    let backend = InMemoryMockBackend::new();
+    let raw_bytes = vec![0xDE, 0xAD, 0xBE, 0xEF, 0x01, 0x02];
+    backend.seed_reg(
+        RegistryHive::Hklm,
+        "SOFTWARE\\Policies\\Microsoft\\Windows\\DataCollection",
+        "AllowTelemetry",
+        StoredRegistryValue::Raw {
+            vtype: 3, // REG_BINARY
+            bytes: raw_bytes.clone(),
+        },
+    );
+    let snap_raw = apply_tweaks(
+        &["telemetry_basic".into()],
+        "RawRoundtrip",
+        opts,
+        &sys,
+        &manifests,
+        &backend,
+        &backend,
+        &backup_dir,
+    )
+    .unwrap()
+    .snapshot
+    .unwrap();
+    rollback_snapshot(&snap_raw.id, &backend, &backend, &backup_dir).unwrap();
+    assert_eq!(
+        backend
+            .read_value(
+                RegistryHive::Hklm,
+                "SOFTWARE\\Policies\\Microsoft\\Windows\\DataCollection",
+                "AllowTelemetry",
+            )
+            .unwrap(),
+        Some(StoredRegistryValue::Raw {
+            vtype: 3,
+            bytes: raw_bytes,
+        })
+    );
+    // Double rollback must be rejected
+    let second_rb = rollback_snapshot(&snap_raw.id, &backend, &backend, &backup_dir);
+    assert!(matches!(
+        second_rb,
+        Err(executor::ExecutionError::Snapshot(snapshot::SnapshotError::AlreadyReverted(_)))
+    ));
+
+    // 2. Entry-0 write failure MUST NOT leave an Active orphan snapshot on disk
+    let fail0_dir = temp_backup_dir();
+    let fail0 = FailingRegistryMock {
+        inner: InMemoryMockBackend::new(),
+        write_counter: std::sync::atomic::AtomicUsize::new(0),
+        fail_on_write: 1,
+    };
+    assert!(apply_tweaks(
+        &["telemetry_basic".into()],
+        "Entry0Fail",
+        opts,
+        &sys,
+        &manifests,
+        &fail0,
+        &fail0.inner,
+        &fail0_dir,
+    )
+    .is_err());
+    assert!(list_snapshots(&fail0_dir).unwrap().is_empty());
+    assert!(wal::detect_pending_wal(&fail0_dir).is_none());
+    let _ = std::fs::remove_dir_all(&fail0_dir);
+
+    // 3. Pending WAL blocks starting another Live session
+    let pending_dir = temp_backup_dir();
+    let wal_backend = InMemoryMockBackend::new();
+    let journal = wal::WalJournal {
+        session_id: "pending-sess".into(),
+        label: "Pending".into(),
+        started_at: chrono::Utc::now(),
+        planned_entries: vec![
+            snapshot::SnapshotEntry::Registry {
+                tweak_id: "t1".into(),
+                hive: RegistryHive::Hklm,
+                path: "SOFTWARE\\TestWal".into(),
+                value_name: "A".into(),
+                previous_value: Some(StoredRegistryValue::Dword(1)),
+                new_value: Some(StoredRegistryValue::Dword(0)),
+            },
+            snapshot::SnapshotEntry::Registry {
+                tweak_id: "t2".into(),
+                hive: RegistryHive::Hklm,
+                path: "SOFTWARE\\TestWal".into(),
+                value_name: "B".into(),
+                previous_value: Some(StoredRegistryValue::Dword(2)),
+                new_value: Some(StoredRegistryValue::Dword(0)),
+            },
+        ],
+        applied_count: 2,
+        in_flight_index: None,
+    };
+    wal::begin_wal(&pending_dir, &journal).unwrap();
+    let second_live = apply_tweaks(
+        &["telemetry_basic".into()],
+        "BlockedByWal",
+        opts,
+        &sys,
+        &manifests,
+        &wal_backend,
+        &wal_backend,
+        &pending_dir,
+    );
+    assert!(matches!(
+        second_live,
+        Err(executor::ExecutionError::Snapshot(snapshot::SnapshotError::PendingWalExists))
+    ));
+
+    // 4. Best-effort WAL recovery: failure on entry 2 (reverse order = first attempted) still restores entry 1
+    let fail_recover = FailingRegistryMock {
+        inner: InMemoryMockBackend::new(),
+        write_counter: std::sync::atomic::AtomicUsize::new(0),
+        fail_on_write: 1,
+    };
+    fail_recover
+        .inner
+        .write_value(RegistryHive::Hklm, "SOFTWARE\\TestWal", "A", &StoredRegistryValue::Dword(0))
+        .unwrap();
+    fail_recover
+        .inner
+        .write_value(RegistryHive::Hklm, "SOFTWARE\\TestWal", "B", &StoredRegistryValue::Dword(0))
+        .unwrap();
+    let rec = wal::recover_pending_wal(&fail_recover, &fail_recover.inner, &pending_dir)
+        .unwrap()
+        .unwrap();
+    assert_eq!(rec.restored_entries, 1);
+    assert_eq!(
+        fail_recover.inner.read_value(RegistryHive::Hklm, "SOFTWARE\\TestWal", "A").unwrap(),
+        Some(StoredRegistryValue::Dword(1))
+    );
+    // Only the failed entry remains in WAL for retry
+    let remaining = wal::detect_pending_wal(&pending_dir).unwrap();
+    assert_eq!(remaining.applied_count, 1);
+
+    // 5. Retry recovery once backend succeeds
+    let rec2 = wal::recover_pending_wal(&fail_recover.inner, &fail_recover.inner, &pending_dir)
+        .unwrap()
+        .unwrap();
+    assert_eq!(rec2.restored_entries, 1);
+    assert!(wal::detect_pending_wal(&pending_dir).is_none());
+    assert_eq!(
+        fail_recover.inner.read_value(RegistryHive::Hklm, "SOFTWARE\\TestWal", "B").unwrap(),
+        Some(StoredRegistryValue::Dword(2))
+    );
+
+    let _ = std::fs::remove_dir_all(&pending_dir);
+    let _ = std::fs::remove_dir_all(&backup_dir);
+}
+
+#[test]
+fn ola2_core_engine_regressions() {
+    // 1. DISM FeatureName colon syntax and bcdedit {current}
+    let wsl = maintenance::feature_commands("wsl2", true).expect("wsl2 commands");
+    let joined_wsl: Vec<String> = wsl
+        .iter()
+        .map(|(p, args)| format!("{} {}", p, args.join(" ")))
+        .collect();
+    assert!(joined_wsl
+        .iter()
+        .any(|c| c.contains("/FeatureName:Microsoft-Windows-Subsystem-Linux")));
+    assert!(joined_wsl
+        .iter()
+        .any(|c| c.contains("/FeatureName:VirtualMachinePlatform")));
+
+    let f8 = maintenance::feature_commands("legacy_f8_boot", true).expect("legacy_f8_boot commands");
+    assert!(f8[0].1.contains(&"{current}".to_string()));
+    assert!(!f8[0].1.contains(&"{default}".to_string()));
+
+    // 2. Evaluator: vbs_hvci_disable no warning when no anti-cheat; gpu_amd_ulps_disable stays NotApplicableHardware on Intel laptop
+    let manifests = load_embedded_manifests().unwrap();
+    let reg = InMemoryMockBackend::new();
+    let svc = InMemoryMockBackend::new();
+    let mut intel_laptop = mock_system(
+        OsFamily::Windows11,
+        26100,
+        FormFactor::Laptop,
+        GpuVendor::Intel,
+        RyzenX3dTier::None,
+    );
+    let vbs = manifests
+        .tweaks
+        .tweaks
+        .iter()
+        .find(|t| t.id == "vbs_hvci_disable")
+        .unwrap();
+    assert_eq!(
+        evaluate_tweak(vbs, &intel_laptop, &reg, &svc).active_warning,
+        Some("anticheat_vanguard_faceit".to_string())
+    );
+    intel_laptop.security.vanguard_detected = false;
+    intel_laptop.security.faceit_detected = false;
+    assert_eq!(evaluate_tweak(vbs, &intel_laptop, &reg, &svc).active_warning, None);
+
+    let ulps = manifests
+        .tweaks
+        .tweaks
+        .iter()
+        .find(|t| t.id == "gpu_amd_ulps_disable")
+        .unwrap();
+    assert_eq!(
+        evaluate_tweak(ulps, &intel_laptop, &reg, &svc).compatibility,
+        CompatibilityState::NotApplicableHardware
+    );
+
+    // 3. Power engine: switching between WinUtility DB plans preserves original plan rollback & resets IdleDisable when false
+    let backup_dir = temp_backup_dir();
+    let orig_guid = "381b4222-f694-41f0-9685-ff5bb260df2e";
+    let desktop = mock_system(
+        OsFamily::Windows11,
+        26100,
+        FormFactor::Desktop,
+        GpuVendor::Nvidia,
+        RyzenX3dTier::None,
+    );
+    let provider = MockPowerCfgProvider::new(orig_guid, "Standby (S3)\nHibernate");
+    apply_power_plan(
+        "plan_balanced_pro",
+        PowerApplyOptions {
+            dry_run: false,
+            enable_idle_disable: false,
+            allow_intel_arc_aspm_override: false,
+        },
+        &desktop,
+        &provider,
+        &backup_dir,
+    )
+    .unwrap();
+    let first_rollback = power_engine::load_rollback_record(&backup_dir).unwrap();
+    assert_eq!(first_rollback.original_guid, orig_guid);
+
+    // Switch directly to second WinUtility DB plan -> must preserve orig_guid and reset SET_IDLEDISABLE = 0
+    apply_power_plan(
+        "plan_zero_latency_overdrive",
+        PowerApplyOptions {
+            dry_run: false,
+            enable_idle_disable: false,
+            allow_intel_arc_aspm_override: false,
+        },
+        &desktop,
+        &provider,
+        &backup_dir,
+    )
+    .unwrap();
+    let second_rollback = power_engine::load_rollback_record(&backup_dir).unwrap();
+    assert_eq!(second_rollback.original_guid, orig_guid);
+    assert!(provider
+        .state
+        .lock()
+        .unwrap()
+        .ac_writes
+        .iter()
+        .any(|(s, _, v)| s == power_engine::SET_IDLEDISABLE && *v == 0));
+
+    // 4. Updates: expired PauseUpdatesExpiryTime is NOT reported as active pause
+    let upd_reg = InMemoryMockBackend::new();
+    upd_reg
+        .write_value(
+            RegistryHive::Hklm,
+            "SOFTWARE\\Microsoft\\WindowsUpdate\\UX\\Settings",
+            "PauseUpdatesExpiryTime",
+            &StoredRegistryValue::Sz("2020-01-01T00:00:00Z".into()),
+        )
+        .unwrap();
+    let upd_status = updates::get_updates_status(&upd_reg);
+    assert_eq!(upd_status.active_profile, "windows_default");
+    assert_eq!(upd_status.pause_expiry, None);
+
+    // 5. Hardware controls: GPU preference merge & PCI MSI path validation
+    assert_eq!(
+        hardware_controls::merge_gpu_preference_string(Some("AutoHDREnable=1;GpuPreference=1;"), 2),
+        "GpuPreference=2;AutoHDREnable=1;"
+    );
+    assert!(hardware_controls::set_pci_msi_mode(
+        r"SYSTEM\CurrentControlSet\Enum\PCI\FAKE\0",
+        true,
+        ApplyOptions::default(),
+        &reg,
+        &backup_dir,
+    )
+    .is_err());
+
+    let _ = std::fs::remove_dir_all(&backup_dir);
+}
+
+#[test]
+fn startup_and_network_dns_validation_and_dry_run() {
+    // 1. StartupApproved binary state decoding & building
+    assert!(startup::parse_startup_approved_enabled(&[]));
+    assert!(startup::parse_startup_approved_enabled(&[0x02, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]));
+    assert!(startup::parse_startup_approved_enabled(&[0x04, 0, 0, 0]));
+    assert!(!startup::parse_startup_approved_enabled(&[0x03, 0, 0, 0, 1, 2, 3, 4, 5, 6, 7, 8]));
+
+    let en_blob = startup::build_startup_approved_bytes(true);
+    let dis_blob = startup::build_startup_approved_bytes(false);
+    assert_eq!(en_blob.len(), 12);
+    assert_eq!(dis_blob.len(), 12);
+    assert!(startup::parse_startup_approved_enabled(&en_blob));
+    assert!(!startup::parse_startup_approved_enabled(&dis_blob));
+
+    assert!(startup::is_protected_startup_name(
+        "SecurityHealth",
+        r"C:\Windows\system32\SecurityHealthSystray.exe"
+    ));
+    assert!(!startup::is_protected_startup_name(
+        "Discord",
+        r"C:\Users\Test\AppData\Local\Discord\Update.exe"
+    ));
+
+    // 2. Network adapter GUID validation & PowerShell injection defense
+    let valid_guid = "{A1B2C3D4-E5F6-4789-ABCD-0123456789EF}";
+    assert!(network::is_valid_interface_guid(valid_guid));
+    assert!(!network::is_valid_interface_guid("{bad-guid}"));
+    assert!(!network::is_valid_interface_guid(
+        "{A1B2C3D4-E5F6-4789-ABCD-0123456789EF}; calc.exe"
+    ));
+
+    assert_eq!(network::detect_dns_preset(&[], true), "dhcp");
+    assert_eq!(
+        network::detect_dns_preset(&["1.1.1.1".into(), "1.0.0.1".into()], false),
+        "cloudflare"
+    );
+    assert_eq!(
+        network::detect_dns_preset(&["94.140.14.14".into()], false),
+        "adguard"
+    );
+    assert_eq!(
+        network::detect_dns_preset(&["192.168.1.50".into()], false),
+        "custom"
+    );
+
+    let backup_dir = temp_backup_dir();
+    let dry = network::apply_dns_preset(12, valid_guid, "cloudflare", true, true, &backup_dir)
+        .expect("dry-run DNS preset succeeds");
+    assert!(dry.dry_run && dry.success);
+    assert!(dry.logs.iter().any(|l| l.contains("1.1.1.1")));
+
+    assert!(network::apply_dns_preset(12, "{BAD}", "cloudflare", true, true, &backup_dir).is_err());
+    assert!(network::set_adapter_nagle("{BAD};whoami", true, true).is_err());
+
+    let _ = std::fs::remove_dir_all(&backup_dir);
 }

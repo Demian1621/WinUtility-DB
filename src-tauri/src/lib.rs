@@ -13,11 +13,14 @@ use core_engine::snapshot::default_backup_dir;
 use hardware_probe::probe_system;
 use package_hub::load_embedded_apps_manifest;
 use state::{check_webview2_installed, show_fatal_error_dialog, spawn_auto_switch_worker};
+use std::sync::atomic::AtomicU64;
 use std::sync::{Arc, Mutex};
 
 pub fn run() {
+    let env_filter = tracing_subscriber::EnvFilter::try_from_default_env()
+        .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info"));
     let _ = tracing_subscriber::fmt()
-        .with_env_filter("info")
+        .with_env_filter(env_filter)
         .try_init();
 
     if !check_webview2_installed() {
@@ -50,25 +53,36 @@ pub fn run() {
             return;
         }
     };
-    let system = probe_system();
+    let system_profile = probe_system();
     let backup_dir = default_backup_dir();
-    let msi_cache = system.msi_devices.clone();
+    let msi_cache = Arc::new(Mutex::new(system_profile.msi_devices.clone()));
+    let system_arc = Arc::new(Mutex::new(system_profile));
     let auto_switch_cfg = Arc::new(Mutex::new(load_auto_switch_config(&backup_dir)));
+    let auto_switch_generation = Arc::new(AtomicU64::new(0));
+    let power_lock = Arc::new(Mutex::new(()));
 
     spawn_auto_switch_worker(
         Arc::clone(&auto_switch_cfg),
-        system.clone(),
+        Arc::clone(&auto_switch_generation),
+        Arc::clone(&system_arc),
+        Arc::clone(&power_lock),
         backup_dir.clone(),
     );
 
     let builder_res = tauri::Builder::default()
         .manage(AppState {
-            system: Mutex::new(system),
-            msi_cache: Mutex::new(msi_cache),
+            system: system_arc,
+            msi_cache,
+            orphan_cache: Mutex::new(Vec::new()),
             auto_switch_cfg,
-            manifests,
+            auto_switch_generation,
+            manifests: Arc::new(manifests),
             apps_manifest,
             backup_dir,
+            package_lock: Arc::new(Mutex::new(())),
+            dism_lock: Arc::new(Mutex::new(())),
+            tx_lock: Arc::new(Mutex::new(())),
+            power_lock,
         })
         .invoke_handler(tauri::generate_handler![
             commands::core_cmds::get_app_bootstrap,
@@ -120,6 +134,13 @@ pub fn run() {
             commands::system::get_updates_status_cmd,
             commands::system::apply_update_profile_cmd,
             commands::system::set_wu_gpu_driver_block_cmd,
+            commands::system::list_startup_items_cmd,
+            commands::system::toggle_startup_item_cmd,
+            commands::system::list_network_adapters_cmd,
+            commands::system::list_dns_presets_cmd,
+            commands::system::apply_dns_preset_cmd,
+            commands::system::restore_dns_backup_cmd,
+            commands::system::set_adapter_nagle_cmd,
             commands::iso::get_iso_tools_status_cmd,
             commands::iso::verify_iso_sha256_cmd,
             commands::iso::preview_autounattend_cmd,

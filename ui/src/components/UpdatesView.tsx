@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { AlertTriangle, Loader2, RefreshCw, ShieldCheck } from "lucide-react";
 import type { ExecutionStepLog, ToastTone, UpdatesStatus } from "../types/winutility";
 import {
@@ -13,7 +13,7 @@ interface UpdatesViewProps {
   dryRun: boolean;
   dict: LocaleDict;
   accentColor: string;
-  onStartTask: (title: string) => void;
+  onStartTask: (title: string, totalSteps?: number) => void;
   onNotify: (tone: ToastTone, title: string, detail?: string) => void;
   onReportLogs: (logs: ExecutionStepLog[], backupCreated: boolean, snapshotId: string | null) => void;
 }
@@ -54,14 +54,16 @@ export function UpdatesView({
   const [loading, setLoading] = useState(true);
   const [busyGpuBlock, setBusyGpuBlock] = useState(false);
   const [busyProfileId, setBusyProfileId] = useState<string | null>(null);
+  const dictRef = useRef(dict);
+  dictRef.current = dict;
 
   const loadStatus = useCallback(() => {
     setLoading(true);
     getUpdatesStatus()
       .then(setStatus)
-      .catch((err) => onNotify("error", tr(dict, "toasts.apply_err"), String(err)))
+      .catch((err) => onNotify("error", tr(dictRef.current, "toasts.apply_err"), String(err)))
       .finally(() => setLoading(false));
-  }, [dict, onNotify]);
+  }, [onNotify]);
 
   useEffect(() => {
     loadStatus();

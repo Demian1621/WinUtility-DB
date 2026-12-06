@@ -18,7 +18,8 @@
         "consumer_features",
         "delivery_optimization_p2p",
         "store_recommendations",
-        "show_file_extensions"
+        "show_file_extensions",
+        "autoplay_remote_assist_off"
       ],
       "i18n_key": "profiles.essential"
     },
@@ -45,7 +46,15 @@
         "explorer_hide_home_gallery",
         "wpbt_peripheral_bloat_block",
         "telemetry_services_disable",
-        "dark_theme_enable"
+        "dark_theme_enable",
+        "lockscreen_start_ads_disable",
+        "cortana_policy_disable",
+        "wer_feedback_telemetry_off",
+        "taskbar_clutter_cleanup",
+        "autoplay_remote_assist_off",
+        "windows_spotlight_suggestions_disable",
+        "explorer_open_this_pc",
+        "alt_tab_classic_no_edge_tabs"
       ],
       "i18n_key": "profiles.light"
     },
@@ -80,7 +89,21 @@
         "sticky_keys_disable",
         "services_non_essential_manual",
         "appx_bloat_safe_cleanup",
-        "edge_debloat_policies"
+        "edge_debloat_policies",
+        "background_apps_disable",
+        "lockscreen_start_ads_disable",
+        "cortana_policy_disable",
+        "wer_feedback_telemetry_off",
+        "clipboard_cloud_sync_off",
+        "ui_snappy_menus",
+        "taskbar_clutter_cleanup",
+        "autoplay_remote_assist_off",
+        "ai_click_to_do_paint_notepad_disable",
+        "windows_spotlight_suggestions_disable",
+        "inking_typing_personalization_off",
+        "explorer_open_this_pc",
+        "alt_tab_classic_no_edge_tabs",
+        "aero_shake_disable"
       ],
       "i18n_key": "profiles.standard"
     },
@@ -123,7 +146,21 @@
         "power_throttling_off",
         "gpu_amd_ulps_disable",
         "gpu_amd_varibright_disable",
-        "gpu_nvidia_telemetry_disable"
+        "gpu_nvidia_telemetry_disable",
+        "background_apps_disable",
+        "lockscreen_start_ads_disable",
+        "cortana_policy_disable",
+        "wer_feedback_telemetry_off",
+        "fullscreen_optimizations_off",
+        "ui_snappy_menus",
+        "taskbar_clutter_cleanup",
+        "ai_click_to_do_paint_notepad_disable",
+        "windows_spotlight_suggestions_disable",
+        "inking_typing_personalization_off",
+        "ntfs_disable_last_access",
+        "explorer_open_this_pc",
+        "alt_tab_classic_no_edge_tabs",
+        "aero_shake_disable"
       ],
       "i18n_key": "profiles.gaming"
     },
@@ -168,7 +205,23 @@
         "prefer_ipv4_over_ipv6",
         "long_paths_enable",
         "edge_debloat_policies",
-        "gpu_amd_varibright_disable"
+        "gpu_amd_varibright_disable",
+        "background_apps_disable",
+        "lockscreen_start_ads_disable",
+        "cortana_policy_disable",
+        "wer_feedback_telemetry_off",
+        "clipboard_cloud_sync_off",
+        "fast_startup_disable",
+        "ui_snappy_menus",
+        "taskbar_clutter_cleanup",
+        "autoplay_remote_assist_off",
+        "ai_click_to_do_paint_notepad_disable",
+        "windows_spotlight_suggestions_disable",
+        "inking_typing_personalization_off",
+        "ntfs_disable_last_access",
+        "explorer_open_this_pc",
+        "alt_tab_classic_no_edge_tabs",
+        "aero_shake_disable"
       ],
       "i18n_key": "profiles.advanced"
     },
@@ -223,7 +276,24 @@
         "win32_priority_separation_0x26",
         "sysmain_disable",
         "teredo_disable",
-        "edge_debloat_policies"
+        "edge_debloat_policies",
+        "background_apps_disable",
+        "lockscreen_start_ads_disable",
+        "cortana_policy_disable",
+        "wer_feedback_telemetry_off",
+        "clipboard_cloud_sync_off",
+        "fast_startup_disable",
+        "fullscreen_optimizations_off",
+        "ui_snappy_menus",
+        "taskbar_clutter_cleanup",
+        "autoplay_remote_assist_off",
+        "ai_click_to_do_paint_notepad_disable",
+        "windows_spotlight_suggestions_disable",
+        "inking_typing_personalization_off",
+        "ntfs_disable_last_access",
+        "explorer_open_this_pc",
+        "alt_tab_classic_no_edge_tabs",
+        "aero_shake_disable"
       ],
       "i18n_key": "profiles.extreme"
     },
@@ -256,7 +326,11 @@
         "igpu_intel_dpst_disable",
         "igpu_intel_psr_disable",
         "gpu_amd_varibright_disable",
-        "dark_theme_enable"
+        "dark_theme_enable",
+        "background_apps_disable",
+        "windows_spotlight_suggestions_disable",
+        "ntfs_disable_last_access",
+        "alt_tab_classic_no_edge_tabs"
       ],
       "i18n_key": "profiles.laptop_battery"
     },
@@ -289,7 +363,13 @@
         "mpo_smart_fix",
         "gpu_nvidia_telemetry_disable",
         "classic_context_menu_win11",
-        "mmcss_creators_responsiveness_20"
+        "mmcss_creators_responsiveness_20",
+        "fast_startup_disable",
+        "ui_snappy_menus",
+        "ntfs_disable_last_access",
+        "explorer_open_this_pc",
+        "alt_tab_classic_no_edge_tabs",
+        "aero_shake_disable"
       ],
       "i18n_key": "profiles.creators_dev"
     },
@@ -320,7 +400,17 @@
         "appx_bloat_safe_cleanup",
         "gpu_nvidia_telemetry_disable",
         "wu_block_gpu_drivers",
-        "edge_debloat_policies"
+        "edge_debloat_policies",
+        "lockscreen_start_ads_disable",
+        "cortana_policy_disable",
+        "wer_feedback_telemetry_off",
+        "clipboard_cloud_sync_off",
+        "autoplay_remote_assist_off",
+        "ai_click_to_do_paint_notepad_disable",
+        "windows_spotlight_suggestions_disable",
+        "inking_typing_personalization_off",
+        "explorer_open_this_pc",
+        "alt_tab_classic_no_edge_tabs"
       ],
       "i18n_key": "profiles.privacy_anti_ai"
     },
@@ -353,7 +443,16 @@
         "game_dvr_off",
         "reserved_storage_disable",
         "storage_sense_disable",
-        "sysmain_disable"
+        "sysmain_disable",
+        "background_apps_disable",
+        "lockscreen_start_ads_disable",
+        "cortana_policy_disable",
+        "wer_feedback_telemetry_off",
+        "ui_snappy_menus",
+        "taskbar_clutter_cleanup",
+        "windows_spotlight_suggestions_disable",
+        "ntfs_disable_last_access",
+        "alt_tab_classic_no_edge_tabs"
       ],
       "i18n_key": "profiles.low_spec"
     }

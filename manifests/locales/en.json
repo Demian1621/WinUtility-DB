@@ -25,6 +25,11 @@
     "wal_recovered_toast": "WAL crash recovery completed",
     "wal_dismissed_toast": "WAL journal dismissed"
   },
+  "nav_groups": {
+    "overview": "Overview",
+    "optimize": "Optimization",
+    "system": "System & Recovery"
+  },
   "nav": {
     "dashboard": "Dashboard",
     "app_hub": "Install (App Hub)",
@@ -382,6 +387,53 @@
       "task_sched": "Task Scheduler",
       "services": "Services (services.msc)",
       "event_viewer": "Event Viewer"
+    },
+    "tabs": {
+      "startup": "Startup Apps",
+      "network": "Network, DNS & DoH",
+      "repairs": "Repairs & Shaders",
+      "features": "Features & Panels"
+    },
+    "startup": {
+      "title": "Windows Startup Manager (StartupApproved)",
+      "desc": "Enable or disable Run startup items without deleting their registry entries, matching Windows Task Manager behavior.",
+      "search_placeholder": "Filter by app name, executable, or path…",
+      "filter_all": "All",
+      "total": "Total",
+      "enabled": "Enabled",
+      "disabled": "Disabled",
+      "protected_badge": "Protected",
+      "protected_tip": "Essential Windows security or input service entry",
+      "enable_btn": "Enable",
+      "disable_btn": "Disable",
+      "empty": "No Run startup entries matched your current filter."
+    },
+    "network": {
+      "title": "Quick DNS + DoH Switcher & TCP Latency",
+      "desc": "Switch IPv4 DNS servers on your active network adapter in 1 click with automatic backup and optional Windows 11 DNS-over-HTTPS (DoH).",
+      "adapter_label": "Active adapter",
+      "no_adapters": "No active network adapters (Status: Up) detected.",
+      "current_dns": "Current DNS",
+      "dhcp_auto": "Automatic (DHCP)",
+      "custom_dns": "Custom",
+      "doh_label": "Enable native Windows 11 DNS-over-HTTPS (DoH)",
+      "doh_hint": "Encrypts DNS queries on Windows 11 with safe UDP fallback; cleanly skipped on Windows 10.",
+      "restore_btn": "Restore Previous DNS",
+      "apply_preset": "Apply DNS",
+      "active_preset": "Active",
+      "nagle_title": "Nagle's Algorithm (TcpAckFrequency / TCPNoDelay)",
+      "nagle_desc": "Flushes small TCP packets immediately without coalescing delay on the selected interface. Helpful in latency-sensitive online games.",
+      "nagle_disabled_badge": "Nagle Disabled (Low Latency)",
+      "nagle_default_badge": "Windows Default",
+      "nagle_disable_btn": "Disable Nagle",
+      "nagle_restore_btn": "Restore Default",
+      "categories": {
+        "automatic": "Automatic",
+        "speed": "Speed",
+        "security": "Security",
+        "privacy": "Privacy",
+        "adblock": "Ad & Tracker Block"
+      }
     }
   },
   "updates_ui": {
@@ -961,6 +1013,48 @@
       "title": "Disable AutoPlay & Remote Assistance",
       "simple": "Stops automatic execution prompts when plugging USB drives and blocks incoming Remote Assistance invitations.",
       "tradeoffs": "Open USB drives/DVDs manually from File Explorer.",
+      "risk_badge": "None"
+    },
+    "ai_click_to_do_paint_notepad_disable": {
+      "title": "Disable Click to Do & AI in Paint / Notepad",
+      "simple": "Applies official Windows 11 24H2+ policies to disable Click to Do screen analysis, Paint Cocreator/Image Creator, and Notepad AI.",
+      "tradeoffs": "Paint and Notepad stay classic local editors without AI buttons.",
+      "risk_badge": "Very low"
+    },
+    "windows_spotlight_suggestions_disable": {
+      "title": "Disable Windows Spotlight & Settings Suggestions",
+      "simple": "Blocks Spotlight cloud content, Action Center promo tips, and Settings recommendations via official CloudContent policies.",
+      "tradeoffs": "Windows Spotlight lock/desktop rotating prompts are turned off.",
+      "risk_badge": "None"
+    },
+    "inking_typing_personalization_off": {
+      "title": "Disable Inking & Typing Personalization",
+      "simple": "Turns off implicit text/ink collection and contact harvesting in Windows InputPersonalization.",
+      "tradeoffs": "Touch/stylus prediction dictionary stops building custom history.",
+      "risk_badge": "None"
+    },
+    "ntfs_disable_last_access": {
+      "title": "Reduce SSD Writes (NTFS Disable Last Access Update)",
+      "simple": "Sets NtfsDisableLastAccessUpdate = 0x80000001 so NTFS stops writing access timestamps on every file read.",
+      "tradeoffs": "Reduces unnecessary SSD write overhead; legacy file-read auditing tools lose last-read timestamps.",
+      "risk_badge": "Very low"
+    },
+    "explorer_open_this_pc": {
+      "title": "Open File Explorer to 'This PC'",
+      "simple": "Sets Explorer LaunchTo = 1 so new File Explorer windows open directly to drives instead of Home / Quick Access.",
+      "tradeoffs": "Home remains pinned in File Explorer's left navigation pane.",
+      "risk_badge": "None"
+    },
+    "alt_tab_classic_no_edge_tabs": {
+      "title": "Classic Alt+Tab (Hide Edge Browser Tabs)",
+      "simple": "Shows only open application windows in Alt+Tab without cluttering it with Microsoft Edge tabs.",
+      "tradeoffs": "Switch Edge tabs inside the browser via Ctrl+Tab instead of Alt+Tab.",
+      "risk_badge": "None"
+    },
+    "aero_shake_disable": {
+      "title": "Disable Aero Shake Window Minimize",
+      "simple": "Prevents accidentally minimizing every other window when quickly dragging a title bar across the screen.",
+      "tradeoffs": "Use Win+Home or Win+M if you intentionally minimize background windows.",
       "risk_badge": "None"
     }
   }

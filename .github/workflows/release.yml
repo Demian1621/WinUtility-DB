@@ -5,6 +5,12 @@ on:
     tags:
       - "v*.*.*"
   workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to publish (e.g. v2.1.0); leave empty to build artifacts only"
+        required: false
+        type: string
+        default: ""
 
 permissions:
   contents: write
@@ -13,10 +19,10 @@ jobs:
   build-release:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v6
         with:
           node-version: "24"
           cache: "npm"
@@ -31,8 +37,14 @@ jobs:
         uses: dtolnay/rust-toolchain@master
         with:
           toolchain: stable-x86_64-pc-windows-msvc
+          components: clippy
 
       - uses: Swatinem/rust-cache@v2
+
+      - name: Pre-Release Workspace Test & Clippy Gate
+        run: |
+          cargo test --workspace
+          cargo clippy --workspace --all-targets -- -D warnings
 
       - name: Build Reproducible Release Binary (UAC Admin, no UPX)
         run: cargo build --release --bin winutility-db --features custom-protocol,uac-admin
@@ -47,6 +59,10 @@ jobs:
           Copy-Item "powershell/fallback-tui.ps1" "dist/fallback-tui.ps1"
           Copy-Item "powershell/clean.ps1" "dist/clean.ps1"
           Copy-Item "powershell/power.ps1" "dist/power.ps1"
+          Copy-Item "manifests/tweaks.json" "dist/tweaks.json"
+          Copy-Item "manifests/profiles.json" "dist/profiles.json"
+          Copy-Item "manifests/locales/es.json" "dist/locale-es.json"
+          Copy-Item "manifests/locales/en.json" "dist/locale-en.json"
 
           $files = Get-ChildItem -Path dist -File | Sort-Object Name
           $lines = foreach ($file in $files) {
@@ -56,13 +72,19 @@ jobs:
           $lines | Set-Content -Path "dist/SHA256SUMS.txt" -Encoding ASCII
 
       - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v') || inputs.tag != ''
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ inputs.tag }}
           files: |
             dist/winutility-db-x86_64-windows.exe
             dist/bootstrap.ps1
             dist/fallback-tui.ps1
             dist/clean.ps1
             dist/power.ps1
+            dist/tweaks.json
+            dist/profiles.json
+            dist/locale-es.json
+            dist/locale-en.json
             dist/SHA256SUMS.txt
           generate_release_notes: true

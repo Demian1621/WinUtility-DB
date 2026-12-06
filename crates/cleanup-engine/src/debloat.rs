@@ -53,19 +53,44 @@ struct InstalledPkgRecord {
 }
 
 pub fn has_local_onedrive_files() -> bool {
-    let Some(home) = dirs::home_dir() else {
-        return false;
-    };
-    let onedrive = home.join("OneDrive");
-    if !onedrive.exists() {
-        return false;
+    let mut candidates: Vec<PathBuf> = Vec::new();
+    for var in ["OneDrive", "OneDriveConsumer", "OneDriveCommercial"] {
+        if let Ok(val) = std::env::var(var) {
+            let trimmed = val.trim();
+            if !trimmed.is_empty() {
+                candidates.push(PathBuf::from(trimmed));
+            }
+        }
     }
-    let Ok(entries) = std::fs::read_dir(&onedrive) else {
-        return false;
-    };
-    entries
-        .flatten()
-        .any(|e| !e.file_name().to_string_lossy().eq_ignore_ascii_case("desktop.ini"))
+    if let Some(home) = dirs::home_dir() {
+        let default_od = home.join("OneDrive");
+        if !candidates.contains(&default_od) {
+            candidates.push(default_od);
+        }
+        if let Ok(entries) = std::fs::read_dir(&home) {
+            for ent in entries.flatten() {
+                let name = ent.file_name().to_string_lossy().to_ascii_lowercase();
+                if name.starts_with("onedrive") && ent.path().is_dir() && !candidates.contains(&ent.path()) {
+                    candidates.push(ent.path());
+                }
+            }
+        }
+    }
+
+    for dir in candidates {
+        if !dir.exists() {
+            continue;
+        }
+        if let Ok(entries) = std::fs::read_dir(&dir) {
+            if entries
+                .flatten()
+                .any(|e| !e.file_name().to_string_lossy().eq_ignore_ascii_case("desktop.ini"))
+            {
+                return true;
+            }
+        }
+    }
+    false
 }
 
 fn query_installed_appx_names() -> Vec<String> {
@@ -121,8 +146,18 @@ fn find_onedrive_setup_bins() -> Vec<PathBuf> {
             setups.push(p);
         }
     }
+    let mut base_dirs: Vec<PathBuf> = vec![
+        PathBuf::from(r"C:\Program Files\Microsoft OneDrive"),
+        PathBuf::from(r"C:\Program Files (x86)\Microsoft OneDrive"),
+    ];
     if let Some(local) = dirs::data_local_dir() {
-        let base = local.join("Microsoft").join("OneDrive");
+        base_dirs.push(local.join("Microsoft").join("OneDrive"));
+    }
+    for base in base_dirs {
+        let direct = base.join("OneDriveSetup.exe");
+        if direct.exists() && !setups.contains(&direct) {
+            setups.push(direct);
+        }
         if let Ok(entries) = std::fs::read_dir(&base) {
             for ent in entries.flatten() {
                 let candidate = ent.path().join("OneDriveSetup.exe");
@@ -151,8 +186,21 @@ fn is_onedrive_win32_installed() -> bool {
     local_exists || program_files_exists || hkcu_exists
 }
 
+fn parse_dotted_version(name: &str) -> Option<Vec<u32>> {
+    let parts: Vec<u32> = name
+        .split('.')
+        .map(|seg| seg.parse::<u32>().ok())
+        .collect::<Option<Vec<_>>>()?;
+    if parts.is_empty() {
+        None
+    } else {
+        Some(parts)
+    }
+}
+
 fn find_edge_setup_exe() -> Option<PathBuf> {
     // Strictly inspect Microsoft\Edge\Application — NEVER EdgeWebView!
+    let mut best: Option<(Vec<u32>, PathBuf)> = None;
     for base in [
         r"C:\Program Files (x86)\Microsoft\Edge\Application",
         r"C:\Program Files\Microsoft\Edge\Application",
@@ -166,12 +214,20 @@ fn find_edge_setup_exe() -> Option<PathBuf> {
             if p.is_dir() {
                 let setup = p.join("Installer").join("setup.exe");
                 if setup.exists() {
-                    return Some(setup);
+                    let ver = parse_dotted_version(&ent.file_name().to_string_lossy())
+                        .unwrap_or_else(|| vec![0]);
+                    let replace = best
+                        .as_ref()
+                        .map(|(cur_ver, _)| ver > *cur_ver)
+                        .unwrap_or(true);
+                    if replace {
+                        best = Some((ver, setup));
+                    }
                 }
             }
         }
     }
-    None
+    best.map(|(_, p)| p)
 }
 
 fn is_edge_browser_installed() -> bool {
@@ -184,8 +240,11 @@ fn is_edge_browser_installed() -> bool {
 }
 
 pub fn is_webview2_present() -> bool {
-    if PathBuf::from(r"C:\Program Files (x86)\Microsoft\EdgeWebView\Application").exists() {
-        return true;
+    let webview_app = PathBuf::from(r"C:\Program Files (x86)\Microsoft\EdgeWebView\Application");
+    if let Ok(entries) = std::fs::read_dir(&webview_app) {
+        if entries.flatten().any(|e| e.path().join("msedgewebview2.exe").exists()) {
+            return true;
+        }
     }
     let hklm = RegKey::predef(HKEY_LOCAL_MACHINE);
     let hklm_present = [
@@ -196,7 +255,10 @@ pub fn is_webview2_present() -> bool {
     .any(|sub| {
         hklm.open_subkey(sub)
             .and_then(|k| k.get_value::<String, _>("pv"))
-            .map(|v| !v.trim().is_empty())
+            .map(|v| {
+                let t = v.trim();
+                !t.is_empty() && t != "0.0.0.0"
+            })
             .unwrap_or(false)
     });
     if hklm_present {
@@ -205,7 +267,10 @@ pub fn is_webview2_present() -> bool {
     RegKey::predef(HKEY_CURRENT_USER)
         .open_subkey(r"Software\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}")
         .and_then(|k| k.get_value::<String, _>("pv"))
-        .map(|v| !v.trim().is_empty())
+        .map(|v| {
+            let t = v.trim();
+            !t.is_empty() && t != "0.0.0.0"
+        })
         .unwrap_or(false)
 }
 
@@ -245,15 +310,16 @@ pub fn scan_appx_catalog(system: &SystemProfile) -> Result<AppxScanResult, Strin
 
     let mut items = Vec::new();
     for entry in manifest.appx_catalog {
-        let mut matched = Vec::new();
+        let mut appx_matched = Vec::new();
         for pat in &entry.patterns {
             for pkg in &installed_pkgs {
-                if appx_pattern_matches(pkg, pat) && !matched.contains(pkg) {
-                    matched.push(pkg.clone());
+                if appx_pattern_matches(pkg, pat) && !appx_matched.contains(pkg) {
+                    appx_matched.push(pkg.clone());
                 }
             }
         }
 
+        let mut matched = appx_matched.clone();
         if entry.special_removal.as_deref() == Some("onedrive_win32") && is_onedrive_win32_installed() {
             matched.push("OneDriveSetup.exe (Win32)".to_string());
         } else if entry.special_removal.as_deref() == Some("edge_browser_keep_webview2")
@@ -262,9 +328,14 @@ pub fn scan_appx_catalog(system: &SystemProfile) -> Result<AppxScanResult, Strin
             matched.push("Microsoft Edge Browser (WebView2 protected)".to_string());
         }
 
+        // Only evaluate immutable_blacklist against actual AppX package names & manifest patterns,
+        // NEVER against synthetic UI display labels (e.g. "WebView2 protected" on edge_browser_safe).
+        let protected_hit = appx_matched.iter().any(|m| is_protected_appx(m, ryzen_x3d))
+            || entry.patterns.iter().any(|p| is_protected_appx(p, ryzen_x3d));
+
         let blocked_reason = if entry.onedrive_sync_guard && onedrive_files {
             Some("onedrive_local_files".to_string())
-        } else if matched.iter().any(|m| is_protected_appx(m, ryzen_x3d)) {
+        } else if protected_hit {
             Some("immutable_blacklist".to_string())
         } else {
             None
@@ -326,6 +397,7 @@ fn execute_onedrive_win32_removal(dry_run: bool, logs: &mut Vec<String>) -> bool
         .output();
 
     let setups = find_onedrive_setup_bins();
+    let mut bin_ok = setups.is_empty();
     if setups.is_empty() {
         logs.push("OneDriveSetup.exe not found; applying Explorer unpin and sync policies.".into());
     } else {
@@ -335,11 +407,16 @@ fn execute_onedrive_win32_removal(dry_run: bool, logs: &mut Vec<String>) -> bool
                 .creation_flags(CREATE_NO_WINDOW)
                 .output()
             {
-                Ok(out) => logs.push(format!(
-                    "{} /uninstall -> exit {:?}",
-                    bin.display(),
-                    out.status.code()
-                )),
+                Ok(out) => {
+                    if out.status.success() {
+                        bin_ok = true;
+                    }
+                    logs.push(format!(
+                        "{} /uninstall -> exit {:?}",
+                        bin.display(),
+                        out.status.code()
+                    ));
+                }
                 Err(e) => logs.push(format!("{} /uninstall error: {}", bin.display(), e)),
             }
         }
@@ -361,7 +438,7 @@ fn execute_onedrive_win32_removal(dry_run: bool, logs: &mut Vec<String>) -> bool
         }
     }
     logs.push("Unpinned OneDrive from Explorer navigation pane and cleared Run autostart (user files untouched).".into());
-    true
+    bin_ok
 }
 
 fn execute_edge_browser_removal_keep_webview2(dry_run: bool, logs: &mut Vec<String>) -> bool {
@@ -391,10 +468,15 @@ fn execute_edge_browser_removal_keep_webview2(dry_run: bool, logs: &mut Vec<Stri
             .output()
         {
             Ok(out) => {
+                // Edge Chromium installer returns 0 or 19 (UNINSTALL_SUCCESSFUL)
+                let code = out.status.code();
+                if !matches!(code, Some(0) | Some(19)) {
+                    ok = false;
+                }
                 logs.push(format!(
                     "{} --uninstall --system-level --force-uninstall -> exit {:?}",
                     setup_exe.display(),
-                    out.status.code()
+                    code
                 ));
             }
             Err(e) => {
@@ -612,16 +694,29 @@ where
                     entry.patterns.join(", ")
                 ));
             } else {
+                let x3d_guard_flag = if ryzen_x3d { "1" } else { "0" };
+                let blacklist_joined = IMMUTABLE_APPX_BLACKLIST.join(",");
+                let ps = r#"$ErrorActionPreference = 'Stop'
+$pat = $env:WINUTILITY_APPX_PAT
+$blocked = @($env:WINUTILITY_APPX_BLOCKLIST -split ',')
+if ($env:WINUTILITY_X3D_GUARD -eq '1') { $blocked += 'xboxgamingoverlay' }
+$isBlocked = { param($n) $l = ([string]$n).ToLowerInvariant(); foreach ($b in $blocked) { if ($b -and $l.Contains($b)) { return $true } }; return $false }
+foreach ($p in (Get-AppxPackage -Name "$pat*" -ErrorAction SilentlyContinue)) {
+  if (-not (& $isBlocked $p.Name)) { Remove-AppxPackage -Package $p.PackageFullName -ErrorAction Stop }
+}
+foreach ($p in (Get-AppxPackage -Name "$pat*" -AllUsers -ErrorAction SilentlyContinue)) {
+  if (-not (& $isBlocked $p.Name)) { Remove-AppxPackage -Package $p.PackageFullName -AllUsers -ErrorAction Stop }
+}
+foreach ($p in (Get-AppxProvisionedPackage -Online -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -like "$pat*" })) {
+  if (-not (& $isBlocked $p.DisplayName)) { Remove-AppxProvisionedPackage -Online -PackageName $p.PackageName -ErrorAction Stop | Out-Null }
+}
+"#;
                 for pat in &entry.patterns {
-                    let safe_pat = pat.replace('\'', "");
-                    let ps = format!(
-                        "Get-AppxPackage -Name '{}*' -ErrorAction SilentlyContinue | Remove-AppxPackage -ErrorAction SilentlyContinue; \
-                         Get-AppxPackage -Name '{}*' -AllUsers -ErrorAction SilentlyContinue | Remove-AppxPackage -AllUsers -ErrorAction SilentlyContinue; \
-                         Get-AppxProvisionedPackage -Online -ErrorAction SilentlyContinue | Where-Object {{ $_.DisplayName -like '{}*' }} | Remove-AppxProvisionedPackage -Online -ErrorAction SilentlyContinue | Out-Null",
-                        safe_pat, safe_pat, safe_pat
-                    );
                     match Command::new("powershell.exe")
-                        .args(["-NoProfile", "-NonInteractive", "-Command", &ps])
+                        .args(["-NoProfile", "-NonInteractive", "-Command", ps])
+                        .env("WINUTILITY_APPX_PAT", pat)
+                        .env("WINUTILITY_APPX_BLOCKLIST", &blacklist_joined)
+                        .env("WINUTILITY_X3D_GUARD", x3d_guard_flag)
                         .creation_flags(CREATE_NO_WINDOW)
                         .output()
                     {
@@ -629,15 +724,21 @@ where
                             if !out.status.success() {
                                 ok = false;
                             }
-                            logs.push(format!(
-                                "AppX '{}' -> exit {:?}",
-                                safe_pat,
-                                out.status.code()
-                            ));
+                            let err_txt = String::from_utf8_lossy(&out.stderr).trim().to_string();
+                            if err_txt.is_empty() {
+                                logs.push(format!("AppX '{}' -> exit {:?}", pat, out.status.code()));
+                            } else {
+                                logs.push(format!(
+                                    "AppX '{}' -> exit {:?}: {}",
+                                    pat,
+                                    out.status.code(),
+                                    err_txt.chars().take(180).collect::<String>()
+                                ));
+                            }
                         }
                         Err(e) => {
                             ok = false;
-                            logs.push(format!("AppX '{}' error: {}", safe_pat, e));
+                            logs.push(format!("AppX '{}' error: {}", pat, e));
                         }
                     }
                 }

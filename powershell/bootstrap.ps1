@@ -13,6 +13,7 @@ param(
     [switch]$DryRun,
     [string]$Repo = "Demian1621/WinUtility-DB",
     [string]$Version = "latest",
+    [ValidateSet("", "es", "en")]
     [string]$Lang = ""
 )
 
@@ -77,7 +78,7 @@ $releaseBase = if ($Version -eq "latest") {
     "https://github.com/$Repo/releases/download/$Version"
 }
 
-if (-not $DryRun -and -not (Test-IsAdmin)) {
+if ((-not $DryRun) -and (-not (Test-IsAdmin))) {
     if ($uiLang -eq "es") {
         Write-Host "[WinUtility DB] Solicitando elevacion de Administrador..." -ForegroundColor Cyan
     } else {
@@ -108,7 +109,7 @@ if (-not $DryRun -and -not (Test-IsAdmin)) {
     try {
         Start-Process -FilePath "powershell.exe" -ArgumentList ($argList -join " ") -Verb RunAs -Wait
     } finally {
-        if ($elevTemp -and (Test-Path $elevTemp)) {
+        if (($elevTemp) -and (Test-Path $elevTemp)) {
             Remove-Item -Path $elevTemp -Recurse -Force -ErrorAction SilentlyContinue
         }
     }
@@ -172,15 +173,39 @@ function Install-WinUtilityDbBinary {
     $sc.Description = "WinUtility DB - Windows 10/11 Precision Optimizer"
     $sc.Save()
 
+    $displayVer = $null
+    try {
+        $fv = (Get-Item -LiteralPath $targetExe -ErrorAction SilentlyContinue).VersionInfo.FileVersion
+        if (-not [string]::IsNullOrWhiteSpace($fv)) { $displayVer = $fv.Trim() }
+    } catch { $null = $_ }
+    if ([string]::IsNullOrWhiteSpace($displayVer)) {
+        $displayVer = if ($Version -ne "latest") { $Version.TrimStart("v") } else { "0.1.1" }
+    }
+
+    $uninstallScript = Join-Path $installDir "uninstall.ps1"
+    $uninstallBody = @"
+`$ErrorActionPreference = "SilentlyContinue"
+`$identity = [Security.Principal.WindowsIdentity]::GetCurrent()
+`$principal = New-Object Security.Principal.WindowsPrincipal(`$identity)
+if (-not `$principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+    Start-Process -FilePath "powershell.exe" -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File ```"`$PSCommandPath```"" -Verb RunAs
+    exit 0
+}
+Remove-Item -LiteralPath '$startMenuLink' -Force -ErrorAction SilentlyContinue
+Remove-Item -Path '$uninstallReg' -Recurse -Force -ErrorAction SilentlyContinue
+Start-Process -FilePath "cmd.exe" -ArgumentList '/c timeout /t 2 /nobreak >nul & rmdir /s /q "$installDir"' -WindowStyle Hidden
+"@
+    [IO.File]::WriteAllText($uninstallScript, $uninstallBody, (New-Object System.Text.UTF8Encoding($false)))
+
     New-Item -Path $uninstallReg -Force | Out-Null
     Set-ItemProperty -Path $uninstallReg -Name "DisplayName" -Value "WinUtility DB"
-    Set-ItemProperty -Path $uninstallReg -Name "DisplayVersion" -Value ($Version.TrimStart("v"))
+    Set-ItemProperty -Path $uninstallReg -Name "DisplayVersion" -Value $displayVer
     Set-ItemProperty -Path $uninstallReg -Name "Publisher" -Value "WinUtility DB Contributors"
     Set-ItemProperty -Path $uninstallReg -Name "DisplayIcon" -Value $targetExe
     Set-ItemProperty -Path $uninstallReg -Name "InstallLocation" -Value $installDir
     Set-ItemProperty -Path $uninstallReg -Name "NoModify" -Value 1 -Type DWord
     Set-ItemProperty -Path $uninstallReg -Name "NoRepair" -Value 1 -Type DWord
-    $uninstCmd = "powershell.exe -NoProfile -ExecutionPolicy Bypass -Command `"Remove-Item -LiteralPath '$startMenuLink' -Force -ErrorAction SilentlyContinue; Remove-Item -LiteralPath '$installDir' -Recurse -Force -ErrorAction SilentlyContinue; Remove-Item -Path '$uninstallReg' -Recurse -Force -ErrorAction SilentlyContinue`""
+    $uninstCmd = "powershell.exe -NoProfile -ExecutionPolicy Bypass -File `"$uninstallScript`""
     Set-ItemProperty -Path $uninstallReg -Name "UninstallString" -Value $uninstCmd
 
     if ($uiLang -eq "es") {
@@ -196,7 +221,7 @@ if ($Uninstall) {
     exit 0
 }
 
-if (-not $NoBinary -and -not $Install -and -not $DryRun) {
+if ((-not $NoBinary) -and (-not $Install) -and (-not $DryRun)) {
     Write-Host ""
     if ($uiLang -eq "es") {
         Write-Host "=== WinUtility DB Lanzador ===" -ForegroundColor Cyan
@@ -231,7 +256,7 @@ if ($NoBinary) {
     }
 
     if ($DryRun) {
-        Write-Host "[DRY-RUN] Would download fallback-tui.ps1 from $releaseBase and verify against SHA256SUMS.txt" -ForegroundColor Yellow
+        Write-Host "[DRY-RUN] Would download fallback-tui.ps1 and signed manifests from $releaseBase and verify against SHA256SUMS.txt" -ForegroundColor Yellow
         exit 0
     }
 
@@ -251,15 +276,20 @@ if ($NoBinary) {
         $manifestTemp = Join-Path $tempDir "manifests"
         $localesTemp = Join-Path $manifestTemp "locales"
         New-Item -ItemType Directory -Path $localesTemp -Force | Out-Null
-        $rawRef = if ($Version -eq "latest") { "main" } else { $Version }
-        $rawManifestBase = "https://raw.githubusercontent.com/$Repo/$rawRef/manifests"
-        Invoke-WebRequest -Uri "$rawManifestBase/tweaks.json" -OutFile (Join-Path $manifestTemp "tweaks.json") -UseBasicParsing
-        Invoke-WebRequest -Uri "$rawManifestBase/profiles.json" -OutFile (Join-Path $manifestTemp "profiles.json") -UseBasicParsing
-        Invoke-WebRequest -Uri "$rawManifestBase/locales/es.json" -OutFile (Join-Path $localesTemp "es.json") -UseBasicParsing
-        Invoke-WebRequest -Uri "$rawManifestBase/locales/en.json" -OutFile (Join-Path $localesTemp "en.json") -UseBasicParsing
+
+        $manifestAssets = @(
+            @{ Asset = "tweaks.json"; Dest = (Join-Path $manifestTemp "tweaks.json") },
+            @{ Asset = "profiles.json"; Dest = (Join-Path $manifestTemp "profiles.json") },
+            @{ Asset = "locale-es.json"; Dest = (Join-Path $localesTemp "es.json") },
+            @{ Asset = "locale-en.json"; Dest = (Join-Path $localesTemp "en.json") }
+        )
+        foreach ($ma in $manifestAssets) {
+            Invoke-WebRequest -Uri "$releaseBase/$($ma.Asset)" -OutFile $ma.Dest -UseBasicParsing
+            $null = Assert-DownloadedSha256 -SumsFile $sumsPath -FilePath $ma.Dest -AssetName $ma.Asset
+        }
+        Write-Host "[OK] Manifests & locales SHA-256 verified." -ForegroundColor Green
 
         $params = @{ Lang = $uiLang; ManifestDir = $manifestTemp }
-        if ($DryRun) { $params["DryRun"] = $true }
         & $tempPs @params
     } finally {
         if (Test-Path $tempDir) { Remove-Item -Path $tempDir -Recurse -Force -ErrorAction SilentlyContinue }

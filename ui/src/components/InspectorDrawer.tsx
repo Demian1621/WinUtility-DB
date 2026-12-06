@@ -69,12 +69,13 @@ export function InspectorDrawer({
   }, [tweak?.id]);
 
   useEffect(() => {
+    if (!tweak) return;
     const handler = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
-  }, [onClose]);
+  }, [tweak, onClose]);
 
   const commands = tweak ? formatActionForDisplay(tweak) : [];
 
@@ -98,6 +99,8 @@ export function InspectorDrawer({
           />
           <motion.aside
             key="inspector-panel"
+            role="dialog"
+            aria-modal="true"
             initial={{ x: "100%" }}
             animate={{ x: 0 }}
             exit={{ x: "100%" }}

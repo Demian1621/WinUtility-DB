@@ -112,6 +112,9 @@ fn format_opt_reg(val: &Option<StoredRegistryValue>) -> String {
         Some(StoredRegistryValue::Qword(v)) => format!("QWORD {}", v),
         Some(StoredRegistryValue::Sz(s)) => format!("SZ \"{}\"", s),
         Some(StoredRegistryValue::ExpandSz(s)) => format!("EXPAND_SZ \"{}\"", s),
+        Some(StoredRegistryValue::Raw { vtype, bytes }) => {
+            format!("RAW(type={}, {} bytes)", vtype, bytes.len())
+        }
     }
 }
 
@@ -460,16 +463,20 @@ pub fn apply_tweaks(
     let skipped_count = planned.skipped_count;
     logs.extend(planned.logs);
 
+    if !is_dry && !entries.is_empty() && crate::wal::wal_path(backup_dir).exists() {
+        return Err(ExecutionError::Snapshot(SnapshotError::PendingWalExists));
+    }
+
     // Phase 2: Persist rollback snapshot BEFORE mutating Windows (if backup enabled)
-    let (snapshot, backup_created) = if options.create_backup {
+    let (snapshot, snap_path, backup_created) = if options.create_backup {
         let snap = SessionSnapshot::new(
             session_label.to_string(),
             is_dry,
             executed_tweaks.clone(),
             entries.clone(),
         );
-        save_snapshot(backup_dir, &snap)?;
-        (Some(snap), true)
+        let saved_path = save_snapshot(backup_dir, &snap)?;
+        (Some(snap), Some(saved_path), true)
     } else {
         logs.push(ExecutionStepLog {
             tweak_id: "backup".to_string(),
@@ -479,7 +486,7 @@ pub fn apply_tweaks(
             success: true,
             dry_run: is_dry,
         });
-        (None, false)
+        (None, None, false)
     };
 
     // Phase 3: Apply entries (only write to backends if Live), protected by WAL in Live mode
@@ -487,7 +494,7 @@ pub fn apply_tweaks(
         .as_ref()
         .map(|s| s.id.clone())
         .unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
-    let step_logs = crate::wal::execute_entries_with_wal(
+    let step_logs = match crate::wal::execute_entries_with_wal(
         is_dry,
         session_id,
         session_label,
@@ -495,7 +502,19 @@ pub fn apply_tweaks(
         reg,
         Some(svc),
         backup_dir,
-    )?;
+    ) {
+        Ok(l) => l,
+        Err(err) => {
+            // If entry 0 failed (WAL was cleaned up because applied_count == 0),
+            // remove the orphan snapshot so no phantom Active session remains on disk.
+            if !is_dry && !crate::wal::wal_path(backup_dir).exists() {
+                if let Some(ref p) = snap_path {
+                    let _ = std::fs::remove_file(p);
+                }
+            }
+            return Err(err);
+        }
+    };
     logs.extend(step_logs);
 
     Ok(ApplyResult {
@@ -520,11 +539,22 @@ pub fn rollback_snapshot(
         .find(|s| s.id == snapshot_id)
         .ok_or_else(|| SnapshotError::NotFound(snapshot_id.to_string()))?;
 
+    if matches!(
+        snap_before.status,
+        SnapshotStatus::Reverted | SnapshotStatus::DryRunReverted
+    ) {
+        return Err(ExecutionError::Snapshot(SnapshotError::AlreadyReverted(
+            snapshot_id.to_string(),
+        )));
+    }
+
     let was_dry = snap_before.dry_run;
     let target_entries: Vec<SnapshotEntry> = snap_before.entries.iter().rev().cloned().collect();
 
     let mut logs = Vec::new();
     let mut restored_entries = 0usize;
+    let mut failed_entries: Vec<SnapshotEntry> = Vec::new();
+    let mut first_err: Option<ExecutionError> = None;
 
     for entry in &target_entries {
         match entry {
@@ -536,29 +566,50 @@ pub fn rollback_snapshot(
                 previous_value,
                 ..
             } => {
-                if !was_dry {
+                let res = if was_dry {
+                    Ok(())
+                } else {
                     match previous_value {
-                        Some(prev) => reg.write_value(*hive, path, value_name, prev)?,
-                        None => reg.delete_value(*hive, path, value_name)?,
+                        Some(prev) => reg.write_value(*hive, path, value_name, prev),
+                        None => reg.delete_value(*hive, path, value_name),
+                    }
+                };
+                let prefix = if was_dry { "[DRY-RUN] " } else { "" };
+                match res {
+                    Ok(()) => {
+                        logs.push(ExecutionStepLog {
+                            tweak_id: tweak_id.clone(),
+                            action_summary: match previous_value {
+                                Some(prev) => format!(
+                                    "{}RESTORE {:?}\\{}\\{} -> {:?}",
+                                    prefix, hive, path, value_name, prev
+                                ),
+                                None => format!(
+                                    "{}DELETE CREATED {:?}\\{}\\{}",
+                                    prefix, hive, path, value_name
+                                ),
+                            },
+                            success: true,
+                            dry_run: was_dry,
+                        });
+                        restored_entries += 1;
+                    }
+                    Err(e) => {
+                        logs.push(ExecutionStepLog {
+                            tweak_id: tweak_id.clone(),
+                            action_summary: format!(
+                                "{}FAILED RESTORE {:?}\\{}\\{}: {}",
+                                prefix, hive, path, value_name, e
+                            ),
+                            success: false,
+                            dry_run: was_dry,
+                        });
+                        if first_err.is_none() {
+                            first_err = Some(ExecutionError::Backend(e));
+                        }
+                        failed_entries.push(entry.clone());
                     }
                 }
-                let prefix = if was_dry { "[DRY-RUN] " } else { "" };
-                logs.push(ExecutionStepLog {
-                    tweak_id: tweak_id.clone(),
-                    action_summary: match previous_value {
-                        Some(prev) => format!(
-                            "{}RESTORE {:?}\\{}\\{} -> {:?}",
-                            prefix, hive, path, value_name, prev
-                        ),
-                        None => format!(
-                            "{}DELETE CREATED {:?}\\{}\\{}",
-                            prefix, hive, path, value_name
-                        ),
-                    },
-                    success: true,
-                    dry_run: was_dry,
-                });
-                restored_entries += 1;
             }
             SnapshotEntry::Service {
                 tweak_id,
@@ -567,32 +618,66 @@ pub fn rollback_snapshot(
                 ..
             } => {
                 if let Some(prev) = previous_startup {
-                    if !was_dry {
-                        svc.set_startup(service_name, *prev)?;
-                    }
+                    let res = if was_dry {
+                        Ok(())
+                    } else {
+                        svc.set_startup(service_name, *prev)
+                    };
                     let prefix = if was_dry { "[DRY-RUN] " } else { "" };
-                    logs.push(ExecutionStepLog {
-                        tweak_id: tweak_id.clone(),
-                        action_summary: format!(
-                            "{}RESTORE SERVICE {} -> {:?}",
-                            prefix, service_name, prev
-                        ),
-                        success: true,
-                        dry_run: was_dry,
-                    });
-                    restored_entries += 1;
+                    match res {
+                        Ok(()) => {
+                            logs.push(ExecutionStepLog {
+                                tweak_id: tweak_id.clone(),
+                                action_summary: format!(
+                                    "{}RESTORE SERVICE {} -> {:?}",
+                                    prefix, service_name, prev
+                                ),
+                                success: true,
+                                dry_run: was_dry,
+                            });
+                            restored_entries += 1;
+                        }
+                        Err(e) => {
+                            logs.push(ExecutionStepLog {
+                                tweak_id: tweak_id.clone(),
+                                action_summary: format!(
+                                    "{}FAILED RESTORE SERVICE {}: {}",
+                                    prefix, service_name, e
+                                ),
+                                success: false,
+                                dry_run: was_dry,
+                            });
+                            if first_err.is_none() {
+                                first_err = Some(ExecutionError::Backend(e));
+                            }
+                            failed_entries.push(entry.clone());
+                        }
+                    }
                 }
             }
         }
     }
 
-    let updated = find_and_update_snapshot(backup_dir, snapshot_id, |s| {
-        s.status = if s.dry_run {
-            SnapshotStatus::DryRunReverted
-        } else {
-            SnapshotStatus::Reverted
-        };
-    })?;
+    if !failed_entries.is_empty() && restored_entries == 0 {
+        if let Some(err) = first_err {
+            return Err(err);
+        }
+    }
+
+    let updated = if failed_entries.is_empty() {
+        find_and_update_snapshot(backup_dir, snapshot_id, |s| {
+            s.status = if s.dry_run {
+                SnapshotStatus::DryRunReverted
+            } else {
+                SnapshotStatus::Reverted
+            };
+        })?
+    } else {
+        failed_entries.reverse();
+        find_and_update_snapshot(backup_dir, snapshot_id, |s| {
+            s.entries = failed_entries.clone();
+        })?
+    };
 
     Ok(RollbackResult {
         snapshot: updated,

@@ -321,8 +321,10 @@ fn scan_single_target(
                 let (b, f, date_opt) = scan_directory_filtered(&p, def.min_age_hours, None);
                 total_bytes += b;
                 total_files += f;
-                if newest.is_none() {
-                    newest = date_opt;
+                if let Some(cand) = date_opt {
+                    if newest.as_ref().is_none_or(|cur| cand > *cur) {
+                        newest = Some(cand);
+                    }
                 }
             }
             if let Some(d) = newest {
@@ -383,7 +385,8 @@ fn scan_single_target(
             }
         }
         Some("hiberfil_desktop") => {
-            let hiber = PathBuf::from(r"C:\hiberfil.sys");
+            let drive = std::env::var("SystemDrive").unwrap_or_else(|_| "C:".into());
+            let hiber = PathBuf::from(format!(r"{}\hiberfil.sys", drive.trim_end_matches(['\\', '/'])));
             resolved.push(hiber.display().to_string());
             if system.power.laptop_shield_active {
                 blocked_reason = Some("laptop_shield".to_string());
@@ -559,10 +562,9 @@ where
 
         let prefix = if options.dry_run { "[DRY-RUN] " } else { "" };
 
-        // Hardware guardrails
-        if def.special_kind.as_deref() == Some("hiberfil_desktop") {
+        let step = if def.special_kind.as_deref() == Some("hiberfil_desktop") {
             if system.power.laptop_shield_active {
-                steps.push(CleanupExecutionStep {
+                CleanupExecutionStep {
                     target_id: id.clone(),
                     dry_run: options.dry_run,
                     success: false,
@@ -572,49 +574,63 @@ where
                     skipped_recent: 0,
                     scheduled_reboot: 0,
                     detail: "Blocked by Laptop Shield (hibernation is preserved on laptops)".into(),
-                });
-                continue;
-            }
-            let hiber_size = std::fs::metadata(r"C:\hiberfil.sys").map(|m| m.len()).unwrap_or(0);
-            if options.dry_run {
-                steps.push(CleanupExecutionStep {
-                    target_id: id.clone(),
-                    dry_run: true,
-                    success: true,
-                    bytes_freed: hiber_size,
-                    files_deleted: usize::from(hiber_size > 0),
-                    skipped_locked: 0,
-                    skipped_recent: 0,
-                    scheduled_reboot: 0,
-                    detail: "[DRY-RUN] powercfg -h off".into(),
-                });
+                }
             } else {
-                let out = Command::new("powercfg.exe")
-                    .args(["-h", "off"])
-                    .creation_flags(CREATE_NO_WINDOW)
-                    .output()
-                    .map_err(|e| e.to_string())?;
-                steps.push(CleanupExecutionStep {
-                    target_id: id.clone(),
-                    dry_run: false,
-                    success: out.status.success(),
-                    bytes_freed: if out.status.success() { hiber_size } else { 0 },
-                    files_deleted: usize::from(out.status.success() && hiber_size > 0),
-                    skipped_locked: 0,
-                    skipped_recent: 0,
-                    scheduled_reboot: 0,
-                    detail: if out.status.success() {
-                        "Executed powercfg -h off".into()
-                    } else {
-                        String::from_utf8_lossy(&out.stderr).trim().to_string()
-                    },
-                });
+                let drive = std::env::var("SystemDrive").unwrap_or_else(|_| "C:".into());
+                let hiber_path = PathBuf::from(format!(
+                    r"{}\hiberfil.sys",
+                    drive.trim_end_matches(['\\', '/'])
+                ));
+                let hiber_size = std::fs::metadata(&hiber_path).map(|m| m.len()).unwrap_or(0);
+                if options.dry_run {
+                    CleanupExecutionStep {
+                        target_id: id.clone(),
+                        dry_run: true,
+                        success: true,
+                        bytes_freed: hiber_size,
+                        files_deleted: usize::from(hiber_size > 0),
+                        skipped_locked: 0,
+                        skipped_recent: 0,
+                        scheduled_reboot: 0,
+                        detail: "[DRY-RUN] powercfg -h off".into(),
+                    }
+                } else {
+                    match Command::new("powercfg.exe")
+                        .args(["-h", "off"])
+                        .creation_flags(CREATE_NO_WINDOW)
+                        .output()
+                    {
+                        Ok(out) => CleanupExecutionStep {
+                            target_id: id.clone(),
+                            dry_run: false,
+                            success: out.status.success(),
+                            bytes_freed: if out.status.success() { hiber_size } else { 0 },
+                            files_deleted: usize::from(out.status.success() && hiber_size > 0),
+                            skipped_locked: 0,
+                            skipped_recent: 0,
+                            scheduled_reboot: 0,
+                            detail: if out.status.success() {
+                                "Executed powercfg -h off".into()
+                            } else {
+                                String::from_utf8_lossy(&out.stderr).trim().to_string()
+                            },
+                        },
+                        Err(e) => CleanupExecutionStep {
+                            target_id: id.clone(),
+                            dry_run: false,
+                            success: false,
+                            bytes_freed: 0,
+                            files_deleted: 0,
+                            skipped_locked: 0,
+                            skipped_recent: 0,
+                            scheduled_reboot: 0,
+                            detail: format!("Failed to launch powercfg.exe: {}", e),
+                        },
+                    }
+                }
             }
-            continue;
-        }
-
-        if def.special_kind.as_deref() == Some("win_update_cache") && reboot_pending {
-            steps.push(CleanupExecutionStep {
+        } else if def.special_kind.as_deref() == Some("win_update_cache") && reboot_pending {
+            CleanupExecutionStep {
                 target_id: id.clone(),
                 dry_run: options.dry_run,
                 success: false,
@@ -624,51 +640,21 @@ where
                 skipped_recent: 0,
                 scheduled_reboot: 0,
                 detail: "Skipped: Windows Update has a pending reboot (RebootRequired exists)".into(),
-            });
-            continue;
-        }
-
-        if def.special_kind.as_deref() == Some("recycle_bin") {
-            match empty_recycle_bin(options.dry_run) {
-                Ok((bytes, items)) => {
-                    steps.push(CleanupExecutionStep {
-                        target_id: id.clone(),
-                        dry_run: options.dry_run,
-                        success: true,
-                        bytes_freed: bytes,
-                        files_deleted: items as usize,
-                        skipped_locked: 0,
-                        skipped_recent: 0,
-                        scheduled_reboot: 0,
-                        detail: format!("{}Recycle Bin ({} items)", prefix, items),
-                    });
-                }
-                Err(e) => {
-                    steps.push(CleanupExecutionStep {
-                        target_id: id.clone(),
-                        dry_run: options.dry_run,
-                        success: false,
-                        bytes_freed: 0,
-                        files_deleted: 0,
-                        skipped_locked: 0,
-                        skipped_recent: 0,
-                        scheduled_reboot: 0,
-                        detail: e,
-                    });
-                }
             }
-            continue;
-        }
-
-        // Acquire RAII ServiceRestoreGuard if required
-        let _svc_guard = match ServiceRestoreGuard::acquire(
-            service_backend,
-            &def.requires_service_stop,
-            options.dry_run,
-        ) {
-            Ok(g) => Some(g),
-            Err(e) => {
-                steps.push(CleanupExecutionStep {
+        } else if def.special_kind.as_deref() == Some("recycle_bin") {
+            match empty_recycle_bin(options.dry_run) {
+                Ok((bytes, items)) => CleanupExecutionStep {
+                    target_id: id.clone(),
+                    dry_run: options.dry_run,
+                    success: true,
+                    bytes_freed: bytes,
+                    files_deleted: items as usize,
+                    skipped_locked: 0,
+                    skipped_recent: 0,
+                    scheduled_reboot: 0,
+                    detail: format!("{}Recycle Bin ({} items)", prefix, items),
+                },
+                Err(e) => CleanupExecutionStep {
                     target_id: id.clone(),
                     dry_run: options.dry_run,
                     success: false,
@@ -678,144 +664,163 @@ where
                     skipped_recent: 0,
                     scheduled_reboot: 0,
                     detail: e,
-                });
-                continue;
+                },
             }
-        };
-
-        let mut agg = CleanDirStats::default();
-        let mut skipped_running = Vec::new();
-        match def.special_kind.as_deref() {
-            Some("thumbnail_cache") => {
-                for p in dedup_paths(def.paths.iter().map(|r| expand_env_path(r)).collect()) {
-                    if let Ok(st) = clean_directory_contents(
-                        &p,
-                        def.min_age_hours,
-                        Some(&thumbnail_filter),
-                        options.dry_run,
-                        options.schedule_locked_on_reboot,
-                    ) {
-                        accumulate_stats(&mut agg, &st);
-                    }
-                }
-            }
-            Some("browsers_multi") => {
-                for (browser_label, p) in browser_cache_paths() {
-                    if running_browsers.iter().any(|b| b == &browser_label) {
-                        if !skipped_running.contains(&browser_label) {
-                            skipped_running.push(browser_label);
-                        }
-                        continue;
-                    }
-                    if let Ok(st) = clean_directory_contents(
-                        &p,
-                        0,
-                        None,
-                        options.dry_run,
-                        options.schedule_locked_on_reboot,
-                    ) {
-                        accumulate_stats(&mut agg, &st);
-                    }
-                }
-            }
-            Some("heavy_apps") => {
-                for (app_label, p) in heavy_app_cache_paths() {
-                    if running_heavy_apps.iter().any(|a| a == app_label) {
-                        if !skipped_running.iter().any(|s| s == app_label) {
-                            skipped_running.push(app_label.to_string());
-                        }
-                        continue;
-                    }
-                    if let Ok(st) = clean_directory_contents(
-                        &p,
-                        0,
-                        None,
-                        options.dry_run,
-                        options.schedule_locked_on_reboot,
-                    ) {
-                        accumulate_stats(&mut agg, &st);
-                    }
-                }
-            }
-            Some("dev_caches") => {
-                for p in dedup_paths(dev_cache_paths()) {
-                    if let Ok(st) = clean_directory_contents(
-                        &p,
-                        0,
-                        None,
-                        options.dry_run,
-                        options.schedule_locked_on_reboot,
-                    ) {
-                        accumulate_stats(&mut agg, &st);
-                    }
-                }
-            }
-            Some("shader_cache") => {
-                for (_, p) in hardware_shader_paths(system) {
-                    if let Ok(st) = clean_directory_contents(
-                        &p,
-                        0,
-                        None,
-                        options.dry_run,
-                        options.schedule_locked_on_reboot,
-                    ) {
-                        accumulate_stats(&mut agg, &st);
-                    }
-                }
-            }
-            _ => {
-                for p in dedup_paths(def.paths.iter().map(|r| expand_env_path(r)).collect()) {
-                    match clean_directory_contents(
-                        &p,
-                        def.min_age_hours,
-                        None,
-                        options.dry_run,
-                        options.schedule_locked_on_reboot,
-                    ) {
+        } else {
+            // Acquire RAII ServiceRestoreGuard if required
+            match ServiceRestoreGuard::acquire(
+                service_backend,
+                &def.requires_service_stop,
+                options.dry_run,
+            ) {
+                Err(e) => CleanupExecutionStep {
+                    target_id: id.clone(),
+                    dry_run: options.dry_run,
+                    success: false,
+                    bytes_freed: 0,
+                    files_deleted: 0,
+                    skipped_locked: 0,
+                    skipped_recent: 0,
+                    scheduled_reboot: 0,
+                    detail: e,
+                },
+                Ok(_svc_guard) => {
+                    let mut agg = CleanDirStats::default();
+                    let mut skipped_running = Vec::new();
+                    let mut record_clean = |res: Result<CleanDirStats, crate::guardrails::ProtectedPathError>| match res {
                         Ok(st) => accumulate_stats(&mut agg, &st),
                         Err(e) => {
                             agg.errors += 1;
                             tracing::warn!("ProtectedPath blocked during cleanup '{}': {}", id, e);
                         }
+                    };
+                    match def.special_kind.as_deref() {
+                        Some("thumbnail_cache") => {
+                            for p in dedup_paths(def.paths.iter().map(|r| expand_env_path(r)).collect()) {
+                                record_clean(clean_directory_contents(
+                                    &p,
+                                    def.min_age_hours,
+                                    Some(&thumbnail_filter),
+                                    options.dry_run,
+                                    options.schedule_locked_on_reboot,
+                                ));
+                            }
+                        }
+                        Some("browsers_multi") => {
+                            for (browser_label, p) in browser_cache_paths() {
+                                if running_browsers.iter().any(|b| b == &browser_label) {
+                                    if !skipped_running.contains(&browser_label) {
+                                        skipped_running.push(browser_label);
+                                    }
+                                    continue;
+                                }
+                                record_clean(clean_directory_contents(
+                                    &p,
+                                    0,
+                                    None,
+                                    options.dry_run,
+                                    options.schedule_locked_on_reboot,
+                                ));
+                            }
+                        }
+                        Some("heavy_apps") => {
+                            for (app_label, p) in heavy_app_cache_paths() {
+                                if running_heavy_apps.iter().any(|a| a == app_label) {
+                                    if !skipped_running.iter().any(|s| s == app_label) {
+                                        skipped_running.push(app_label.to_string());
+                                    }
+                                    continue;
+                                }
+                                record_clean(clean_directory_contents(
+                                    &p,
+                                    0,
+                                    None,
+                                    options.dry_run,
+                                    options.schedule_locked_on_reboot,
+                                ));
+                            }
+                        }
+                        Some("dev_caches") => {
+                            for p in dedup_paths(dev_cache_paths()) {
+                                record_clean(clean_directory_contents(
+                                    &p,
+                                    0,
+                                    None,
+                                    options.dry_run,
+                                    options.schedule_locked_on_reboot,
+                                ));
+                            }
+                        }
+                        Some("shader_cache") => {
+                            for (_, p) in hardware_shader_paths(system) {
+                                record_clean(clean_directory_contents(
+                                    &p,
+                                    0,
+                                    None,
+                                    options.dry_run,
+                                    options.schedule_locked_on_reboot,
+                                ));
+                            }
+                        }
+                        _ => {
+                            for p in dedup_paths(def.paths.iter().map(|r| expand_env_path(r)).collect()) {
+                                record_clean(clean_directory_contents(
+                                    &p,
+                                    def.min_age_hours,
+                                    None,
+                                    options.dry_run,
+                                    options.schedule_locked_on_reboot,
+                                ));
+                            }
+                        }
+                    }
+
+                    let skip_label = if def.special_kind.as_deref() == Some("heavy_apps") {
+                        "Running heavy apps skipped"
+                    } else {
+                        "Running browsers skipped"
+                    };
+                    let extra_skip = if skipped_running.is_empty() {
+                        String::new()
+                    } else {
+                        format!(" | {}: {}", skip_label, skipped_running.join(", "))
+                    };
+                    let step_ok = agg.errors == 0;
+                    let step_detail = format!(
+                        "{}{} files ({:.2} MB), {} locked, {} recent, {} reboot-queued{}",
+                        prefix,
+                        agg.files_deleted,
+                        agg.bytes_freed as f64 / (1024.0 * 1024.0),
+                        agg.skipped_locked,
+                        agg.skipped_recent,
+                        agg.scheduled_reboot,
+                        extra_skip
+                    );
+                    CleanupExecutionStep {
+                        target_id: id.clone(),
+                        dry_run: options.dry_run,
+                        success: step_ok,
+                        bytes_freed: agg.bytes_freed,
+                        files_deleted: agg.files_deleted,
+                        skipped_locked: agg.skipped_locked,
+                        skipped_recent: agg.skipped_recent,
+                        scheduled_reboot: agg.scheduled_reboot,
+                        detail: step_detail,
                     }
                 }
             }
-        }
-
-        let extra_skip = if skipped_running.is_empty() {
-            String::new()
-        } else {
-            format!(" | Running browsers skipped: {}", skipped_running.join(", "))
         };
-        let step_ok = agg.errors == 0;
-        let step_detail = format!(
-            "{}{} files ({:.2} MB), {} locked, {} recent, {} reboot-queued{}",
-            prefix,
-            agg.files_deleted,
-            agg.bytes_freed as f64 / (1024.0 * 1024.0),
-            agg.skipped_locked,
-            agg.skipped_recent,
-            agg.scheduled_reboot,
-            extra_skip
-        );
-        steps.push(CleanupExecutionStep {
-            target_id: id.clone(),
-            dry_run: options.dry_run,
-            success: step_ok,
-            bytes_freed: agg.bytes_freed,
-            files_deleted: agg.files_deleted,
-            skipped_locked: agg.skipped_locked,
-            skipped_recent: agg.skipped_recent,
-            scheduled_reboot: agg.scheduled_reboot,
-            detail: step_detail.clone(),
-        });
+
+        let done_ok = step.success;
+        let done_detail = step.detail.clone();
+        steps.push(step);
         on_progress(CleanupProgress {
             index,
             total,
             target_id: id.clone(),
             phase: "done".into(),
-            success: Some(step_ok),
-            detail: step_detail,
+            success: Some(done_ok),
+            detail: done_detail,
             dry_run: options.dry_run,
         });
     }

@@ -1,7 +1,22 @@
-use std::os::windows::process::CommandExt;
-use std::process::Command;
+use windows::core::HSTRING;
+use windows::Win32::Foundation::{ERROR_SERVICE_ALREADY_RUNNING, ERROR_SERVICE_NOT_ACTIVE};
+use windows::Win32::System::Services::{
+    CloseServiceHandle, ControlService, OpenSCManagerW, OpenServiceW, QueryServiceStatus,
+    StartServiceW, SC_HANDLE, SC_MANAGER_CONNECT, SERVICE_CONTROL_STOP, SERVICE_QUERY_STATUS,
+    SERVICE_RUNNING, SERVICE_START, SERVICE_STATUS, SERVICE_STOP, SERVICE_STOPPED,
+};
 
-const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+struct SafeScHandle(SC_HANDLE);
+
+impl Drop for SafeScHandle {
+    fn drop(&mut self) {
+        if !self.0.is_invalid() {
+            unsafe {
+                let _ = CloseServiceHandle(self.0);
+            }
+        }
+    }
+}
 
 pub trait ServiceControlBackend: Send + Sync {
     fn is_running(&self, service_name: &str) -> Result<bool, String>;
@@ -11,59 +26,71 @@ pub trait ServiceControlBackend: Send + Sync {
 
 pub struct WindowsServiceControlBackend;
 
+impl WindowsServiceControlBackend {
+    fn open_service(service_name: &str, access: u32) -> Result<(SafeScHandle, SafeScHandle), String> {
+        unsafe {
+            let scm = SafeScHandle(
+                OpenSCManagerW(None, None, SC_MANAGER_CONNECT)
+                    .map_err(|e| format!("OpenSCManagerW failed: {}", e))?,
+            );
+            let name_w = HSTRING::from(service_name);
+            let svc = SafeScHandle(
+                OpenServiceW(scm.0, &name_w, access)
+                    .map_err(|e| format!("OpenServiceW({}) failed: {}", service_name, e))?,
+            );
+            Ok((scm, svc))
+        }
+    }
+}
+
 impl ServiceControlBackend for WindowsServiceControlBackend {
     fn is_running(&self, service_name: &str) -> Result<bool, String> {
-        let out = Command::new("sc.exe")
-            .args(["query", service_name])
-            .creation_flags(CREATE_NO_WINDOW)
-            .output()
-            .map_err(|e| e.to_string())?;
-        let text = String::from_utf8_lossy(&out.stdout).to_ascii_uppercase();
-        Ok(text.contains("RUNNING") || text.contains(": 4 "))
+        let (_scm, svc) = Self::open_service(service_name, SERVICE_QUERY_STATUS)?;
+        let mut status = SERVICE_STATUS::default();
+        unsafe {
+            QueryServiceStatus(svc.0, &mut status)
+                .map_err(|e| format!("QueryServiceStatus({}) failed: {}", service_name, e))?;
+        }
+        Ok(status.dwCurrentState == SERVICE_RUNNING)
     }
 
     fn stop(&self, service_name: &str) -> Result<(), String> {
-        let out = Command::new("sc.exe")
-            .args(["stop", service_name])
-            .creation_flags(CREATE_NO_WINDOW)
-            .output()
-            .map_err(|e| e.to_string())?;
-        if !out.status.success() {
-            let msg = format!(
-                "{} {}",
-                String::from_utf8_lossy(&out.stdout).trim(),
-                String::from_utf8_lossy(&out.stderr).trim()
-            );
-            // 1062 = service not started, treat cleanly
-            if !msg.contains("1062") {
-                return Err(format!("sc stop {} failed: {}", service_name, msg));
+        let (_scm, svc) = Self::open_service(service_name, SERVICE_STOP | SERVICE_QUERY_STATUS)?;
+        let mut status = SERVICE_STATUS::default();
+        let res = unsafe { ControlService(svc.0, SERVICE_CONTROL_STOP, &mut status) };
+        if let Err(err) = res {
+            if err.code() == ERROR_SERVICE_NOT_ACTIVE.to_hresult() {
+                return Ok(());
             }
+            return Err(format!("ControlService STOP({}) failed: {}", service_name, err));
         }
-        for _ in 0..12 {
-            if !self.is_running(service_name).unwrap_or(false) {
-                break;
+
+        // Wait explicitly for SERVICE_STOPPED (never exit early on STOP_PENDING)
+        for _ in 0..67 {
+            let mut cur = SERVICE_STATUS::default();
+            unsafe {
+                QueryServiceStatus(svc.0, &mut cur)
+                    .map_err(|e| format!("QueryServiceStatus({}) failed: {}", service_name, e))?;
+            }
+            if cur.dwCurrentState == SERVICE_STOPPED {
+                return Ok(());
             }
             std::thread::sleep(std::time::Duration::from_millis(150));
         }
-        Ok(())
+        Err(format!(
+            "Timed out waiting for service '{}' to reach SERVICE_STOPPED",
+            service_name
+        ))
     }
 
     fn start(&self, service_name: &str) -> Result<(), String> {
-        let out = Command::new("sc.exe")
-            .args(["start", service_name])
-            .creation_flags(CREATE_NO_WINDOW)
-            .output()
-            .map_err(|e| e.to_string())?;
-        if !out.status.success() {
-            let msg = format!(
-                "{} {}",
-                String::from_utf8_lossy(&out.stdout).trim(),
-                String::from_utf8_lossy(&out.stderr).trim()
-            );
-            // 1056 = instance already running
-            if !msg.contains("1056") {
-                return Err(format!("sc start {} failed: {}", service_name, msg));
+        let (_scm, svc) = Self::open_service(service_name, SERVICE_START)?;
+        let res = unsafe { StartServiceW(svc.0, None) };
+        if let Err(err) = res {
+            if err.code() == ERROR_SERVICE_ALREADY_RUNNING.to_hresult() {
+                return Ok(());
             }
+            return Err(format!("StartServiceW({}) failed: {}", service_name, err));
         }
         Ok(())
     }
@@ -78,19 +105,19 @@ pub struct ServiceRestoreGuard<'a, B: ServiceControlBackend + ?Sized> {
 
 impl<'a, B: ServiceControlBackend + ?Sized> ServiceRestoreGuard<'a, B> {
     pub fn acquire(backend: &'a B, service_names: &[String], dry_run: bool) -> Result<Self, String> {
-        let mut stopped = Vec::new();
+        let mut guard = Self {
+            backend,
+            stopped_services: Vec::new(),
+        };
         if !dry_run {
             for svc in service_names {
                 if backend.is_running(svc).unwrap_or(false) {
                     backend.stop(svc)?;
-                    stopped.push(svc.clone());
+                    guard.stopped_services.push(svc.clone());
                 }
             }
         }
-        Ok(Self {
-            backend,
-            stopped_services: stopped,
-        })
+        Ok(guard)
     }
 
     pub fn stopped_services(&self) -> &[String] {

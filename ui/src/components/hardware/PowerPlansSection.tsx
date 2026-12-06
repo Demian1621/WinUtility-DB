@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { AlertTriangle, ChevronDown, Info, Loader2, RotateCcw, Trash2, X, Zap } from "lucide-react";
 import type { AutoSwitchConfig, EnrichedPowerPlan, PowerEngineStatus } from "../../types/winutility";
@@ -55,6 +55,15 @@ export function PowerPlansSection({
 }: PowerPlansSectionProps) {
   const [inspectedPlan, setInspectedPlan] = useState<EnrichedPowerPlan | null>(null);
   const [autoSwitchOpen, setAutoSwitchOpen] = useState(false);
+
+  useEffect(() => {
+    if (!inspectedPlan) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setInspectedPlan(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [inspectedPlan]);
 
   return (
     <>
@@ -306,6 +315,8 @@ export function PowerPlansSection({
               className="fixed inset-0 z-40 bg-black/50"
             />
             <motion.aside
+              role="dialog"
+              aria-modal="true"
               initial={{ x: "100%" }}
               animate={{ x: 0 }}
               exit={{ x: "100%" }}
@@ -336,7 +347,7 @@ export function PowerPlansSection({
                   {tr(dict, "power_ui.drawer_calibration")}
                 </div>
                 <div>{(inspectedPlan.i18n[lang] ?? inspectedPlan.i18n["en"])?.calibration}</div>
-                <div className="font-mono-tech text-[11px]" style={{ color: "var(--text-secondary)" }}>
+                <div className="font-mono-tech text-[11px] select-text" style={{ color: "var(--text-secondary)" }}>
                   Base GUID: {inspectedPlan.resolved_base_guid}
                 </div>
                 <div className="font-mono-tech text-[11px]" style={{ color: "var(--text-secondary)" }}>

@@ -41,10 +41,17 @@ pub fn wal_path(backup_dir: &Path) -> PathBuf {
     backup_dir.join(WAL_FILENAME)
 }
 
-pub fn begin_wal(backup_dir: &Path, journal: &WalJournal) -> Result<(), SnapshotError> {
+fn write_wal_journal(backup_dir: &Path, journal: &WalJournal) -> Result<(), SnapshotError> {
     let raw = serde_json::to_string_pretty(journal)?;
     atomic_write_string(&wal_path(backup_dir), &raw)?;
     Ok(())
+}
+
+pub fn begin_wal(backup_dir: &Path, journal: &WalJournal) -> Result<(), SnapshotError> {
+    if wal_path(backup_dir).exists() {
+        return Err(SnapshotError::PendingWalExists);
+    }
+    write_wal_journal(backup_dir, journal)
 }
 
 pub fn mark_in_flight(
@@ -53,9 +60,7 @@ pub fn mark_in_flight(
     idx: usize,
 ) -> Result<(), SnapshotError> {
     journal.in_flight_index = Some(idx);
-    let raw = serde_json::to_string_pretty(journal)?;
-    atomic_write_string(&wal_path(backup_dir), &raw)?;
-    Ok(())
+    write_wal_journal(backup_dir, journal)
 }
 
 pub fn clear_in_flight(
@@ -63,17 +68,13 @@ pub fn clear_in_flight(
     journal: &mut WalJournal,
 ) -> Result<(), SnapshotError> {
     journal.in_flight_index = None;
-    let raw = serde_json::to_string_pretty(journal)?;
-    atomic_write_string(&wal_path(backup_dir), &raw)?;
-    Ok(())
+    write_wal_journal(backup_dir, journal)
 }
 
 pub fn advance_wal(backup_dir: &Path, journal: &mut WalJournal) -> Result<(), SnapshotError> {
     journal.in_flight_index = None;
     journal.applied_count = journal.applied_count.saturating_add(1);
-    let raw = serde_json::to_string_pretty(journal)?;
-    atomic_write_string(&wal_path(backup_dir), &raw)?;
-    Ok(())
+    write_wal_journal(backup_dir, journal)
 }
 
 pub fn commit_wal(backup_dir: &Path) -> Result<(), SnapshotError> {
@@ -234,11 +235,13 @@ pub fn recover_pending_wal(
     }
 
     let raw = std::fs::read_to_string(&path).map_err(SnapshotError::Io)?;
-    let journal: WalJournal = serde_json::from_str(&raw).map_err(SnapshotError::Json)?;
+    let mut journal: WalJournal = serde_json::from_str(&raw).map_err(SnapshotError::Json)?;
     let limit = effective_applied_limit(&journal);
 
     let mut logs = Vec::new();
     let mut restored_entries = 0usize;
+    let mut failed_entries: Vec<SnapshotEntry> = Vec::new();
+    let mut first_err: Option<ExecutionError> = None;
 
     for entry in journal.planned_entries[..limit].iter().rev() {
         match entry {
@@ -250,26 +253,45 @@ pub fn recover_pending_wal(
                 previous_value,
                 ..
             } => {
-                match previous_value {
-                    Some(prev) => reg.write_value(*hive, reg_path, value_name, prev)?,
-                    None => reg.delete_value(*hive, reg_path, value_name)?,
+                let res = match previous_value {
+                    Some(prev) => reg.write_value(*hive, reg_path, value_name, prev),
+                    None => reg.delete_value(*hive, reg_path, value_name),
+                };
+                match res {
+                    Ok(()) => {
+                        logs.push(ExecutionStepLog {
+                            tweak_id: tweak_id.clone(),
+                            action_summary: match previous_value {
+                                Some(prev) => format!(
+                                    "[WAL RECOVERY] RESTORE {:?}\\{}\\{} -> {:?}",
+                                    hive, reg_path, value_name, prev
+                                ),
+                                None => format!(
+                                    "[WAL RECOVERY] DELETE CREATED {:?}\\{}\\{}",
+                                    hive, reg_path, value_name
+                                ),
+                            },
+                            success: true,
+                            dry_run: false,
+                        });
+                        restored_entries += 1;
+                    }
+                    Err(e) => {
+                        logs.push(ExecutionStepLog {
+                            tweak_id: tweak_id.clone(),
+                            action_summary: format!(
+                                "[WAL RECOVERY FAILED] {:?}\\{}\\{}: {}",
+                                hive, reg_path, value_name, e
+                            ),
+                            success: false,
+                            dry_run: false,
+                        });
+                        if first_err.is_none() {
+                            first_err = Some(ExecutionError::Backend(e));
+                        }
+                        failed_entries.push(entry.clone());
+                    }
                 }
-                logs.push(ExecutionStepLog {
-                    tweak_id: tweak_id.clone(),
-                    action_summary: match previous_value {
-                        Some(prev) => format!(
-                            "[WAL RECOVERY] RESTORE {:?}\\{}\\{} -> {:?}",
-                            hive, reg_path, value_name, prev
-                        ),
-                        None => format!(
-                            "[WAL RECOVERY] DELETE CREATED {:?}\\{}\\{}",
-                            hive, reg_path, value_name
-                        ),
-                    },
-                    success: true,
-                    dry_run: false,
-                });
-                restored_entries += 1;
             }
             SnapshotEntry::Service {
                 tweak_id,
@@ -278,27 +300,58 @@ pub fn recover_pending_wal(
                 ..
             } => {
                 if let Some(prev) = previous_startup {
-                    svc.set_startup(service_name, *prev)?;
-                    logs.push(ExecutionStepLog {
-                        tweak_id: tweak_id.clone(),
-                        action_summary: format!(
-                            "[WAL RECOVERY] RESTORE SERVICE {} -> {:?}",
-                            service_name, prev
-                        ),
-                        success: true,
-                        dry_run: false,
-                    });
-                    restored_entries += 1;
+                    match svc.set_startup(service_name, *prev) {
+                        Ok(()) => {
+                            logs.push(ExecutionStepLog {
+                                tweak_id: tweak_id.clone(),
+                                action_summary: format!(
+                                    "[WAL RECOVERY] RESTORE SERVICE {} -> {:?}",
+                                    service_name, prev
+                                ),
+                                success: true,
+                                dry_run: false,
+                            });
+                            restored_entries += 1;
+                        }
+                        Err(e) => {
+                            logs.push(ExecutionStepLog {
+                                tweak_id: tweak_id.clone(),
+                                action_summary: format!(
+                                    "[WAL RECOVERY FAILED] SERVICE {}: {}",
+                                    service_name, e
+                                ),
+                                success: false,
+                                dry_run: false,
+                            });
+                            if first_err.is_none() {
+                                first_err = Some(ExecutionError::Backend(e));
+                            }
+                            failed_entries.push(entry.clone());
+                        }
+                    }
                 }
             }
         }
     }
 
-    let _ = find_and_update_snapshot(backup_dir, &journal.session_id, |s| {
-        s.status = SnapshotStatus::Reverted;
-    });
-
-    commit_wal(backup_dir)?;
+    if failed_entries.is_empty() {
+        let _ = find_and_update_snapshot(backup_dir, &journal.session_id, |s| {
+            s.status = SnapshotStatus::Reverted;
+        });
+        commit_wal(backup_dir)?;
+    } else if restored_entries == 0 {
+        if let Some(err) = first_err {
+            return Err(err);
+        }
+    } else {
+        // Keep only the entries that failed recovery in original forward order so a subsequent
+        // elevated retry can finish reverting them without touching already-restored ones.
+        failed_entries.reverse();
+        journal.planned_entries = failed_entries;
+        journal.applied_count = journal.planned_entries.len();
+        journal.in_flight_index = None;
+        write_wal_journal(backup_dir, &journal).map_err(ExecutionError::Snapshot)?;
+    }
 
     Ok(Some(WalRecoveryResult {
         session_id: journal.session_id,

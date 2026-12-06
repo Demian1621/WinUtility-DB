@@ -91,6 +91,56 @@ fn normalize_for_match(p: &Path) -> String {
     stripped.trim_end_matches('\\').to_ascii_lowercase()
 }
 
+pub fn strip_verbatim_prefix(path: &Path) -> PathBuf {
+    let raw = path.to_string_lossy();
+    if let Some(rest) = raw.strip_prefix(r"\\?\UNC\") {
+        PathBuf::from(format!(r"\\{}", rest))
+    } else if let Some(rest) = raw.strip_prefix(r"\\?\") {
+        PathBuf::from(rest)
+    } else {
+        path.to_path_buf()
+    }
+}
+
+struct DynamicEnvRoots {
+    sys_root: Option<String>,
+    program_files: Option<String>,
+    program_files_x86: Option<String>,
+    program_data: Option<String>,
+    exact_user_containers: Vec<String>,
+}
+
+fn known_env_roots() -> &'static DynamicEnvRoots {
+    static ENV_ROOTS: std::sync::OnceLock<DynamicEnvRoots> = std::sync::OnceLock::new();
+    ENV_ROOTS.get_or_init(|| {
+        let norm_env = |var: &str| -> Option<String> {
+            std::env::var(var)
+                .ok()
+                .map(|v| normalize_for_match(Path::new(&v)))
+                .filter(|v| !v.is_empty())
+        };
+
+        let mut exact_user_containers = Vec::new();
+        for var in ["USERPROFILE", "LOCALAPPDATA", "APPDATA"] {
+            if let Some(p) = norm_env(var) {
+                exact_user_containers.push(p);
+            }
+        }
+        if let Some(up) = norm_env("USERPROFILE") {
+            exact_user_containers.push(format!(r"{}\appdata", up));
+            exact_user_containers.push(format!(r"{}\appdata\locallow", up));
+        }
+
+        DynamicEnvRoots {
+            sys_root: norm_env("SystemRoot").or_else(|| norm_env("WINDIR")),
+            program_files: norm_env("ProgramFiles"),
+            program_files_x86: norm_env("ProgramFiles(x86)"),
+            program_data: norm_env("ProgramData"),
+            exact_user_containers,
+        }
+    })
+}
+
 fn known_sacred_roots() -> &'static [String] {
     static SACRED_ROOTS: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
     SACRED_ROOTS.get_or_init(|| {
@@ -148,48 +198,115 @@ fn check_normalized(norm: &str, original_display: &str) -> Result<(), ProtectedP
         return Err(ProtectedPathError::SacredPath(original_display.to_string()));
     }
 
-    if path_is_within(trimmed, r"c:\windows\prefetch") || trimmed.ends_with(r"\windows\prefetch") {
+    // Drive-agnostic suffix from the first backslash (e.g. `\windows\system32`)
+    let rel = &trimmed[2..];
+    let env_roots = known_env_roots();
+
+    let is_steam_htmlcache = path_is_within(rel, r"\program files (x86)\steam\config\htmlcache")
+        || env_roots.program_files_x86.as_deref().is_some_and(|pf86| {
+            path_is_within(trimmed, &format!(r"{}\steam\config\htmlcache", pf86))
+        });
+
+    if path_is_within(rel, r"\windows\prefetch")
+        || trimmed.ends_with(r"\windows\prefetch")
+        || env_roots
+            .sys_root
+            .as_deref()
+            .is_some_and(|sr| path_is_within(trimmed, &format!(r"{}\prefetch", sr)))
+    {
         return Err(ProtectedPathError::ForbiddenMyth(original_display.to_string()));
     }
 
-    if trimmed.contains(r"\windows\system32\driverstore") || trimmed.ends_with(r"\driverstore") {
+    if path_is_within(rel, r"\windows\system32\driverstore")
+        || trimmed.contains(r"\windows\system32\driverstore")
+        || trimmed.ends_with(r"\driverstore")
+        || env_roots
+            .sys_root
+            .as_deref()
+            .is_some_and(|sr| path_is_within(trimmed, &format!(r"{}\system32\driverstore", sr)))
+    {
         return Err(ProtectedPathError::ForbiddenMyth(original_display.to_string()));
     }
 
-    if path_is_within(trimmed, r"c:\windows\system32")
-        || path_is_within(trimmed, r"c:\windows\syswow64")
-        || path_is_within(trimmed, r"c:\windows\winsxs")
-        || path_is_within(trimmed, r"c:\program files")
-        || path_is_within(trimmed, r"c:\program files (x86)")
-        || path_is_within(trimmed, r"c:\programdata\winutilitydb")
-        || path_is_within(trimmed, r"c:\programdata\aegiswin")
-        || path_is_within(trimmed, r"c:\programdata\winforge")
+    let in_dynamic_sys = env_roots.sys_root.as_deref().is_some_and(|sr| {
+        path_is_within(trimmed, &format!(r"{}\system32", sr))
+            || path_is_within(trimmed, &format!(r"{}\syswow64", sr))
+            || path_is_within(trimmed, &format!(r"{}\winsxs", sr))
+            || trimmed == sr
+    });
+    let in_dynamic_pf = env_roots
+        .program_files
+        .as_deref()
+        .is_some_and(|pf| path_is_within(trimmed, pf));
+    let in_dynamic_pf86 = env_roots
+        .program_files_x86
+        .as_deref()
+        .is_some_and(|pf86| path_is_within(trimmed, pf86) && !is_steam_htmlcache);
+    let in_dynamic_pd = env_roots.program_data.as_deref().is_some_and(|pd| {
+        trimmed == pd
+            || path_is_within(trimmed, &format!(r"{}\winutilitydb", pd))
+            || path_is_within(trimmed, &format!(r"{}\aegiswin", pd))
+            || path_is_within(trimmed, &format!(r"{}\winforge", pd))
+    });
+
+    if path_is_within(rel, r"\windows\system32")
+        || path_is_within(rel, r"\windows\syswow64")
+        || path_is_within(rel, r"\windows\winsxs")
+        || path_is_within(rel, r"\program files")
+        || (path_is_within(rel, r"\program files (x86)") && !is_steam_htmlcache)
+        || path_is_within(rel, r"\programdata\winutilitydb")
+        || path_is_within(rel, r"\programdata\aegiswin")
+        || path_is_within(rel, r"\programdata\winforge")
+        || in_dynamic_sys
+        || in_dynamic_pf
+        || in_dynamic_pf86
+        || in_dynamic_pd
     {
         return Err(ProtectedPathError::SacredPath(original_display.to_string()));
     }
 
-    // Reject critical top-level OS roots themselves (must target specific cache subfolders)
-    if matches!(
-        trimmed,
-        r"c:\windows" | r"c:\users" | r"c:\programdata"
-    ) {
+    // Reject critical top-level OS roots & user container roots themselves
+    if matches!(rel, r"\windows" | r"\users" | r"\programdata")
+        || env_roots
+            .exact_user_containers
+            .iter()
+            .any(|c| c == trimmed || path_is_within(c, trimmed))
+    {
         return Err(ProtectedPathError::SacredPath(original_display.to_string()));
     }
 
-    // Check against known OS sacred directories
+    // Reject if inside OR an ancestor of known OS sacred user directories
     for sacred in known_sacred_roots() {
-        if !sacred.is_empty() && path_is_within(trimmed, sacred) {
+        if !sacred.is_empty() && (path_is_within(trimmed, sacred) || path_is_within(sacred, trimmed)) {
             return Err(ProtectedPathError::SacredPath(original_display.to_string()));
         }
     }
 
-    // Check path segments against sacred folder names (catches non-existent or arbitrary drive paths)
     let segments: Vec<&str> = trimmed.split('\\').filter(|s| !s.is_empty()).collect();
-    for (idx, seg) in segments.iter().enumerate() {
-        // Ignore the root/username itself; match sacred folder segments
-        if idx > 0 && SACRED_FOLDER_NAMES.contains(seg) {
+
+    // Reject `X:\Users\<user>`, `X:\Users\<user>\AppData`, and `X:\Users\<user>\AppData\{Local,Roaming,LocalLow}`
+    if segments.len() >= 3 && segments[1] == "users" {
+        if segments.len() == 3 {
             return Err(ProtectedPathError::SacredPath(original_display.to_string()));
         }
+        if segments.len() == 4 && segments[3] == "appdata" {
+            return Err(ProtectedPathError::SacredPath(original_display.to_string()));
+        }
+        if segments.len() == 5
+            && segments[3] == "appdata"
+            && matches!(segments[4], "local" | "roaming" | "locallow")
+        {
+            return Err(ProtectedPathError::SacredPath(original_display.to_string()));
+        }
+        // Check sacred user folder only at `X:\Users\<user>\<sacred>`, never on the username itself (`segments[2]`)
+        // or unrelated cache subfolders nested inside `%TEMP%`.
+        if SACRED_FOLDER_NAMES.contains(&segments[3]) {
+            return Err(ProtectedPathError::SacredPath(original_display.to_string()));
+        }
+    }
+
+    if segments.contains(&".ssh") {
+        return Err(ProtectedPathError::SacredPath(original_display.to_string()));
     }
 
     if let Some(last) = segments.last() {
@@ -203,6 +320,15 @@ fn check_normalized(norm: &str, original_display: &str) -> Result<(), ProtectedP
     Ok(())
 }
 
+fn has_parent_traversal(path: &Path, raw_str: &str) -> bool {
+    if path.components().any(|c| matches!(c, Component::ParentDir)) {
+        return true;
+    }
+    raw_str
+        .split(['\\', '/'])
+        .any(|seg| seg.trim() == "..")
+}
+
 /// Validates a path before any scan cleanup or deletion:
 /// rejects `..` traversal, control/NUL chars, relative paths, symlinks/junctions (reparse points),
 /// sacred user dirs, System32/DriverStore/Prefetch/WinSxS, and sensitive browser session files.
@@ -211,13 +337,8 @@ pub fn validate_cleanup_path(path: &Path) -> Result<PathBuf, ProtectedPathError>
     if raw_str.trim().is_empty() || raw_str.chars().any(|c| c == '\0' || c.is_control()) {
         return Err(ProtectedPathError::SacredPath(raw_str.to_string()));
     }
-    if raw_str.contains("..") {
+    if has_parent_traversal(path, &raw_str) {
         return Err(ProtectedPathError::Traversal(raw_str.to_string()));
-    }
-    for comp in path.components() {
-        if matches!(comp, Component::ParentDir) {
-            return Err(ProtectedPathError::Traversal(raw_str.to_string()));
-        }
     }
 
     if is_reparse_point(path) {
@@ -228,14 +349,14 @@ pub fn validate_cleanup_path(path: &Path) -> Result<PathBuf, ProtectedPathError>
     check_normalized(&raw_norm, &raw_str)?;
 
     if path.exists() {
-        if let Ok(canon) = std::fs::canonicalize(path) {
-            if is_reparse_point(&canon) {
-                return Err(ProtectedPathError::ReparsePoint(canon.display().to_string()));
-            }
-            let canon_norm = normalize_for_match(&canon);
-            check_normalized(&canon_norm, &canon.display().to_string())?;
-            return Ok(canon);
+        let canon = std::fs::canonicalize(path)
+            .map_err(|_| ProtectedPathError::SacredPath(raw_str.to_string()))?;
+        if is_reparse_point(&canon) {
+            return Err(ProtectedPathError::ReparsePoint(canon.display().to_string()));
         }
+        let canon_norm = normalize_for_match(&canon);
+        check_normalized(&canon_norm, &canon.display().to_string())?;
+        return Ok(canon);
     }
 
     Ok(path.to_path_buf())
@@ -247,13 +368,8 @@ pub fn check_child_path_fast(path: &Path) -> Result<(), ProtectedPathError> {
     if raw_str.trim().is_empty() || raw_str.chars().any(|c| c == '\0' || c.is_control()) {
         return Err(ProtectedPathError::SacredPath(raw_str.to_string()));
     }
-    if raw_str.contains("..") {
+    if has_parent_traversal(path, &raw_str) {
         return Err(ProtectedPathError::Traversal(raw_str.to_string()));
-    }
-    for comp in path.components() {
-        if matches!(comp, Component::ParentDir) {
-            return Err(ProtectedPathError::Traversal(raw_str.to_string()));
-        }
     }
     let norm = normalize_for_match(path);
     check_normalized(&norm, &raw_str)

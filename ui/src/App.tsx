@@ -1,10 +1,11 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AnimatePresence, motion } from "motion/react";
+import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import { listen } from "@tauri-apps/api/event";
 import { AlertTriangle, ShieldAlert } from "lucide-react";
 import type {
   ActiveTaskInfo,
   BootstrapPayload,
+  DockBackupMode,
   EvaluatedTweak,
   ExecutionStepLog,
   NavSection,
@@ -91,11 +92,28 @@ export function App() {
     total: number;
     currentLabel: string;
   } | null>(null);
-  const [dockBackupCreated, setDockBackupCreated] = useState(true);
+  const [dockBackupMode, setDockBackupMode] = useState<DockBackupMode>("direct");
+  const [dockDryRun, setDockDryRun] = useState(true);
   const [dockLastSnapshotId, setDockLastSnapshotId] = useState<string | null>(null);
   const [dockLogs, setDockLogs] = useState<ExecutionStepLog[]>([]);
+  const [mountedSections, setMountedSections] = useState<Set<NavSection>>(
+    () => new Set<NavSection>(["dashboard"])
+  );
   const dockRunningRef = useRef(false);
   dockRunningRef.current = dockRunning;
+  const dryRunRef = useRef(dryRun);
+  dryRunRef.current = dryRun;
+  const activeTaskIdRef = useRef<string | null>(null);
+
+  const selectSection = useCallback((next: NavSection) => {
+    setMountedSections((prev) => {
+      if (prev.has(next)) return prev;
+      const copy = new Set(prev);
+      copy.add(next);
+      return copy;
+    });
+    setSection(next);
+  }, []);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const [elevating, setElevating] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -145,9 +163,16 @@ export function App() {
 
   useEffect(() => {
     if (!bootstrap) return;
+    let cancelled = false;
+    setProfilePreview((prev) => (prev?.profile.id === selectedProfileId ? prev : null));
     previewProfile(selectedProfileId)
-      .then(setProfilePreview)
+      .then((res) => {
+        if (!cancelled) setProfilePreview(res);
+      })
       .catch((err) => console.error(err));
+    return () => {
+      cancelled = true;
+    };
   }, [bootstrap, selectedProfileId]);
 
   useEffect(() => {
@@ -158,6 +183,7 @@ export function App() {
       }
       if (e.key === "Escape") {
         setSearchOpen(false);
+        setLiveModalOpen(false);
       }
     };
     window.addEventListener("keydown", onKey);
@@ -208,9 +234,19 @@ export function App() {
     listen<TaskProgressEvent>("task-progress", (event) => {
       if (!active) return;
       const ev = event.payload;
+      if (ev.task_id) {
+        if (activeTaskIdRef.current && activeTaskIdRef.current !== ev.task_id) {
+          return;
+        }
+        if (!activeTaskIdRef.current && dockRunningRef.current) {
+          activeTaskIdRef.current = ev.task_id;
+        }
+      }
+      const completed =
+        ev.phase === "done" ? ev.current : Math.max(0, ev.current - 1);
       setDockVisible(true);
       setDockProgress({
-        current: ev.current,
+        current: completed,
         total: ev.total,
         currentLabel: ev.item_label,
       });
@@ -249,9 +285,12 @@ export function App() {
 
   const startDockTask = useCallback(
     (title: string, sourceSection?: NavSection, totalSteps?: number) => {
+      activeTaskIdRef.current = null;
+      dockRunningRef.current = true;
       setDockVisible(true);
       setDockRunning(true);
       setDockExpanded(true);
+      setDockDryRun(dryRunRef.current);
       setDockTaskTitle(title);
       setDockSourceSection(sourceSection ?? null);
       setDockProgress(
@@ -259,7 +298,7 @@ export function App() {
           ? { current: 0, total: totalSteps, currentLabel: "" }
           : null
       );
-      setDockBackupCreated(true);
+      setDockBackupMode("direct");
       setDockLastSnapshotId(null);
       setDockLogs([]);
     },
@@ -269,16 +308,21 @@ export function App() {
   const finishDockTask = useCallback(
     (
       logs: ExecutionStepLog[],
-      backupCreated = true,
+      backupMode: DockBackupMode = "direct",
       snapId: string | null = null,
       refreshBootstrap = false
     ) => {
+      const wasDryRun =
+        logs.length > 0 ? logs.every((l) => l.dry_run) : dryRunRef.current;
+      activeTaskIdRef.current = null;
+      dockRunningRef.current = false;
       setDockVisible(true);
       setDockRunning(false);
       setDockTaskTitle(null);
       setDockSourceSection(null);
       setDockProgress(null);
-      setDockBackupCreated(backupCreated);
+      setDockDryRun(wasDryRun);
+      setDockBackupMode(backupMode);
       setDockLastSnapshotId(snapId);
       setDockLogs(logs);
       const hasFailures = logs.some((l) => !l.success);
@@ -286,15 +330,15 @@ export function App() {
         pushToast("warning", tr(dict, "dock.done_with_errors"));
       } else {
         pushToast(
-          dryRun ? "info" : "success",
-          dryRun ? tr(dict, "toasts.apply_dry") : tr(dict, "toasts.apply_ok")
+          wasDryRun ? "info" : "success",
+          wasDryRun ? tr(dict, "toasts.apply_dry") : tr(dict, "toasts.apply_ok")
         );
       }
       if (refreshBootstrap) {
         void fetchBootstrap().then(setBootstrap).catch(() => {});
       }
     },
-    [dict, dryRun, pushToast]
+    [dict, pushToast]
   );
 
   const activeTaskInfo: ActiveTaskInfo | null = useMemo(() => {
@@ -324,10 +368,16 @@ export function App() {
     createBackup: boolean,
     createRestorePoint: boolean
   ) => {
+    if (dockRunningRef.current) return;
+    activeTaskIdRef.current = null;
+    dockRunningRef.current = true;
     setDockVisible(true);
     setDockRunning(true);
+    setDockDryRun(dryRun);
     setDockTaskTitle(label);
-    setDockBackupCreated(createBackup);
+    setDockSourceSection(section);
+    setDockProgress(null);
+    setDockBackupMode(createBackup ? "snapshot" : "skipped");
     setDockLastSnapshotId(null);
     setDockLogs([]);
     try {
@@ -338,7 +388,7 @@ export function App() {
         createBackup,
         createRestorePoint
       );
-      setDockBackupCreated(res.backup_created);
+      setDockBackupMode(res.backup_created ? "snapshot" : "skipped");
       setDockLastSnapshotId(res.snapshot?.id ?? null);
       setDockLogs(res.logs);
       const updated = await fetchBootstrap();
@@ -365,13 +415,22 @@ export function App() {
       pushToast("error", tr(dict, "toasts.apply_err"), String(err));
       void fetchBootstrap().then(setBootstrap).catch(() => {});
     } finally {
+      activeTaskIdRef.current = null;
+      dockRunningRef.current = false;
       setDockRunning(false);
       setDockTaskTitle(null);
+      setDockSourceSection(null);
+      setDockProgress(null);
     }
   };
 
   const handleApplyProfile = (profile: ProfileDefinition) => {
-    const ids = profilePreview?.applicable_tweak_ids ?? profile.tweak_ids;
+    const ids =
+      profilePreview?.profile.id === profile.id
+        ? profilePreview.applicable_tweak_ids
+        : profile.tweak_ids.filter(
+            (id) => evaluatedMap[id]?.compatibility === "applicable"
+          );
     const label = tr(dict, `${profile.i18n_key}.name`, profile.id);
     setPendingApply({
       ids,
@@ -381,13 +440,19 @@ export function App() {
   };
 
   const handleRollback = async (snapshotId: string) => {
+    if (dockRunningRef.current) return;
+    activeTaskIdRef.current = null;
+    dockRunningRef.current = true;
     setDockVisible(true);
     setDockRunning(true);
     setDockTaskTitle(tr(dict, "rollback_ui.revert_btn"));
-    setDockBackupCreated(true);
+    setDockSourceSection("rollback");
+    setDockProgress(null);
+    setDockBackupMode("direct");
     setDockLastSnapshotId(null);
     try {
       const res = await rollbackSnapshot(snapshotId);
+      setDockDryRun(res.logs.length > 0 ? res.logs.every((l) => l.dry_run) : false);
       setDockLogs(res.logs);
       const updated = await fetchBootstrap();
       setBootstrap(updated);
@@ -397,6 +462,7 @@ export function App() {
         hasFailures ? tr(dict, "dock.done_with_errors") : tr(dict, "toasts.rollback_ok")
       );
     } catch (err) {
+      setDockDryRun(dryRun);
       setDockLogs([
         {
           tweak_id: "rollback",
@@ -408,19 +474,29 @@ export function App() {
       pushToast("error", tr(dict, "toasts.apply_err"), String(err));
       void fetchBootstrap().then(setBootstrap).catch(() => {});
     } finally {
+      activeTaskIdRef.current = null;
+      dockRunningRef.current = false;
       setDockRunning(false);
       setDockTaskTitle(null);
+      setDockSourceSection(null);
+      setDockProgress(null);
     }
   };
 
   const handleRollbackAll = async () => {
+    if (dockRunningRef.current) return;
+    activeTaskIdRef.current = null;
+    dockRunningRef.current = true;
     setDockVisible(true);
     setDockRunning(true);
     setDockTaskTitle(tr(dict, "modals.global_revert.revert_all_btn"));
-    setDockBackupCreated(true);
+    setDockSourceSection("rollback");
+    setDockProgress(null);
+    setDockBackupMode("direct");
     setDockLastSnapshotId(null);
     try {
       const res = await rollbackAllActive();
+      setDockDryRun(res.logs.length > 0 ? res.logs.every((l) => l.dry_run) : false);
       setDockLogs(res.logs);
       const updated = await fetchBootstrap();
       setBootstrap(updated);
@@ -430,6 +506,7 @@ export function App() {
         hasFailures ? tr(dict, "dock.done_with_errors") : tr(dict, "toasts.rollback_ok")
       );
     } catch (err) {
+      setDockDryRun(dryRun);
       setDockLogs([
         {
           tweak_id: "rollback_all",
@@ -441,20 +518,30 @@ export function App() {
       pushToast("error", tr(dict, "toasts.apply_err"), String(err));
       void fetchBootstrap().then(setBootstrap).catch(() => {});
     } finally {
+      activeTaskIdRef.current = null;
+      dockRunningRef.current = false;
       setDockRunning(false);
       setDockTaskTitle(null);
+      setDockSourceSection(null);
+      setDockProgress(null);
     }
   };
 
   const handleRecoverWal = async () => {
+    if (dockRunningRef.current) return;
+    activeTaskIdRef.current = null;
+    dockRunningRef.current = true;
     setDockVisible(true);
     setDockRunning(true);
     setDockTaskTitle(tr(dict, "app.wal_recover_btn"));
-    setDockBackupCreated(true);
+    setDockSourceSection(section);
+    setDockProgress(null);
+    setDockBackupMode("direct");
     setDockLastSnapshotId(null);
     try {
       const res = await recoverPendingWal();
       if (res) {
+        setDockDryRun(res.logs.length > 0 ? res.logs.every((l) => l.dry_run) : false);
         setDockLogs(res.logs);
       }
       const updated = await fetchBootstrap();
@@ -464,8 +551,12 @@ export function App() {
       pushToast("error", tr(dict, "toasts.apply_err"), String(err));
       void fetchBootstrap().then(setBootstrap).catch(() => {});
     } finally {
+      activeTaskIdRef.current = null;
+      dockRunningRef.current = false;
       setDockRunning(false);
       setDockTaskTitle(null);
+      setDockSourceSection(null);
+      setDockProgress(null);
     }
   };
 
@@ -503,12 +594,22 @@ export function App() {
   const handleImport = async (rawJson: string) => {
     try {
       const cfg = await importConfig(rawJson);
-      setSelectedTweakIds(cfg.tweak_ids);
+      const uniqueIds = Array.from(new Set(cfg.tweak_ids));
+      const applicable = uniqueIds.filter(
+        (id) => evaluatedMap[id]?.compatibility === "applicable"
+      );
+      setSelectedTweakIds(applicable);
       if (cfg.profile_id) {
         setSelectedProfileId(cfg.profile_id);
       }
-      setSection("tweaks");
-      pushToast("success", tr(dict, "toasts.import_ok"));
+      selectSection("tweaks");
+      pushToast(
+        applicable.length < uniqueIds.length ? "info" : "success",
+        tr(dict, "toasts.import_ok"),
+        applicable.length < uniqueIds.length
+          ? `${applicable.length}/${uniqueIds.length}`
+          : undefined
+      );
     } catch (err) {
       pushToast("error", tr(dict, "toasts.apply_err"), String(err));
     }
@@ -546,11 +647,18 @@ export function App() {
     );
   }
 
+  const fallbackModuleLoader = (
+    <div className="py-12 text-center text-xs font-mono-tech text-cyan-400 animate-pulse">
+      {lang === "es" ? "Cargando módulo..." : "Loading module..."}
+    </div>
+  );
+
   return (
+    <MotionConfig reducedMotion={reduceMotion ? "always" : "user"}>
     <div className="h-screen w-screen flex overflow-hidden">
       <Sidebar
         active={section}
-        onSelect={setSection}
+        onSelect={selectSection}
         activeTaskSection={dockRunning ? dockSourceSection : null}
         dict={dict}
         accentColor={accentColor}
@@ -663,179 +771,226 @@ export function App() {
         </AnimatePresence>
 
         <main className="flex-1 overflow-y-auto p-6 pb-24">
-          <ErrorBoundary resetKey={section} dict={dict} accentColor={accentColor}>
-            <AnimatePresence mode="wait">
-              <motion.div
-              key={section}
-              initial={{ opacity: 0, y: 6 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -6 }}
-              transition={{ duration: 0.16, ease: "easeOut" }}
-            >
-              <Suspense
-                fallback={
-                  <div className="py-12 text-center text-xs font-mono-tech text-cyan-400 animate-pulse">
-                    {lang === "es" ? "Cargando módulo..." : "Loading module..."}
-                  </div>
-                }
-              >
-              {section === "dashboard" && (
+          {mountedSections.has("dashboard") && (
+            <div className={section === "dashboard" ? "block" : "hidden"} aria-hidden={section !== "dashboard"}>
+              <ErrorBoundary resetKey={section} dict={dict} accentColor={accentColor}>
                 <DashboardView
                   system={bootstrap.system}
                   profiles={bootstrap.profiles}
                   selectedProfileId={selectedProfileId}
                   onSelectProfile={setSelectedProfileId}
-                  preview={profilePreview}
+                  preview={profilePreview?.profile.id === selectedProfileId ? profilePreview : null}
                   onApplyProfile={handleApplyProfile}
-                  onOpenHardware={() => setSection("hardware")}
+                  onOpenHardware={() => selectSection("hardware")}
                   scanPulseKey={scanPulseKey}
                   lang={lang}
                   dict={dict}
                 />
-              )}
+              </ErrorBoundary>
+            </div>
+          )}
 
-              {section === "app_hub" && (
-                <AppHubView
-                  lang={lang}
-                  dryRun={dryRun}
-                  dict={dict}
-                  accentColor={accentColor}
-                  activeTask={activeTaskInfo}
-                  onStartTask={(title, total) => startDockTask(title, "app_hub", total)}
-                  onNotify={pushToast}
-                  onReportLogs={(logs) => finishDockTask(logs, true, null, false)}
-                />
-              )}
+          {mountedSections.has("app_hub") && (
+            <div className={section === "app_hub" ? "block" : "hidden"} aria-hidden={section !== "app_hub"}>
+              <ErrorBoundary resetKey={section} dict={dict} accentColor={accentColor}>
+                <Suspense fallback={fallbackModuleLoader}>
+                  <AppHubView
+                    lang={lang}
+                    dryRun={dryRun}
+                    dict={dict}
+                    accentColor={accentColor}
+                    activeTask={activeTaskInfo}
+                    onStartTask={(title, total) => startDockTask(title, "app_hub", total)}
+                    onNotify={pushToast}
+                    onReportLogs={(logs) => finishDockTask(logs, "direct", null, false)}
+                  />
+                </Suspense>
+              </ErrorBoundary>
+            </div>
+          )}
 
-              {section === "tweaks" && (
-                <TweaksView
-                  tweaks={bootstrap.tweaks}
-                  evaluatedMap={evaluatedMap}
-                  selectedIds={selectedTweakIds}
-                  onToggleId={(id) =>
-                    setSelectedTweakIds((prev) =>
-                      prev.includes(id)
-                        ? prev.filter((x) => x !== id)
-                        : [...prev, id]
-                    )
-                  }
-                  onClearSelection={() => setSelectedTweakIds([])}
-                  onApplySelected={() =>
-                    setPendingApply({
-                      ids: selectedTweakIds,
-                      label: `Custom (${selectedTweakIds.length})`,
-                      requiresDoubleConfirm: false,
-                    })
-                  }
-                  onInspect={setInspectedTweak}
-                  dict={dict}
-                  accentColor={accentColor}
-                />
-              )}
+          {mountedSections.has("tweaks") && (
+            <div className={section === "tweaks" ? "block" : "hidden"} aria-hidden={section !== "tweaks"}>
+              <ErrorBoundary resetKey={section} dict={dict} accentColor={accentColor}>
+                <Suspense fallback={fallbackModuleLoader}>
+                  <TweaksView
+                    tweaks={bootstrap.tweaks}
+                    evaluatedMap={evaluatedMap}
+                    selectedIds={selectedTweakIds}
+                    onToggleId={(id) =>
+                      setSelectedTweakIds((prev) =>
+                        prev.includes(id)
+                          ? prev.filter((x) => x !== id)
+                          : [...prev, id]
+                      )
+                    }
+                    onClearSelection={() => setSelectedTweakIds([])}
+                    onApplySelected={() =>
+                      setPendingApply({
+                        ids: selectedTweakIds,
+                        label: `Custom (${selectedTweakIds.length})`,
+                        requiresDoubleConfirm: false,
+                      })
+                    }
+                    onInspect={setInspectedTweak}
+                    dict={dict}
+                    accentColor={accentColor}
+                  />
+                </Suspense>
+              </ErrorBoundary>
+            </div>
+          )}
 
-              {section === "cleanup" && (
-                <CleanupDebloatView
-                  system={bootstrap.system}
-                  profiles={bootstrap.profiles}
-                  lang={lang}
-                  dryRun={dryRun}
-                  dict={dict}
-                  accentColor={accentColor}
-                  activeTask={activeTaskInfo}
-                  onStartTask={(title, total) => startDockTask(title, "cleanup", total)}
-                  onNotify={pushToast}
-                  onReportLogs={(logs) => finishDockTask(logs, true, null, false)}
-                />
-              )}
+          {mountedSections.has("cleanup") && (
+            <div className={section === "cleanup" ? "block" : "hidden"} aria-hidden={section !== "cleanup"}>
+              <ErrorBoundary resetKey={section} dict={dict} accentColor={accentColor}>
+                <Suspense fallback={fallbackModuleLoader}>
+                  <CleanupDebloatView
+                    system={bootstrap.system}
+                    profiles={bootstrap.profiles}
+                    lang={lang}
+                    dryRun={dryRun}
+                    dict={dict}
+                    accentColor={accentColor}
+                    activeTask={activeTaskInfo}
+                    onStartTask={(title, total) => startDockTask(title, "cleanup", total)}
+                    onNotify={pushToast}
+                    onReportLogs={(logs) => finishDockTask(logs, "direct", null, false)}
+                  />
+                </Suspense>
+              </ErrorBoundary>
+            </div>
+          )}
 
-              {section === "hardware" && (
-                <HardwareView
-                  system={bootstrap.system}
-                  selectedProfileId={selectedProfileId}
-                  lang={lang}
-                  tweaks={bootstrap.tweaks}
-                  evaluatedMap={evaluatedMap}
-                  selectedIds={selectedTweakIds}
-                  onToggleId={(id) =>
-                    setSelectedTweakIds((prev) =>
-                      prev.includes(id)
-                        ? prev.filter((x) => x !== id)
-                        : [...prev, id]
-                    )
-                  }
-                  onApplySelected={() =>
-                    setPendingApply({
-                      ids: selectedTweakIds,
-                      label: `Hardware (${selectedTweakIds.length})`,
-                      requiresDoubleConfirm: false,
-                    })
-                  }
-                  onInspect={setInspectedTweak}
-                  dryRun={dryRun}
-                  onStartTask={startDockTask}
-                  onNotify={pushToast}
-                  onReportLogs={(logs, backupCreated = true, snapId = null) =>
-                    finishDockTask(logs, backupCreated, snapId, true)
-                  }
-                  dict={dict}
-                />
-              )}
+          {mountedSections.has("hardware") && (
+            <div className={section === "hardware" ? "block" : "hidden"} aria-hidden={section !== "hardware"}>
+              <ErrorBoundary resetKey={section} dict={dict} accentColor={accentColor}>
+                <Suspense fallback={fallbackModuleLoader}>
+                  <HardwareView
+                    system={bootstrap.system}
+                    selectedProfileId={selectedProfileId}
+                    lang={lang}
+                    tweaks={bootstrap.tweaks}
+                    evaluatedMap={evaluatedMap}
+                    selectedIds={selectedTweakIds}
+                    onToggleId={(id) =>
+                      setSelectedTweakIds((prev) =>
+                        prev.includes(id)
+                          ? prev.filter((x) => x !== id)
+                          : [...prev, id]
+                      )
+                    }
+                    onApplySelected={() =>
+                      setPendingApply({
+                        ids: selectedTweakIds,
+                        label: `Hardware (${selectedTweakIds.length})`,
+                        requiresDoubleConfirm: false,
+                      })
+                    }
+                    onInspect={setInspectedTweak}
+                    dryRun={dryRun}
+                    onStartTask={(title, total) => startDockTask(title, "hardware", total)}
+                    onNotify={pushToast}
+                    onReportLogs={(logs, backupCreated = false, snapId = null) =>
+                      finishDockTask(
+                        logs,
+                        snapId || backupCreated ? "snapshot" : "direct",
+                        snapId,
+                        true
+                      )
+                    }
+                    dict={dict}
+                  />
+                </Suspense>
+              </ErrorBoundary>
+            </div>
+          )}
 
-              {section === "config" && (
-                <ConfigRepairView
-                  dryRun={dryRun}
-                  dict={dict}
-                  accentColor={accentColor}
-                  onStartTask={startDockTask}
-                  onNotify={pushToast}
-                  onReportLogs={(logs, backupCreated = false) =>
-                    finishDockTask(logs, backupCreated, null, false)
-                  }
-                />
-              )}
+          {mountedSections.has("config") && (
+            <div className={section === "config" ? "block" : "hidden"} aria-hidden={section !== "config"}>
+              <ErrorBoundary resetKey={section} dict={dict} accentColor={accentColor}>
+                <Suspense fallback={fallbackModuleLoader}>
+                  <ConfigRepairView
+                    dryRun={dryRun}
+                    dict={dict}
+                    accentColor={accentColor}
+                    onStartTask={(title, total) => startDockTask(title, "config", total)}
+                    onNotify={pushToast}
+                    onReportLogs={(logs, backupCreated = false) =>
+                      finishDockTask(
+                        logs,
+                        backupCreated ? "snapshot" : "direct",
+                        null,
+                        false
+                      )
+                    }
+                  />
+                </Suspense>
+              </ErrorBoundary>
+            </div>
+          )}
 
-              {section === "updates" && (
-                <UpdatesView
-                  dryRun={dryRun}
-                  dict={dict}
-                  accentColor={accentColor}
-                  onStartTask={startDockTask}
-                  onNotify={pushToast}
-                  onReportLogs={(logs, backupCreated, snapId) =>
-                    finishDockTask(logs, backupCreated, snapId, true)
-                  }
-                />
-              )}
+          {mountedSections.has("updates") && (
+            <div className={section === "updates" ? "block" : "hidden"} aria-hidden={section !== "updates"}>
+              <ErrorBoundary resetKey={section} dict={dict} accentColor={accentColor}>
+                <Suspense fallback={fallbackModuleLoader}>
+                  <UpdatesView
+                    dryRun={dryRun}
+                    dict={dict}
+                    accentColor={accentColor}
+                    onStartTask={(title, total) => startDockTask(title, "updates", total)}
+                    onNotify={pushToast}
+                    onReportLogs={(logs, backupCreated, snapId) =>
+                      finishDockTask(
+                        logs,
+                        snapId || backupCreated ? "snapshot" : "direct",
+                        snapId,
+                        true
+                      )
+                    }
+                  />
+                </Suspense>
+              </ErrorBoundary>
+            </div>
+          )}
 
-              {section === "rollback" && (
-                <RollbackView
-                  snapshots={bootstrap.snapshots}
-                  backupDir={bootstrap.backup_dir}
-                  dryRun={dryRun}
-                  onRollback={(id) => void handleRollback(id)}
-                  onExport={() => void handleExport()}
-                  onImport={(raw) => void handleImport(raw)}
-                  onNotify={pushToast}
-                  dict={dict}
-                  accentColor={accentColor}
-                />
-              )}
+          {mountedSections.has("rollback") && (
+            <div className={section === "rollback" ? "block" : "hidden"} aria-hidden={section !== "rollback"}>
+              <ErrorBoundary resetKey={section} dict={dict} accentColor={accentColor}>
+                <Suspense fallback={fallbackModuleLoader}>
+                  <RollbackView
+                    snapshots={bootstrap.snapshots}
+                    backupDir={bootstrap.backup_dir}
+                    dryRun={dryRun}
+                    onRollback={handleRollback}
+                    onExport={() => void handleExport()}
+                    onImport={(raw) => void handleImport(raw)}
+                    onNotify={pushToast}
+                    dict={dict}
+                    accentColor={accentColor}
+                  />
+                </Suspense>
+              </ErrorBoundary>
+            </div>
+          )}
 
-              {section === "iso_studio" && (
-                <IsoStudioView
-                  lang={lang}
-                  dryRun={dryRun}
-                  dict={dict}
-                  accentColor={accentColor}
-                  onStartTask={startDockTask}
-                  onNotify={pushToast}
-                  onReportLogs={(logs) => finishDockTask(logs, true, null, false)}
-                />
-              )}
-              </Suspense>
-            </motion.div>
-          </AnimatePresence>
-          </ErrorBoundary>
+          {mountedSections.has("iso_studio") && (
+            <div className={section === "iso_studio" ? "block" : "hidden"} aria-hidden={section !== "iso_studio"}>
+              <ErrorBoundary resetKey={section} dict={dict} accentColor={accentColor}>
+                <Suspense fallback={fallbackModuleLoader}>
+                  <IsoStudioView
+                    lang={lang}
+                    dryRun={dryRun}
+                    dict={dict}
+                    accentColor={accentColor}
+                    onStartTask={(title, total) => startDockTask(title, "iso_studio", total)}
+                    onNotify={pushToast}
+                    onReportLogs={(logs) => finishDockTask(logs, "direct", null, false)}
+                  />
+                </Suspense>
+              </ErrorBoundary>
+            </div>
+          )}
         </main>
       </div>
 
@@ -850,8 +1005,9 @@ export function App() {
       <ActionDock
         visible={dockVisible}
         running={dockRunning}
-        dryRun={dryRun}
-        backupCreated={dockBackupCreated}
+        dryRun={dockDryRun}
+        backupMode={dockBackupMode}
+        lang={lang}
         lastSnapshotId={dockLastSnapshotId}
         taskTitle={dockTaskTitle}
         progressCurrent={dockProgress?.current}
@@ -859,12 +1015,14 @@ export function App() {
         currentItemLabel={dockProgress?.currentLabel}
         sourceSection={dockSourceSection}
         activeSection={section}
-        onJumpToSection={setSection}
+        onJumpToSection={selectSection}
         expanded={dockExpanded}
         onToggleExpanded={() => setDockExpanded((v) => !v)}
         hasErrors={dockLogs.some((l) => !l.success)}
         logs={dockLogs}
-        onUndoLast={(id) => void handleRollback(id)}
+        onUndoLast={(id) => {
+          if (!dockRunningRef.current) void handleRollback(id);
+        }}
         onClose={() => {
           if (!dockRunningRef.current) setDockVisible(false);
         }}
@@ -880,19 +1038,26 @@ export function App() {
         tweaks={bootstrap.tweaks}
         profiles={bootstrap.profiles}
         onSelectTweak={(t) => {
-          setSection("tweaks");
+          selectSection("tweaks");
           setInspectedTweak(t);
         }}
         onSelectProfile={setSelectedProfileId}
-        onNavigate={setSection}
+        onNavigate={selectSection}
         dict={dict}
         accentColor={accentColor}
       />
 
       {/* Confirm LIVE mode modal */}
       {liveModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
+        <div
+          onClick={() => setLiveModalOpen(false)}
+          className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4"
+        >
           <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="live-mode-modal-title"
+            onClick={(e) => e.stopPropagation()}
             className="max-w-md w-full p-6 rounded-2xl border space-y-4"
             style={{
               backgroundColor: "var(--bg-panel)",
@@ -901,7 +1066,7 @@ export function App() {
           >
             <div className="flex items-center gap-2 text-rose-400 font-semibold">
               <ShieldAlert className="w-5 h-5" />
-              <span>{tr(dict, "modals.live_mode_title")}</span>
+              <span id="live-mode-modal-title">{tr(dict, "modals.live_mode_title")}</span>
             </div>
             <p className="text-sm leading-relaxed" style={{ color: "var(--text-secondary)" }}>
               {tr(dict, "modals.live_mode_body")}
@@ -950,15 +1115,17 @@ export function App() {
       {/* Global Revert Changes modal */}
       <GlobalRevertModal
         open={globalRevertOpen}
+        busy={dockRunning}
         snapshots={bootstrap.snapshots}
         accentColor={accentColor}
         dict={dict}
         onClose={() => setGlobalRevertOpen(false)}
         onRevertSingle={(id) => void handleRollback(id)}
         onRevertAll={() => void handleRollbackAll()}
-        onOpenHistory={() => setSection("rollback")}
+        onOpenHistory={() => selectSection("rollback")}
       />
     </div>
+    </MotionConfig>
   );
 }
 

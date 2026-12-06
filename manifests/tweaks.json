@@ -1046,7 +1046,7 @@
       "os_support": ["win10", "win11"],
       "hardware_filter": {},
       "risk_level": "medium",
-      "requires_reboot": false,
+      "requires_reboot": true,
       "warning": "xbox_teredo",
       "tags": ["network"],
       "impact": { "performance": 0, "latency": 1, "battery": 0, "privacy": 1 },
@@ -1056,7 +1056,7 @@
           "hive": "HKLM",
           "path": "SYSTEM\\CurrentControlSet\\Services\\Tcpip6\\Parameters",
           "value_name": "DisabledComponents",
-          "mask": 1,
+          "mask": 8,
           "set_bits": true,
           "only_if_exists": false
         }
@@ -1524,6 +1524,115 @@
         { "type": "registry", "hive": "HKLM", "path": "SYSTEM\\CurrentControlSet\\Control\\Remote Assistance", "value_name": "fAllowToGetHelp", "value_type": "dword", "apply_value": 0 }
       ],
       "i18n_key": "tweaks.autoplay_remote_assist_off"
+    },
+    {
+      "id": "ai_click_to_do_paint_notepad_disable",
+      "category": "privacy_ai",
+      "os_support": ["win11"],
+      "min_build": 26100,
+      "hardware_filter": {},
+      "risk_level": "very_low",
+      "requires_reboot": false,
+      "tags": ["privacy", "ai", "win11_24h2"],
+      "impact": { "performance": 1, "latency": 0, "battery": 1, "privacy": 4 },
+      "actions": [
+        { "type": "registry", "hive": "HKLM", "path": "SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsAI", "value_name": "DisableClickToDo", "value_type": "dword", "apply_value": 1 },
+        { "type": "registry", "hive": "HKLM", "path": "SOFTWARE\\Policies\\WindowsNotepad", "value_name": "DisableAIFeatures", "value_type": "dword", "apply_value": 1 },
+        { "type": "registry", "hive": "HKLM", "path": "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\Paint", "value_name": "DisableCocreator", "value_type": "dword", "apply_value": 1 },
+        { "type": "registry", "hive": "HKLM", "path": "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\Paint", "value_name": "DisableImageCreator", "value_type": "dword", "apply_value": 1 },
+        { "type": "registry", "hive": "HKLM", "path": "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\Paint", "value_name": "DisableGenerativeFill", "value_type": "dword", "apply_value": 1 }
+      ],
+      "i18n_key": "tweaks.ai_click_to_do_paint_notepad_disable"
+    },
+    {
+      "id": "windows_spotlight_suggestions_disable",
+      "category": "privacy_ai",
+      "os_support": ["win10", "win11"],
+      "hardware_filter": {},
+      "risk_level": "none",
+      "requires_reboot": false,
+      "tags": ["safe", "privacy", "clean"],
+      "impact": { "performance": 1, "latency": 0, "battery": 1, "privacy": 3 },
+      "actions": [
+        { "type": "registry", "hive": "HKCU", "path": "Software\\Policies\\Microsoft\\Windows\\CloudContent", "value_name": "DisableWindowsSpotlightFeatures", "value_type": "dword", "apply_value": 1 },
+        { "type": "registry", "hive": "HKCU", "path": "Software\\Policies\\Microsoft\\Windows\\CloudContent", "value_name": "DisableWindowsSpotlightOnActionCenter", "value_type": "dword", "apply_value": 1 },
+        { "type": "registry", "hive": "HKCU", "path": "Software\\Policies\\Microsoft\\Windows\\CloudContent", "value_name": "DisableWindowsSpotlightOnSettings", "value_type": "dword", "apply_value": 1 },
+        { "type": "registry", "hive": "HKCU", "path": "Software\\Policies\\Microsoft\\Windows\\CloudContent", "value_name": "DisableThirdPartySuggestions", "value_type": "dword", "apply_value": 1 }
+      ],
+      "i18n_key": "tweaks.windows_spotlight_suggestions_disable"
+    },
+    {
+      "id": "inking_typing_personalization_off",
+      "category": "privacy_ai",
+      "os_support": ["win10", "win11"],
+      "hardware_filter": {},
+      "risk_level": "none",
+      "requires_reboot": false,
+      "tags": ["safe", "privacy"],
+      "impact": { "performance": 0, "latency": 0, "battery": 0, "privacy": 4 },
+      "actions": [
+        { "type": "registry", "hive": "HKCU", "path": "Software\\Microsoft\\InputPersonalization", "value_name": "RestrictImplicitTextCollection", "value_type": "dword", "apply_value": 1 },
+        { "type": "registry", "hive": "HKCU", "path": "Software\\Microsoft\\InputPersonalization", "value_name": "RestrictImplicitInkCollection", "value_type": "dword", "apply_value": 1 },
+        { "type": "registry", "hive": "HKCU", "path": "Software\\Microsoft\\InputPersonalization\\TrainedDataStore", "value_name": "HarvestContacts", "value_type": "dword", "apply_value": 0 },
+        { "type": "registry", "hive": "HKCU", "path": "Software\\Microsoft\\Personalization\\Settings", "value_name": "AcceptedPrivacyPolicy", "value_type": "dword", "apply_value": 0 }
+      ],
+      "i18n_key": "tweaks.inking_typing_personalization_off"
+    },
+    {
+      "id": "ntfs_disable_last_access",
+      "category": "advanced",
+      "os_support": ["win10", "win11"],
+      "hardware_filter": {},
+      "risk_level": "very_low",
+      "requires_reboot": true,
+      "tags": ["ssd", "storage", "performance"],
+      "impact": { "performance": 2, "latency": 1, "battery": 1, "privacy": 0 },
+      "actions": [
+        { "type": "registry", "hive": "HKLM", "path": "SYSTEM\\CurrentControlSet\\Control\\FileSystem", "value_name": "NtfsDisableLastAccessUpdate", "value_type": "dword", "apply_value": 2147483649 }
+      ],
+      "i18n_key": "tweaks.ntfs_disable_last_access"
+    },
+    {
+      "id": "explorer_open_this_pc",
+      "category": "ui_ux",
+      "os_support": ["win10", "win11"],
+      "hardware_filter": {},
+      "risk_level": "none",
+      "requires_reboot": false,
+      "tags": ["safe", "ux"],
+      "impact": { "performance": 1, "latency": 0, "battery": 0, "privacy": 1 },
+      "actions": [
+        { "type": "registry", "hive": "HKCU", "path": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "value_name": "LaunchTo", "value_type": "dword", "apply_value": 1 }
+      ],
+      "i18n_key": "tweaks.explorer_open_this_pc"
+    },
+    {
+      "id": "alt_tab_classic_no_edge_tabs",
+      "category": "ui_ux",
+      "os_support": ["win10", "win11"],
+      "hardware_filter": {},
+      "risk_level": "none",
+      "requires_reboot": false,
+      "tags": ["safe", "ux", "clean"],
+      "impact": { "performance": 1, "latency": 0, "battery": 0, "privacy": 0 },
+      "actions": [
+        { "type": "registry", "hive": "HKCU", "path": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "value_name": "MultiTaskingAltTabFilter", "value_type": "dword", "apply_value": 3 }
+      ],
+      "i18n_key": "tweaks.alt_tab_classic_no_edge_tabs"
+    },
+    {
+      "id": "aero_shake_disable",
+      "category": "ui_ux",
+      "os_support": ["win10", "win11"],
+      "hardware_filter": {},
+      "risk_level": "none",
+      "requires_reboot": false,
+      "tags": ["safe", "ux"],
+      "impact": { "performance": 0, "latency": 0, "battery": 0, "privacy": 0 },
+      "actions": [
+        { "type": "registry", "hive": "HKCU", "path": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "value_name": "DisallowShaking", "value_type": "dword", "apply_value": 1 }
+      ],
+      "i18n_key": "tweaks.aero_shake_disable"
     }
   ]
 }

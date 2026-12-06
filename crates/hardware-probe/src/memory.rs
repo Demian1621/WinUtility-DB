@@ -46,19 +46,21 @@ pub fn parse_smbios_memory_dimms(raw_rsmb: &[u8]) -> (usize, usize) {
         if struct_type == 17 && struct_len >= 0x0E {
             total_slots += 1;
             let size_field = u16::from_le_bytes([table[idx + 0x0C], table[idx + 0x0D]]);
-            if size_field > 0 && size_field != 0xFFFF {
-                populated_dimms += 1;
-            } else if size_field == 0x7FFF && struct_len >= 0x20 {
-                // Extended Size at offset 0x1C (4 bytes)
-                let ext = u32::from_le_bytes([
-                    table[idx + 0x1C],
-                    table[idx + 0x1D],
-                    table[idx + 0x1E],
-                    table[idx + 0x1F],
-                ]);
-                if ext > 0 {
-                    populated_dimms += 1;
+            if size_field == 0x7FFF {
+                if struct_len >= 0x20 {
+                    // Extended Size at offset 0x1C (4 bytes)
+                    let ext = u32::from_le_bytes([
+                        table[idx + 0x1C],
+                        table[idx + 0x1D],
+                        table[idx + 0x1E],
+                        table[idx + 0x1F],
+                    ]);
+                    if ext > 0 {
+                        populated_dimms += 1;
+                    }
                 }
+            } else if size_field > 0 && size_field != 0xFFFF {
+                populated_dimms += 1;
             }
         }
 

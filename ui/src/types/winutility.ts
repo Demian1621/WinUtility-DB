@@ -775,6 +775,7 @@ export interface DisplayTimeoutStatus {
 }
 
 export interface TaskProgressEvent {
+  task_id?: string;
   task_kind: string;
   current: number;
   total: number;
@@ -786,10 +787,46 @@ export interface TaskProgressEvent {
   dry_run: boolean;
 }
 
+export type DockBackupMode = "snapshot" | "skipped" | "direct";
+
 export interface ActiveTaskInfo {
   title: string;
   sourceSection: NavSection | null;
   current: number;
   total: number;
   currentLabel: string;
+}
+
+export interface StartupItem {
+  id: string;
+  name: string;
+  command: string;
+  scope: "hkcu" | "hklm" | "hklm_wow64" | string;
+  run_subkey: string;
+  approved_subkey: string;
+  enabled: boolean;
+  protected: boolean;
+  publisher_hint: string;
+}
+
+export interface DnsPresetInfo {
+  id: string;
+  name: string;
+  ipv4_primary: string;
+  ipv4_secondary: string;
+  doh_template: string | null;
+  category: string;
+}
+
+export interface NetworkAdapterDnsInfo {
+  interface_index: number;
+  interface_alias: string;
+  interface_description: string;
+  interface_guid: string;
+  status: string;
+  current_dns_ipv4: string[];
+  is_dhcp_dns: boolean;
+  active_preset_id: string;
+  nagle_disabled: boolean;
+  has_backup: boolean;
 }

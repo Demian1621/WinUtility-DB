@@ -43,6 +43,42 @@ fn read_oem_manufacturer() -> String {
         .unwrap_or_else(|_| "Unknown".to_string())
 }
 
+pub fn parse_battery_wmi_json(raw: &str) -> (Option<u32>, Option<u32>, Option<i32>, Option<u32>) {
+    let Ok(val) = serde_json::from_str::<serde_json::Value>(raw.trim()) else {
+        return (None, None, None, None);
+    };
+    const BATTERY_UNKNOWN_CAPACITY: u64 = 0xFFFF_FFFF;
+    const BATTERY_UNKNOWN_RATE_U32: i64 = 0x8000_0000;
+    const BATTERY_UNKNOWN_RATE_ALL1: i64 = 0xFFFF_FFFF;
+
+    let designed = val
+        .get("designed")
+        .and_then(|v| v.as_u64())
+        .filter(|&n| n > 0 && n < BATTERY_UNKNOWN_CAPACITY)
+        .and_then(|n| u32::try_from(n).ok());
+    let full = val
+        .get("full")
+        .and_then(|v| v.as_u64())
+        .filter(|&n| n > 0 && n < BATTERY_UNKNOWN_CAPACITY)
+        .and_then(|n| u32::try_from(n).ok());
+    let rate = val
+        .get("rate")
+        .and_then(|v| v.as_i64())
+        .filter(|&n| {
+            n != BATTERY_UNKNOWN_RATE_U32
+                && n != BATTERY_UNKNOWN_RATE_ALL1
+                && n != i32::MIN as i64
+        })
+        .and_then(|n| i32::try_from(n).ok());
+    let cycles = val
+        .get("cycles")
+        .and_then(|v| v.as_u64())
+        .filter(|&n| n > 0 && n < BATTERY_UNKNOWN_CAPACITY)
+        .and_then(|n| u32::try_from(n).ok());
+
+    (designed, full, rate, cycles)
+}
+
 pub fn probe_battery_health(has_battery: bool) -> BatteryHealthInfo {
     let oem = read_oem_manufacturer();
     let tool = detect_oem_battery_tool(&oem);
@@ -85,16 +121,7 @@ $c = Get-CimInstance -Namespace root\wmi -ClassName BatteryCycleCount -ErrorActi
     {
         if out.status.success() {
             let txt = String::from_utf8_lossy(&out.stdout);
-            if let Ok(val) = serde_json::from_str::<serde_json::Value>(txt.trim()) {
-                designed = val.get("designed").and_then(|v| v.as_u64()).map(|n| n as u32);
-                full = val.get("full").and_then(|v| v.as_u64()).map(|n| n as u32);
-                rate = val.get("rate").and_then(|v| v.as_i64()).map(|n| n as i32);
-                cycles = val
-                    .get("cycles")
-                    .and_then(|v| v.as_u64())
-                    .filter(|&n| n > 0)
-                    .map(|n| n as u32);
-            }
+            (designed, full, rate, cycles) = parse_battery_wmi_json(&txt);
         }
     }
 
@@ -105,9 +132,10 @@ $c = Get-CimInstance -Namespace root\wmi -ClassName BatteryCycleCount -ErrorActi
         }
         _ => None,
     };
+    let available = designed.is_some() || full.is_some() || rate.is_some() || cycles.is_some();
 
     BatteryHealthInfo {
-        available: true,
+        available,
         designed_capacity_mwh: designed,
         full_charged_capacity_mwh: full,
         wear_level_percent: wear,

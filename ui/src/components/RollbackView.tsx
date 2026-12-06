@@ -110,7 +110,7 @@ export function RollbackView({
           <p className="text-xs mt-1" style={{ color: "var(--text-secondary)" }}>
             {tr(dict, "rollback_ui.subtitle")}
           </p>
-          <div className="text-[11px] font-mono-tech mt-1" style={{ color: "var(--text-secondary)" }}>
+          <div className="text-[11px] font-mono-tech mt-1 select-text" style={{ color: "var(--text-secondary)" }}>
             {backupDir}
           </div>
         </div>
@@ -306,7 +306,7 @@ export function RollbackView({
 
                 {isOpen && (
                   <div
-                    className="p-4 border-t space-y-1.5 font-mono-tech text-[11px] max-h-60 overflow-y-auto"
+                    className="p-4 border-t space-y-1.5 font-mono-tech text-[11px] max-h-60 overflow-y-auto select-text"
                     style={{
                       backgroundColor: "var(--bg-base)",
                       borderColor: "var(--border-subtle)",

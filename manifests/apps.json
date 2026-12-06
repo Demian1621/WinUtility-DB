@@ -1495,7 +1495,7 @@
       "id": "vscode",
       "name": "Visual Studio Code",
       "category": "development",
-      "foss": true,
+      "foss": false,
       "optimized": false,
       "replaces": null,
       "ram_estimate": "~320–650 MB",
@@ -1839,7 +1839,7 @@
       "icon": "python312.png",
       "winget_id": "Python.Python.3.12",
       "choco_id": "python312",
-      "scoop_id": "python",
+      "scoop_id": null,
       "description_es": "Intérprete Python 3.12 estable con pip para scripts y automatización.",
       "description_en": "Stable Python 3.12 runtime and pip package manager."
     },
@@ -4231,7 +4231,7 @@
       "id": "fancontrol",
       "name": "FanControl",
       "category": "drivers_hardware",
-      "foss": true,
+      "foss": false,
       "optimized": true,
       "replaces": "Armoury Crate / iCUE / NZXT CAM",
       "ram_estimate": "~30–60 MB",
@@ -4240,8 +4240,8 @@
       "winget_id": "Rem0o.FanControl",
       "choco_id": "fancontrol",
       "scoop_id": "fancontrol",
-      "description_es": "Control avanzado FOSS de ventiladores de CPU, GPU y gabinete sin software OEM pesado.",
-      "description_en": "Lightweight open-source fan curve controller replacing heavy OEM bloat."
+      "description_es": "Control avanzado liviano de ventiladores de CPU, GPU y gabinete sin software OEM pesado.",
+      "description_en": "Lightweight fan curve controller replacing heavy OEM bloat."
     },
     {
       "id": "latencymon",
@@ -5006,7 +5006,7 @@
       "footprint": "minimal",
       "icon": "vcredist_x64.png",
       "winget_id": "Microsoft.VCRedist.2015+.x64",
-      "choco_id": "vcredist2015",
+      "choco_id": "vcredist140",
       "scoop_id": null,
       "description_es": "Librerías esenciales C++ 64-bit requeridas por la mayoría de juegos y apps.",
       "description_en": "Essential 64-bit Visual C++ redistributable runtime for games and apps."
@@ -5022,7 +5022,7 @@
       "footprint": "minimal",
       "icon": "vcredist_x86.png",
       "winget_id": "Microsoft.VCRedist.2015+.x86",
-      "choco_id": "vcredist2015",
+      "choco_id": null,
       "scoop_id": null,
       "description_es": "Librerías C++ 32-bit necesarias para juegos clásicos y lanzadores.",
       "description_en": "Essential 32-bit Visual C++ redistributable runtime for legacy apps & games."
@@ -5038,7 +5038,7 @@
       "footprint": "minimal",
       "icon": "dotnet8.png",
       "winget_id": "Microsoft.DotNet.DesktopRuntime.8",
-      "choco_id": "dotnet-8.0-runtime",
+      "choco_id": "dotnet-8.0-desktopruntime",
       "scoop_id": null,
       "description_es": "Runtime de escritorio LTS requerido por utilidades modernas en C#/WPF.",
       "description_en": ".NET 8 LTS Desktop Runtime required by modern Windows utilities."
@@ -5054,7 +5054,7 @@
       "footprint": "minimal",
       "icon": "dotnet9.png",
       "winget_id": "Microsoft.DotNet.DesktopRuntime.9",
-      "choco_id": "dotnet-9.0-runtime",
+      "choco_id": "dotnet-9.0-desktopruntime",
       "scoop_id": null,
       "description_es": "Runtime de escritorio .NET 9.",
       "description_en": ".NET 9 Desktop Runtime for recent desktop apps."
@@ -5070,7 +5070,7 @@
       "footprint": "minimal",
       "icon": "dotnet10.png",
       "winget_id": "Microsoft.DotNet.DesktopRuntime.10",
-      "choco_id": "dotnet-10.0-runtime",
+      "choco_id": "dotnet-10.0-desktopruntime",
       "scoop_id": null,
       "description_es": "Runtime de escritorio .NET 10.",
       "description_en": ".NET 10 Desktop Runtime."
@@ -5086,7 +5086,7 @@
       "footprint": "minimal",
       "icon": "dotnet6.png",
       "winget_id": "Microsoft.DotNet.DesktopRuntime.6",
-      "choco_id": "dotnet-6.0-runtime",
+      "choco_id": "dotnet-6.0-desktopruntime",
       "scoop_id": null,
       "description_es": "Runtime heredado para aplicaciones compiladas en .NET 6.",
       "description_en": "Legacy .NET 6 Desktop Runtime."

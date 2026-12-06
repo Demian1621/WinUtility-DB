@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import {
+  AlertTriangle,
   Check,
   CheckCircle2,
   Copy,
@@ -34,7 +35,7 @@ interface IsoStudioViewProps {
   dryRun: boolean;
   dict: LocaleDict;
   accentColor: string;
-  onStartTask: (title: string) => void;
+  onStartTask: (title: string, totalSteps?: number) => void;
   onNotify: (tone: ToastTone, title: string, detail?: string) => void;
   onReportLogs: (logs: ExecutionStepLog[]) => void;
 }
@@ -312,9 +313,15 @@ export function IsoStudioView({
                 min={1}
                 max={12}
                 value={config.edition_index}
-                onChange={(e) =>
-                  setConfig({ ...config, edition_index: Math.max(1, Number(e.target.value)) })
-                }
+                onChange={(e) => {
+                  const parsed = Number.parseInt(e.target.value, 10);
+                  setConfig({
+                    ...config,
+                    edition_index: Number.isFinite(parsed)
+                      ? Math.min(12, Math.max(1, parsed))
+                      : 1,
+                  });
+                }}
                 className="w-full px-3 py-2 rounded-lg border font-mono-tech outline-none"
                 style={{ backgroundColor: "var(--bg-base)", borderColor: "var(--border-subtle)" }}
               />
@@ -347,7 +354,7 @@ export function IsoStudioView({
 
           {verifyRes && (
             <div
-              className="p-3 rounded-xl border text-xs font-mono-tech space-y-1"
+              className="p-3 rounded-xl border text-xs font-mono-tech space-y-1 select-text"
               style={{ backgroundColor: "var(--bg-base)", borderColor: accentColor }}
             >
               <div>Size: {(verifyRes.file_size_bytes / (1024 * 1024 * 1024)).toFixed(2)} GB</div>
@@ -605,7 +612,7 @@ export function IsoStudioView({
           style={{ backgroundColor: "var(--bg-panel)", borderColor: accentColor }}
         >
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="space-y-1 text-xs font-mono-tech">
+            <div className="space-y-1 text-xs font-mono-tech select-text">
               <div>SRC: {config.source_iso_path}</div>
               <div>OUT: {config.output_iso_path}</div>
             </div>
@@ -620,22 +627,46 @@ export function IsoStudioView({
             </button>
           </div>
 
-          {buildError && <div className="text-xs text-rose-400 font-mono-tech">{buildError}</div>}
+          {buildError && <div className="text-xs text-rose-400 font-mono-tech select-text">{buildError}</div>}
 
           {buildResult && (
             <div
-              className="p-4 rounded-xl border space-y-2 font-mono-tech text-[11px]"
-              style={{ backgroundColor: "var(--bg-base)", borderColor: "var(--border-subtle)" }}
+              className="p-4 rounded-xl border space-y-2 font-mono-tech text-[11px] select-text"
+              style={{
+                backgroundColor: "var(--bg-base)",
+                borderColor: buildResult.success ? "var(--border-subtle)" : "rgba(244, 63, 94, 0.55)",
+              }}
             >
-              <div className="flex items-center gap-2 text-emerald-400 font-semibold">
-                <CheckCircle2 className="w-4 h-4" />
+              <div
+                className={`flex items-center gap-2 font-semibold ${
+                  buildResult.success ? "text-emerald-400" : "text-rose-400"
+                }`}
+              >
+                {buildResult.success ? (
+                  <CheckCircle2 className="w-4 h-4 shrink-0" />
+                ) : (
+                  <AlertTriangle className="w-4 h-4 shrink-0" />
+                )}
                 <span>
-                  {buildResult.dry_run ? "[DRY-RUN] Pipeline simulated" : "ISO Build Complete"}
+                  {buildResult.success
+                    ? buildResult.dry_run
+                      ? "[DRY-RUN] Pipeline simulated"
+                      : lang === "es"
+                      ? "ISO compilada correctamente"
+                      : "ISO Build Complete"
+                    : lang === "es"
+                    ? "Error al compilar ISO"
+                    : "ISO Build Failed"}
                 </span>
               </div>
               {buildResult.logs.map((l, i) => (
-                <div key={i} style={{ color: "var(--text-secondary)" }}>
-                  • [{l.step}] {l.command}
+                <div
+                  key={i}
+                  className={l.success ? "" : "text-rose-400"}
+                  style={{ color: l.success ? "var(--text-secondary)" : undefined }}
+                >
+                  {l.success ? "✓" : "✗"} [{l.step}] {l.command}
+                  {l.detail ? ` — ${l.detail}` : ""}
                 </div>
               ))}
             </div>

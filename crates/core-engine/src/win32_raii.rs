@@ -104,9 +104,57 @@ const BEGIN_SYSTEM_CHANGE: u32 = 100;
 const END_SYSTEM_CHANGE: u32 = 101;
 const MODIFY_SETTINGS: u32 = 12;
 
+struct ComApartmentGuard {
+    should_uninit: bool,
+    co_uninit: Option<unsafe extern "system" fn()>,
+    _ole32: Option<SafeLibrary>,
+}
+
+impl ComApartmentGuard {
+    fn init_multithreaded() -> Self {
+        type CoInitExFn = unsafe extern "system" fn(*const std::ffi::c_void, u32) -> i32;
+        type CoUninitFn = unsafe extern "system" fn();
+        let Ok(ole32) = SafeLibrary::load_system32("ole32.dll") else {
+            return Self {
+                should_uninit: false,
+                co_uninit: None,
+                _ole32: None,
+            };
+        };
+        let Some(init_raw) = (unsafe { ole32.get_proc_raw(c"CoInitializeEx") }) else {
+            return Self {
+                should_uninit: false,
+                co_uninit: None,
+                _ole32: Some(ole32),
+            };
+        };
+        let co_uninit = unsafe { ole32.get_proc_raw(c"CoUninitialize") }
+            .map(|p| unsafe { std::mem::transmute::<_, CoUninitFn>(p) });
+        let co_init: CoInitExFn = unsafe { std::mem::transmute(init_raw) };
+        // COINIT_MULTITHREADED = 0x0; returns S_OK (0) or S_FALSE (1) if COM must be uninitialized
+        let hr = unsafe { co_init(std::ptr::null(), 0) };
+        Self {
+            should_uninit: (hr == 0 || hr == 1) && co_uninit.is_some(),
+            co_uninit,
+            _ole32: Some(ole32),
+        }
+    }
+}
+
+impl Drop for ComApartmentGuard {
+    fn drop(&mut self) {
+        if self.should_uninit {
+            if let Some(uninit) = self.co_uninit {
+                unsafe { uninit() };
+            }
+        }
+    }
+}
+
 /// Creates and commits a Windows System Restore Point natively via `srclient.dll` (`SRSetRestorePointW`),
 /// avoiding PowerShell spawning. Requires Administrator privileges and System Protection enabled.
 pub fn create_restore_point_native(description: &str) -> Result<i64, String> {
+    let _com_guard = ComApartmentGuard::init_multithreaded();
     let srclient = SafeLibrary::load_system32("srclient.dll")?;
     let proc_ptr = unsafe { srclient.get_proc_raw(c"SRSetRestorePointW") }
         .ok_or_else(|| "SRSetRestorePointW export not found in srclient.dll".to_string())?;
@@ -138,6 +186,13 @@ pub fn create_restore_point_native(description: &str) -> Result<i64, String> {
             "SRSetRestorePointW begin failed (status={}, win32={}) — ensure WinUtility DB is Administrator and System Protection is enabled",
             status_code, win_err
         ));
+    }
+
+    if seq == 0 {
+        return Err(
+            "Windows System Restore skipped creation due to 24-hour frequency throttle (SystemRestorePointCreationFrequency)"
+                .to_string(),
+        );
     }
 
     let end_info = RestorePointInfoW {

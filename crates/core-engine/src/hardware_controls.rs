@@ -32,15 +32,21 @@ fn persist_and_log(
     let is_dry = options.mode == ExecutionMode::DryRun;
     let mut logs = Vec::new();
 
-    let (snapshot, backup_created) = if options.create_backup {
+    if !is_dry && !entries.is_empty() && crate::wal::wal_path(backup_dir).exists() {
+        return Err(ExecutionError::Snapshot(
+            crate::snapshot::SnapshotError::PendingWalExists,
+        ));
+    }
+
+    let (snapshot, snap_path, backup_created) = if options.create_backup {
         let snap = SessionSnapshot::new(
             label.to_string(),
             is_dry,
             vec![tweak_id.to_string()],
             entries.clone(),
         );
-        save_snapshot(backup_dir, &snap)?;
-        (Some(snap), true)
+        let saved_path = save_snapshot(backup_dir, &snap)?;
+        (Some(snap), Some(saved_path), true)
     } else {
         logs.push(ExecutionStepLog {
             tweak_id: "backup".into(),
@@ -48,14 +54,14 @@ fn persist_and_log(
             success: true,
             dry_run: is_dry,
         });
-        (None, false)
+        (None, None, false)
     };
 
     let session_id = snapshot
         .as_ref()
         .map(|s| s.id.clone())
         .unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
-    let step_logs = crate::wal::execute_entries_with_wal(
+    let step_logs = match crate::wal::execute_entries_with_wal(
         is_dry,
         session_id,
         label,
@@ -63,7 +69,17 @@ fn persist_and_log(
         reg,
         None,
         backup_dir,
-    )?;
+    ) {
+        Ok(l) => l,
+        Err(err) => {
+            if !is_dry && !crate::wal::wal_path(backup_dir).exists() {
+                if let Some(ref p) = snap_path {
+                    let _ = std::fs::remove_file(p);
+                }
+            }
+            return Err(err);
+        }
+    };
     logs.extend(step_logs);
 
     Ok(ApplyResult {
@@ -270,15 +286,19 @@ pub fn set_cpu_boost_mode(
             vec!["/setdcvalueindex", "SCHEME_CURRENT", "SUB_PROCESSOR", "PERFBOOSTMODE", &dc_str],
             vec!["/setactive", "SCHEME_CURRENT"],
         ];
+        let mut any_ok = false;
         for args in steps {
             let label = format!("powercfg {}", args.join(" "));
             match cmd.run("powercfg", &args) {
-                Ok(_) => res.logs.push(ExecutionStepLog {
-                    tweak_id: "cpu_boost_mode".into(),
-                    action_summary: format!("{} -> OK", label),
-                    success: true,
-                    dry_run: false,
-                }),
+                Ok(_) => {
+                    any_ok = true;
+                    res.logs.push(ExecutionStepLog {
+                        tweak_id: "cpu_boost_mode".into(),
+                        action_summary: format!("{} -> OK", label),
+                        success: true,
+                        dry_run: false,
+                    });
+                }
                 Err(e) => res.logs.push(ExecutionStepLog {
                     tweak_id: "cpu_boost_mode".into(),
                     action_summary: format!("{} -> {}", label, e),
@@ -286,6 +306,9 @@ pub fn set_cpu_boost_mode(
                     dry_run: false,
                 }),
             }
+        }
+        if !any_ok {
+            res.applied_count = 0;
         }
     }
 
@@ -299,7 +322,10 @@ pub fn set_pci_msi_mode(
     reg: &dyn RegistryBackend,
     backup_dir: &Path,
 ) -> Result<ApplyResult, ExecutionError> {
-    if !reg_path.starts_with("SYSTEM\\CurrentControlSet\\Enum\\PCI\\") {
+    if !reg_path.starts_with("SYSTEM\\CurrentControlSet\\Enum\\PCI\\")
+        || !reg_path.ends_with("\\Device Parameters\\Interrupt Management\\MessageSignaledInterruptProperties")
+        || reg_path.contains("..")
+    {
         return Err(ExecutionError::Backend(
             crate::backends::BackendError::Registry(
                 reg_path.into(),
@@ -335,10 +361,11 @@ pub fn list_gpu_preferences() -> Vec<GpuPreferenceEntry> {
     key.enum_values()
         .flatten()
         .filter_map(|(name, val)| {
-            let s = val.to_string();
-            if name.trim().is_empty() {
+            let trimmed = name.trim();
+            if trimmed.is_empty() || !trimmed.to_ascii_lowercase().ends_with(".exe") {
                 return None;
             }
+            let s = val.to_string();
             let mode = if s.contains("GpuPreference=1") {
                 "igpu"
             } else if s.contains("GpuPreference=2") {
@@ -352,6 +379,23 @@ pub fn list_gpu_preferences() -> Vec<GpuPreferenceEntry> {
             })
         })
         .collect()
+}
+
+pub fn merge_gpu_preference_string(existing: Option<&str>, preference: u32) -> String {
+    let pref_val = match preference {
+        1 => "GpuPreference=1",
+        2 => "GpuPreference=2",
+        _ => "GpuPreference=0",
+    };
+    let mut parts: Vec<String> = existing
+        .unwrap_or_default()
+        .split(';')
+        .map(str::trim)
+        .filter(|tok| !tok.is_empty() && !tok.to_ascii_lowercase().starts_with("gpupreference="))
+        .map(ToString::to_string)
+        .collect();
+    parts.insert(0, pref_val.to_string());
+    format!("{};", parts.join(";"))
 }
 
 pub fn set_gpu_preference(
@@ -383,18 +427,18 @@ pub fn set_gpu_preference(
 
     let path = "Software\\Microsoft\\DirectX\\UserGpuPreferences";
     let prev = reg.read_value(RegistryHive::Hkcu, path, trimmed)?;
-    let val = match preference {
-        1 => "GpuPreference=1;",
-        2 => "GpuPreference=2;",
-        _ => "GpuPreference=0;",
+    let existing_str = match &prev {
+        Some(StoredRegistryValue::Sz(s)) => Some(s.as_str()),
+        _ => None,
     };
+    let val = merge_gpu_preference_string(existing_str, preference);
     let entries = vec![SnapshotEntry::Registry {
         tweak_id: "hybrid_gpu_pref".into(),
         hive: RegistryHive::Hkcu,
         path: path.into(),
         value_name: trimmed.into(),
         previous_value: prev,
-        new_value: Some(StoredRegistryValue::Sz(val.into())),
+        new_value: Some(StoredRegistryValue::Sz(val)),
     }];
 
     persist_and_log(
@@ -418,14 +462,14 @@ const SVCHOST_CONTROL_PATH: &str = "SYSTEM\\CurrentControlSet\\Control";
 const SVCHOST_DEFAULT_KB: u32 = 3_670_016; // 3.5 GB Windows default
 
 pub fn get_svchost_split_status(total_ram_gb: f64, reg: &dyn RegistryBackend) -> SvcHostSplitStatus {
-    let ram_gb_clamped = (total_ram_gb.round() as u32).clamp(4, 128);
+    let ram_gb_clamped = (total_ram_gb.round() as u32).clamp(4, 1024);
     let recommended_merge_kb = ram_gb_clamped.saturating_mul(1024).saturating_mul(1024);
     let current_kb = reg
         .read_value(RegistryHive::Hklm, SVCHOST_CONTROL_PATH, "SvcHostSplitThresholdInKB")
         .ok()
         .flatten()
         .and_then(|v| v.as_u32());
-    let is_merged = current_kb.is_some_and(|cur| cur > SVCHOST_DEFAULT_KB);
+    let is_merged = current_kb.is_some_and(|cur| cur >= recommended_merge_kb && cur > SVCHOST_DEFAULT_KB);
     SvcHostSplitStatus {
         current_kb,
         recommended_merge_kb,
@@ -440,7 +484,7 @@ pub fn set_svchost_split_threshold(
     reg: &dyn RegistryBackend,
     backup_dir: &Path,
 ) -> Result<ApplyResult, ExecutionError> {
-    let ram_gb_clamped = (total_ram_gb.round() as u32).clamp(4, 128);
+    let ram_gb_clamped = (total_ram_gb.round() as u32).clamp(4, 1024);
     let target_kb = if merge_for_ram {
         ram_gb_clamped.saturating_mul(1024).saturating_mul(1024)
     } else {
@@ -544,7 +588,10 @@ pub fn apply_oled_timeout_guardrail(
 }
 
 const AMD_ULPS_BOOT_SCRIPT: &str = r#"Get-ChildItem 'HKLM:\SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}' -ErrorAction SilentlyContinue |
-Where-Object { (Get-ItemProperty $_.PSPath -ErrorAction SilentlyContinue).ProviderName -match 'AMD|ATI' } |
+Where-Object {
+  $p = Get-ItemProperty $_.PSPath -ErrorAction SilentlyContinue
+  ($p.ProviderName -match 'AMD|ATI|Advanced Micro Devices') -or ($p.DriverDesc -match 'Radeon|AMD')
+} |
 ForEach-Object {
   if ($null -ne (Get-ItemProperty $_.PSPath -Name EnableUlps -ErrorAction SilentlyContinue).EnableUlps) {
     Set-ItemProperty -Path $_.PSPath -Name EnableUlps -Value 0 -Type DWord
@@ -552,8 +599,62 @@ ForEach-Object {
 }
 "#;
 
-pub fn amd_ulps_task_script_and_tr(backup_dir: &Path) -> (std::path::PathBuf, String) {
-    let script_path = backup_dir.join("scripts").join("persist_disable_amd_ulps.ps1");
+pub fn hardened_system_scripts_dir() -> std::path::PathBuf {
+    let base = std::env::var("ProgramData").unwrap_or_else(|_| r"C:\ProgramData".into());
+    std::path::PathBuf::from(base).join("WinUtilityDB").join("system_scripts")
+}
+
+fn run_icacls(args: &[&str]) -> Result<(), String> {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    let out = std::process::Command::new("icacls.exe")
+        .args(args)
+        .creation_flags(CREATE_NO_WINDOW)
+        .output()
+        .map_err(|e| format!("Failed to invoke icacls.exe: {}", e))?;
+    if !out.status.success() {
+        let msg = format!(
+            "{} {}",
+            String::from_utf8_lossy(&out.stdout).trim(),
+            String::from_utf8_lossy(&out.stderr).trim()
+        );
+        return Err(format!("icacls.exe {} failed: {}", args.join(" "), msg.trim()));
+    }
+    Ok(())
+}
+
+fn harden_system_script_acl(dir: &Path, script: &Path) -> Result<(), String> {
+    std::fs::create_dir_all(dir)
+        .map_err(|e| format!("Failed to create hardened scripts dir: {}", e))?;
+    let dir_str = dir.to_string_lossy().to_string();
+    run_icacls(&[
+        &dir_str,
+        "/inheritance:r",
+        "/grant:r",
+        "*S-1-5-18:(OI)(CI)F",
+        "/grant:r",
+        "*S-1-5-32-544:(OI)(CI)F",
+        "/grant:r",
+        "*S-1-5-32-545:(OI)(CI)RX",
+    ])?;
+    if script.exists() {
+        let script_str = script.to_string_lossy().to_string();
+        run_icacls(&[
+            &script_str,
+            "/inheritance:r",
+            "/grant:r",
+            "*S-1-5-18:F",
+            "/grant:r",
+            "*S-1-5-32-544:F",
+            "/grant:r",
+            "*S-1-5-32-545:RX",
+        ])?;
+    }
+    Ok(())
+}
+
+pub fn amd_ulps_task_script_and_tr(_backup_dir: &Path) -> (std::path::PathBuf, String) {
+    let script_path = hardened_system_scripts_dir().join("persist_disable_amd_ulps.ps1");
     let tr = format!(
         "powershell.exe -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File \"{}\"",
         script_path.display()
@@ -602,13 +703,20 @@ pub fn set_amd_ulps_persistent_task(
     }
 
     if enable {
-        if let Err(err) = crate::snapshot::atomic_write_string(&script_path, AMD_ULPS_BOOT_SCRIPT) {
+        let scripts_dir = hardened_system_scripts_dir();
+        if let Err(err) = harden_system_script_acl(&scripts_dir, &script_path)
+            .and_then(|()| {
+                crate::snapshot::atomic_write_string(&script_path, AMD_ULPS_BOOT_SCRIPT)
+                    .map_err(|e| e.to_string())
+            })
+            .and_then(|()| harden_system_script_acl(&scripts_dir, &script_path))
+        {
             return crate::maintenance::MaintenanceActionResult {
                 action_id: "amd_ulps_task".into(),
                 dry_run: false,
                 success: false,
-                summary: "Failed to write ULPS maintenance helper script".into(),
-                logs: vec![err.to_string()],
+                summary: "Failed to write and ACL-harden ULPS maintenance helper script".into(),
+                logs: vec![err],
             };
         }
     }

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Check, Cpu, Info, Laptop, Loader2, ShieldAlert, Sliders, Sparkles } from "lucide-react";
 import type {
   AutoSwitchConfig,
@@ -54,7 +54,7 @@ interface HardwareViewProps {
   onApplySelected: () => void;
   onInspect: (tweak: TweakDefinition) => void;
   dryRun: boolean;
-  onStartTask: (title: string) => void;
+  onStartTask: (title: string, totalSteps?: number) => void;
   onNotify: (tone: ToastTone, title: string, detail?: string) => void;
   onReportLogs: (logs: ExecutionStepLog[], backupCreated?: boolean, snapshotId?: string | null) => void;
   dict: LocaleDict;
@@ -106,6 +106,8 @@ export function HardwareView({
   const [busyUlpsTask, setBusyUlpsTask] = useState(false);
   const [bcdTimer, setBcdTimer] = useState<BcdTimerStatus | null>(null);
   const [busyHpetClean, setBusyHpetClean] = useState(false);
+  const dictRef = useRef(dict);
+  dictRef.current = dict;
 
   const loadPowerStatus = useCallback(() => {
     setLoadingPower(true);
@@ -134,13 +136,13 @@ export function HardwareView({
     setLoadingMsi(true);
     getPciMsiDevices()
       .then(setMsiDevices)
-      .catch((err) => onNotify("error", tr(dict, "toasts.apply_err"), String(err)))
+      .catch((err) => onNotify("error", tr(dictRef.current, "toasts.apply_err"), String(err)))
       .finally(() => setLoadingMsi(false));
     listGpuPreferences().then(setGpuPrefs).catch(() => {});
     getSvchostSplitStatus().then(setSvchostStatus).catch(() => {});
     getDisplayTimeout().then(setDisplayTimeout).catch(() => {});
     probeBcdTimer().then(setBcdTimer).catch(() => {});
-  }, [dict, onNotify, loadPowerStatus]);
+  }, [onNotify, loadPowerStatus]);
 
   const handleCleanBcdHpet = async () => {
     setBusyHpetClean(true);
@@ -172,7 +174,7 @@ export function HardwareView({
   const hasAmdGpu = system.graphics.adapters.some((g) => g.vendor === "amd");
   const hasAmdIgpu = system.graphics.adapters.some((g) => g.vendor === "amd" && g.is_integrated);
   const hasIntelArc = system.graphics.adapters.some(
-    (g) => g.vendor === "intel" && (!g.is_integrated || g.name.toLowerCase().includes("arc"))
+    (g) => g.vendor === "intel" && !g.is_integrated
   );
 
   const handleSvchostApply = async (mergeForRam: boolean) => {
@@ -229,7 +231,7 @@ export function HardwareView({
     onStartTask(tr(dict, "hardware_ui.mpo_title"));
     try {
       const res = await setMpoMode(target, dryRun, true);
-      setMpoTarget(target);
+      if (!dryRun) setMpoTarget(target);
       onReportLogs(res.logs, res.backup_created, res.snapshot?.id ?? null);
     } catch (err) {
       onReportLogs([{ tweak_id: "hardware_mpo", action_summary: String(err), success: false, dry_run: dryRun }], false, null);
@@ -648,7 +650,19 @@ export function HardwareView({
                   </HoverTooltip>
                 )}
                 <span className="text-[11px] font-mono-tech" style={{ color: "var(--text-secondary)" }}>
-                  {blocked ? ev.compatibility : ev?.live_state}
+                  {blocked
+                    ? ev.compatibility === "blocked_by_guard"
+                      ? tr(dict, "tweaks_ui.status.blocked_guard")
+                      : ev.compatibility === "not_applicable_os"
+                      ? tr(dict, "tweaks_ui.status.incompatible_os")
+                      : tr(dict, "tweaks_ui.status.incompatible_hw")
+                    : ev?.live_state === "applied"
+                    ? tr(dict, "tweaks_ui.status.applied")
+                    : ev?.live_state === "partially_applied"
+                    ? tr(dict, "tweaks_ui.status.partially_applied")
+                    : ev?.live_state === "unknown"
+                    ? tr(dict, "tweaks_ui.status.unknown")
+                    : tr(dict, "tweaks_ui.status.not_applied")}
                 </span>
                 <button
                   onClick={() => onInspect(t)}

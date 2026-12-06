@@ -10,10 +10,10 @@ jobs:
   verify-windows:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v6
         with:
           node-version: "24"
           cache: "npm"
@@ -120,15 +120,18 @@ jobs:
               throw "PSScriptAnalyzer errors found in $f"
             }
           }
+          powershell -NoProfile -ExecutionPolicy Bypass -File powershell/bootstrap.ps1 -NoBinary -DryRun
           powershell -NoProfile -ExecutionPolicy Bypass -File powershell/fallback-tui.ps1 -Profile standard -DryRun -NonInteractive
+          powershell -NoProfile -ExecutionPolicy Bypass -File powershell/fallback-tui.ps1 -Profile extreme -DryRun -NonInteractive
           powershell -NoProfile -ExecutionPolicy Bypass -File powershell/clean.ps1 -Profile standard -DryRun -NonInteractive
           powershell -NoProfile -ExecutionPolicy Bypass -File powershell/power.ps1 -ListOnly -DryRun
           powershell -NoProfile -ExecutionPolicy Bypass -File powershell/power.ps1 -Profile standard -DryRun
+          powershell -NoProfile -ExecutionPolicy Bypass -File powershell/power.ps1 -CleanupOrphans -DryRun
 
   security-supply-chain:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
       - name: Install cargo-deny
         uses: taiki-e/install-action@cargo-deny

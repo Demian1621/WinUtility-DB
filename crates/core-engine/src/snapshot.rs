@@ -14,6 +14,10 @@ pub enum SnapshotError {
     Json(#[from] serde_json::Error),
     #[error("Snapshot not found: {0}")]
     NotFound(String),
+    #[error("Pending crash-recovery WAL exists; recover or dismiss it before starting a new Live session")]
+    PendingWalExists,
+    #[error("Snapshot is already reverted: {0}")]
+    AlreadyReverted(String),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

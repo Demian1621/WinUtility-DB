@@ -73,8 +73,12 @@ pub fn classify_is_integrated(vendor: GpuVendor, name: &str, dedicated_vram_mb: 
     match vendor {
         GpuVendor::Intel => !upper.contains("ARC A") && !upper.contains("ARC B") && dedicated_vram_mb <= 1024,
         GpuVendor::Amd => {
+            let is_discrete_vega = upper.contains("RX VEGA")
+                || upper.contains("VEGA 56")
+                || upper.contains("VEGA 64")
+                || upper.contains("VEGA FRONTIER");
             upper.contains("RADEON(TM) GRAPHICS")
-                || upper.contains("VEGA")
+                || (upper.contains("VEGA") && !is_discrete_vega && dedicated_vram_mb <= 2048)
                 || upper.contains("780M")
                 || upper.contains("680M")
                 || upper.contains("890M")
@@ -95,9 +99,13 @@ fn read_amd_ulps_state() -> Option<bool> {
         if let Ok(sub) = class_key.open_subkey(&subkey_name) {
             let provider: String = sub.get_value("ProviderName").unwrap_or_default();
             let desc: String = sub.get_value("DriverDesc").unwrap_or_default();
-            let matches_amd = provider.to_ascii_uppercase().contains("AMD")
-                || provider.to_ascii_uppercase().contains("ATI")
-                || desc.to_ascii_uppercase().contains("RADEON");
+            let p_up = provider.to_ascii_uppercase();
+            let d_up = desc.to_ascii_uppercase();
+            let matches_amd = p_up.contains("AMD")
+                || p_up.contains("ATI")
+                || p_up.contains("ADVANCED MICRO DEVICES")
+                || d_up.contains("RADEON")
+                || d_up.contains("AMD");
             if matches_amd {
                 if let Ok(val) = sub.get_value::<u32, _>("EnableUlps") {
                     return Some(val != 0);
@@ -193,12 +201,24 @@ pub fn parse_cm_resource_list_max_bar_mb(raw: &[u8]) -> Option<u64> {
 
 fn probe_rebar_status(adapters: &[GpuInfo]) -> (RebarStatus, Option<u64>) {
     let hklm = RegKey::predef(HKEY_LOCAL_MACHINE);
-    let has_discrete_gpu = adapters.iter().any(|a| !a.is_integrated);
+    let discrete_gpus: Vec<&GpuInfo> = adapters.iter().filter(|a| !a.is_integrated).collect();
+    let has_discrete_gpu = !discrete_gpus.is_empty();
+    let discrete_pci_prefixes: Vec<String> = discrete_gpus
+        .iter()
+        .filter(|g| g.vendor_id != 0 && g.device_id != 0)
+        .map(|g| format!("VEN_{:04X}&DEV_{:04X}", g.vendor_id, g.device_id))
+        .collect();
 
-    // 1. Inspect actual PCI device Control\AllocConfig memory BAR ranges under Enum\PCI
-    let mut best_bar_mb: Option<u64> = None;
+    // 1. Inspect actual PCI device Control\AllocConfig memory BAR ranges under Enum\PCI.
+    // Prefer matching discrete GPU VEN/DEV IDs so an iGPU aperture BAR does not mask a discrete GPU.
+    let mut discrete_bar_mb: Option<u64> = None;
+    let mut any_bar_mb: Option<u64> = None;
     if let Ok(pci_root) = hklm.open_subkey("SYSTEM\\CurrentControlSet\\Enum\\PCI") {
         for dev_id in pci_root.enum_keys().flatten() {
+            let dev_up = dev_id.to_ascii_uppercase();
+            let matches_discrete = discrete_pci_prefixes
+                .iter()
+                .any(|pref| dev_up.contains(pref));
             if let Ok(dev_key) = pci_root.open_subkey(&dev_id) {
                 for inst in dev_key.enum_keys().flatten() {
                     if let Ok(inst_key) = dev_key.open_subkey(&inst) {
@@ -209,7 +229,11 @@ fn probe_rebar_status(adapters: &[GpuInfo]) -> (RebarStatus, Option<u64>) {
                         if let Ok(ctrl) = inst_key.open_subkey("Control") {
                             if let Ok(raw_val) = ctrl.get_raw_value("AllocConfig") {
                                 if let Some(mb) = parse_cm_resource_list_max_bar_mb(&raw_val.bytes) {
-                                    best_bar_mb = Some(best_bar_mb.map_or(mb, |prev| prev.max(mb)));
+                                    any_bar_mb = Some(any_bar_mb.map_or(mb, |prev| prev.max(mb)));
+                                    if matches_discrete {
+                                        discrete_bar_mb =
+                                            Some(discrete_bar_mb.map_or(mb, |prev| prev.max(mb)));
+                                    }
                                 }
                             }
                         }
@@ -218,6 +242,12 @@ fn probe_rebar_status(adapters: &[GpuInfo]) -> (RebarStatus, Option<u64>) {
             }
         }
     }
+
+    let best_bar_mb = if !discrete_pci_prefixes.is_empty() {
+        discrete_bar_mb.or(any_bar_mb)
+    } else {
+        any_bar_mb
+    };
 
     if let Some(bar_mb) = best_bar_mb {
         if bar_mb > 256 {

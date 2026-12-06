@@ -70,6 +70,32 @@ pub fn check_compatibility(
         }
     }
 
+    if !tweak.hardware_filter.cpu_vendor.is_empty() {
+        let cpu_str = match system.cpu.vendor {
+            CpuVendor::Intel => "intel",
+            CpuVendor::Amd => "amd",
+            CpuVendor::Unknown => "unknown",
+        };
+        if !tweak.hardware_filter.cpu_vendor.iter().any(|c| c == cpu_str) {
+            return (CompatibilityState::NotApplicableHardware, None, None);
+        }
+    }
+
+    if !tweak.hardware_filter.gpu_vendor.is_empty() {
+        let has_matching_gpu = system.graphics.adapters.iter().any(|g| {
+            let g_str = match g.vendor {
+                GpuVendor::Nvidia => "nvidia",
+                GpuVendor::Amd => "amd",
+                GpuVendor::Intel => "intel",
+                GpuVendor::Unknown => "unknown",
+            };
+            tweak.hardware_filter.gpu_vendor.iter().any(|v| v == g_str)
+        });
+        if !has_matching_gpu {
+            return (CompatibilityState::NotApplicableHardware, None, None);
+        }
+    }
+
     let form_str = match system.power.form_factor {
         FormFactor::Laptop => "laptop",
         FormFactor::Desktop => "desktop",
@@ -109,40 +135,17 @@ pub fn check_compatibility(
         );
     }
 
-    if !tweak.hardware_filter.cpu_vendor.is_empty() {
-        let cpu_str = match system.cpu.vendor {
-            CpuVendor::Intel => "intel",
-            CpuVendor::Amd => "amd",
-            CpuVendor::Unknown => "unknown",
-        };
-        if !tweak.hardware_filter.cpu_vendor.iter().any(|c| c == cpu_str) {
-            return (CompatibilityState::NotApplicableHardware, None, None);
+    let active_warning = match tweak.warning.as_deref() {
+        Some("anticheat_vanguard_faceit") => {
+            if system.security.vanguard_detected || system.security.faceit_detected {
+                Some("anticheat_vanguard_faceit".to_string())
+            } else {
+                None
+            }
         }
-    }
-
-    if !tweak.hardware_filter.gpu_vendor.is_empty() {
-        let has_matching_gpu = system.graphics.adapters.iter().any(|g| {
-            let g_str = match g.vendor {
-                GpuVendor::Nvidia => "nvidia",
-                GpuVendor::Amd => "amd",
-                GpuVendor::Intel => "intel",
-                GpuVendor::Unknown => "unknown",
-            };
-            tweak.hardware_filter.gpu_vendor.iter().any(|v| v == g_str)
-        });
-        if !has_matching_gpu {
-            return (CompatibilityState::NotApplicableHardware, None, None);
-        }
-    }
-
-    let mut active_warning = None;
-    if tweak.warning.as_deref() == Some("anticheat_vanguard_faceit")
-        && (system.security.vanguard_detected || system.security.faceit_detected)
-    {
-        active_warning = Some("anticheat_vanguard_faceit".to_string());
-    } else if let Some(w) = &tweak.warning {
-        active_warning = Some(w.clone());
-    }
+        Some(other) => Some(other.to_string()),
+        None => None,
+    };
 
     (CompatibilityState::Applicable, None, active_warning)
 }
@@ -183,8 +186,8 @@ pub fn probe_live_state(
                 value_name,
                 mask,
                 set_bits,
+                only_if_exists,
                 vendor_match,
-                ..
             } => {
                 let paths = if let Some(vm) = vendor_match {
                     reg.find_gpu_class_subkeys(vm).unwrap_or_default()
@@ -192,18 +195,24 @@ pub fn probe_live_state(
                     vec![path.clone()]
                 };
                 for target_path in paths {
-                    total += 1;
-                    if let Ok(Some(cur)) = reg.read_value(*hive, &target_path, value_name) {
-                        if let Some(v) = cur.as_u32() {
-                            let ok = if *set_bits {
-                                (v & *mask) == *mask
-                            } else {
-                                (v & *mask) == 0
-                            };
-                            if ok {
-                                matched += 1;
+                    match reg.read_value(*hive, &target_path, value_name) {
+                        Ok(Some(cur)) => {
+                            total += 1;
+                            if let Some(v) = cur.as_u32() {
+                                let ok = if *set_bits {
+                                    (v & *mask) == *mask
+                                } else {
+                                    (v & *mask) == 0
+                                };
+                                if ok {
+                                    matched += 1;
+                                }
                             }
                         }
+                        Ok(None) if !*only_if_exists => {
+                            total += 1;
+                        }
+                        _ => {}
                     }
                 }
             }

@@ -51,11 +51,11 @@ Download `winutility-db-x86_64-windows.exe` from [**GitHub Releases**](https://g
 | Module | What It Does |
 | :--- | :--- |
 | **Hardware Probe (`hardware-probe`)** | Native detection of exact Windows build/LTSC edition, CPU P/E-Core & **AMD Ryzen X3D** topology, GPU & **Resizable BAR (ReBAR)** state, RAM channel/DIMM layout, chassis/battery wear (SMBIOS + WMI), PCIe MSI capability, and kernel anti-cheats (**Vanguard / FACEIT**). |
-| **10 Master Profiles + Inspector `(i)`** | 6 progressive profiles (*Essential → Barebone*) and 4 specialized profiles (*Laptop/Battery*, *Creators/Dev*, *Privacy/Anti-AI*, *Low Spec*), with OS/hardware filtering and transparent registry/service action inspection. |
-| **App Hub (`package-hub`)** | Unified **WinGet / Chocolatey / Scoop** manager with **305+ verified packages**, **12 Curated Packs** with **Lite / Base / Full** tiers (including **5 Gamer Ecosystem packs** covering **Riot Client + Vanguard**, AAA multi-store, Sandbox/Mods, Retro Emulation, and Streaming), FOSS filters, and exact installed detection. |
+| **10 Master Profiles + Inspector `(i)`** | 6 progressive profiles (*Essential → Barebone*) and 4 specialized profiles (*Laptop/Battery*, *Creators/Dev*, *Privacy/Anti-AI*, *Low Spec*), covering **71 auditable tweaks** with OS/hardware filtering and transparent registry/service action inspection. |
+| **App Hub (`package-hub`)** | Unified **WinGet / Chocolatey / Scoop** manager with **305+ verified packages**, **18 Curated Packs** with **Lite / Base / Full** tiers (including **11 Gamer Ecosystem packs** covering **Riot Client + Vanguard**, AAA multi-store, Sandbox/Mods, Retro Emulation, and Streaming), FOSS filters, and exact installed detection. |
 | **Deep Cleanup & Debloat (`cleanup-engine`)** | Parallel anti-symlink/anti-junction (`FILE_ATTRIBUTE_REPARSE_POINT`) scanner, sacred-path guardrails, inactive/stale (>30d) orphan safety checks, superseded-only OEM driver listing (`pnputil`), AppX tier debloating with **OneDrive file guard** & immutable Edge WebView2 protection. |
 | **Power Engine & Deep Hardware** | 10 hardware-calibrated power schemes (`.pow` backup before apply), automatic AC/DC & game-boost switcher, **Laptop Shield** (blocks `Ultimate Performance` / `powercfg -h off` on laptops), **Intel Arc ASPM** protection, 3-mode MPO, CPU Boost mode, PCIe MSI, and OLED idle guardrail. |
-| **Windows Update & Repairs** | Selective Windows Update pause/deferral profiles, strict **GPU driver block** via WU policies, 7 SFC/DISM/network repair workflows, Windows Features toggles, GPU shader cleaner, and 14 classic Windows control panels. |
+| **Config, Startup, DNS & Repairs** | Reversible **Startup Manager** (`StartupApproved`), **DNS + DoH** quick switcher with backup & per-adapter Nagle latency toggle, selective Windows Update profiles, **GPU driver block**, 8 SFC/DISM/network repairs, Windows Features, GPU shader cleaner, and 14 classic control panels. |
 | **ISO Studio (`iso-studio`)** | Streaming SHA-256 verification, hardened `autounattend.xml` generator (SAM username sanitization, TPM/MS-Account bypass options), and offline `DISM / oscdimg` builder protecting WebView2 and Game Bar. |
 | **Snapshots + WAL Rollback** | Optional Windows System Restore Point + atomic JSON snapshot backups (`Write-Through` + `MoveFileExW`), startup crash recovery banner (WAL), and atomic 1-click full restore from `%ProgramData%\WinUtilityDB\backups`. |
 
@@ -77,7 +77,7 @@ WinUtility DB strictly enforces engineering guardrails across Rust, UI, and Powe
 ```mermaid
 flowchart LR
     M["manifests/*.json<br/>(Single Source of Truth)"] --> CORE["core-engine<br/>(Evaluator, WAL, Power, Updates)"]
-    M --> HUB["package-hub<br/>(305+ Apps, 12 Tiered Packs)"]
+    M --> HUB["package-hub<br/>(305+ Apps, 18 Tiered Packs)"]
     M --> CLN["cleanup-engine<br/>(Guardrails, AppX, Orphans)"]
     M --> PS["powershell/*.ps1<br/>(Dual Bootstrap & TUI 5.1+)"]
     HW["hardware-probe<br/>(CPUID, DXGI, SMBIOS, Win32)"] --> CORE

@@ -1,6 +1,5 @@
 use crate::memory::read_raw_smbios_table;
 use serde::{Deserialize, Serialize};
-use std::process::Command;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -29,7 +28,24 @@ pub struct PowerChassisInfo {
 }
 
 pub fn is_portable_chassis_type(chassis_type: u8) -> bool {
-    matches!(chassis_type, 8 | 9 | 10 | 14 | 30 | 31 | 32)
+    matches!(chassis_type, 8 | 9 | 10 | 11 | 14 | 30 | 31 | 32)
+}
+
+pub fn is_desktop_chassis_type(chassis_type: u8) -> bool {
+    matches!(chassis_type, 3 | 4 | 5 | 6 | 7 | 13 | 15 | 16 | 35 | 36)
+}
+
+pub fn classify_form_factor(has_battery: bool, chassis_type: Option<u8>) -> FormFactor {
+    if chassis_type.is_some_and(is_portable_chassis_type) {
+        FormFactor::Laptop
+    } else if chassis_type.is_some_and(is_desktop_chassis_type) {
+        // A USB UPS exposes a HID battery on desktop towers — trust explicit SMBIOS desktop chassis.
+        FormFactor::Desktop
+    } else if has_battery {
+        FormFactor::Laptop
+    } else {
+        FormFactor::Desktop
+    }
 }
 
 /// Parses SMBIOS Type 3 Chassis Type byte (offset 0x05, masked to lower 7 bits).
@@ -70,32 +86,15 @@ pub fn parse_smbios_chassis_type(raw_rsmb: &[u8]) -> Option<u8> {
     None
 }
 
-fn query_s3_acpi_support() -> Option<bool> {
-    use std::os::windows::process::CommandExt;
-    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+pub fn query_native_s3_supported() -> Option<bool> {
+    use windows::Win32::System::Power::{GetPwrCapabilities, SYSTEM_POWER_CAPABILITIES};
 
-    let out = Command::new("powercfg")
-        .arg("/a")
-        .creation_flags(CREATE_NO_WINDOW)
-        .output()
-        .ok()?;
-    let stdout = String::from_utf8_lossy(&out.stdout).to_ascii_lowercase();
-    if stdout.contains("standby (s3)") || stdout.contains("(s3)") {
-        // Check if S3 appears before "not available" section (handles English, Spanish CP850 lossy, DE, FR, IT, PT)
-        let not_avail_idx = stdout
-            .find("not available")
-            .or_else(|| stdout.find("no est"))
-            .or_else(|| stdout.find("nicht verf"))
-            .or_else(|| stdout.find("ne sont pas"))
-            .or_else(|| stdout.find("non sono disponibili"))
-            .or_else(|| stdout.find("nao est"))
-            .or_else(|| stdout.find("não est"))
-            .unwrap_or(stdout.len());
-        if let Some(s3_idx) = stdout.find("(s3)") {
-            return Some(s3_idx < not_avail_idx);
-        }
+    let mut caps = SYSTEM_POWER_CAPABILITIES::default();
+    if unsafe { GetPwrCapabilities(&mut caps) } {
+        Some(caps.SystemS3 && !caps.AoAc)
+    } else {
+        None
     }
-    Some(false)
 }
 
 pub fn probe_power_chassis() -> PowerChassisInfo {
@@ -123,15 +122,10 @@ pub fn probe_power_chassis() -> PowerChassisInfo {
     };
 
     let chassis_type = read_raw_smbios_table().and_then(|raw| parse_smbios_chassis_type(&raw));
-    let portable_chassis = chassis_type.map(is_portable_chassis_type).unwrap_or(false);
-    let form_factor = if has_battery || portable_chassis {
-        FormFactor::Laptop
-    } else {
-        FormFactor::Desktop
-    };
+    let form_factor = classify_form_factor(has_battery, chassis_type);
 
     let laptop_shield_active = form_factor == FormFactor::Laptop;
-    let s3_sleep_supported = query_s3_acpi_support();
+    let s3_sleep_supported = query_native_s3_supported();
 
     PowerChassisInfo {
         form_factor,

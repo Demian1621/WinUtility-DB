@@ -146,6 +146,7 @@ export function DashboardView({
                 title={tr(dict, "dashboard.guards.laptop_shield")}
                 content={tr(dict, "dashboard.guards.laptop_shield_tip")}
                 tone="emerald"
+                preferredPlacement="bottom"
               >
                 <span className="text-[11px] font-mono-tech px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 cursor-help">
                   {tr(dict, "dashboard.guards.laptop_shield")}
@@ -157,6 +158,7 @@ export function DashboardView({
                 title={tr(dict, "dashboard.guards.ryzen_x3d")}
                 content={tr(dict, "dashboard.guards.ryzen_x3d_tip")}
                 tone="emerald"
+                preferredPlacement="bottom"
               >
                 <span className="text-[11px] font-mono-tech px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 cursor-help">
                   {tr(dict, "dashboard.guards.ryzen_x3d")}
@@ -168,6 +170,7 @@ export function DashboardView({
                 title={tr(dict, "dashboard.guards.intel_hybrid")}
                 content={tr(dict, "dashboard.guards.intel_hybrid_tip")}
                 tone="cyan"
+                preferredPlacement="bottom"
               >
                 <span className="text-[11px] font-mono-tech px-2.5 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 cursor-help">
                   {tr(dict, "dashboard.guards.intel_hybrid")}
@@ -186,23 +189,29 @@ export function DashboardView({
             return (
               <motion.div
                 key={card.title}
-                initial={{ opacity: 0, y: 10 }}
+                initial={{ opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.22, delay: i * 0.06 }}
-                className="shimmer-sweep p-4 rounded-xl border"
-                style={{
-                  backgroundColor: "var(--bg-panel)",
-                  borderColor: "var(--border-subtle)",
-                }}
+                transition={{ duration: 0.2, delay: i * 0.04 }}
+                className="panel-surface shimmer-sweep p-4 rounded-xl border"
               >
                 <div className="flex items-center justify-between mb-2">
                   <span className="text-xs font-medium" style={{ color: "var(--text-secondary)" }}>
                     {card.title}
                   </span>
-                  <Icon className="w-4 h-4" style={{ color: selectedProfile?.accent_color }} />
+                  <Icon
+                    className="w-4 h-4 shrink-0"
+                    style={{ color: selectedProfile?.accent_color }}
+                    aria-hidden="true"
+                  />
                 </div>
-                <div className="text-sm font-semibold truncate">{card.value}</div>
-                <div className="text-xs font-mono-tech mt-1 truncate" style={{ color: "var(--text-secondary)" }}>
+                <div className="text-sm font-semibold truncate" title={card.value}>
+                  {card.value}
+                </div>
+                <div
+                  className="text-xs font-mono-tech tabular-nums mt-1 truncate"
+                  title={card.sub}
+                  style={{ color: "var(--text-secondary)" }}
+                >
                   {card.sub}
                 </div>
               </motion.div>
@@ -211,13 +220,7 @@ export function DashboardView({
         </div>
 
         {/* Cross-hardware synergy box */}
-        <div
-          className="p-4 rounded-xl border flex flex-col md:flex-row md:items-center justify-between gap-3"
-          style={{
-            backgroundColor: "var(--bg-panel)",
-            borderColor: "var(--border-subtle)",
-          }}
-        >
+        <div className="panel-surface p-4 rounded-xl border flex flex-col md:flex-row md:items-center justify-between gap-3">
           <div>
             <div className="text-xs font-mono-tech uppercase" style={{ color: selectedProfile?.accent_color }}>
               {tr(dict, "dashboard.synergy_title")}
@@ -350,6 +353,12 @@ export function DashboardView({
         </div>
 
         {/* Live Profile Preview Bar */}
+        {selectedProfile && !preview && (
+          <div
+            className="h-24 rounded-xl border skeleton-shimmer"
+            style={{ borderColor: selectedProfile.accent_color }}
+          />
+        )}
         {selectedProfile && preview && (
           <div
             className="p-5 rounded-xl border flex flex-col lg:flex-row lg:items-center justify-between gap-4"

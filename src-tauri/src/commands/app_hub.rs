@@ -1,4 +1,4 @@
-use crate::commands::{emit_task_progress, TaskProgressEvent};
+use crate::commands::{emit_task_progress, next_task_id, TaskProgressEvent};
 use crate::state::AppState;
 use package_hub::{
     detect_installed_winget_ids, detect_managers, execute_package_batch_with_progress,
@@ -41,12 +41,18 @@ pub async fn run_package_action_cmd(
     state: State<'_, AppState>,
 ) -> Result<PackageExecutionResult, String> {
     let manifest = state.apps_manifest.clone();
+    let package_lock = state.package_lock.clone();
+    let task_id = next_task_id();
     let task_kind = format!("package_{:?}", action).to_ascii_lowercase();
     tauri::async_runtime::spawn_blocking(move || {
-        execute_package_batch_with_progress(&app_ids, manager, action, dry_run, &manifest, |u| {
+        let _pkg_guard = package_lock
+            .try_lock()
+            .map_err(|_| "Another package installation or removal batch is already running.".to_string())?;
+        Ok(execute_package_batch_with_progress(&app_ids, manager, action, dry_run, &manifest, |u| {
             emit_task_progress(
                 Some(&app),
                 TaskProgressEvent {
+                    task_id: task_id.clone(),
                     task_kind: task_kind.clone(),
                     current: u.index,
                     total: u.total,
@@ -58,8 +64,8 @@ pub async fn run_package_action_cmd(
                     dry_run: u.dry_run,
                 },
             );
-        })
+        }))
     })
     .await
-    .map_err(|e| e.to_string())
+    .map_err(|e| e.to_string())?
 }

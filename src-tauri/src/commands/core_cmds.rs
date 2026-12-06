@@ -8,78 +8,116 @@ use core_engine::executor::{
     rollback_all_active, rollback_snapshot, ApplyOptions, ApplyResult, BatchRollbackResult,
     ExecutionMode, ExportedConfig, RollbackResult, TweakDiffPreview,
 };
+use core_engine::manifest::LoadedManifests;
 use core_engine::snapshot::{list_snapshots, SessionSnapshot};
 use core_engine::wal::{detect_pending_wal, dismiss_pending_wal, recover_pending_wal, WalRecoveryResult};
-use hardware_probe::pci_msi::probe_msi_devices;
-use hardware_probe::probe_system;
+use hardware_probe::pci_msi::{probe_msi_devices, PciMsiDevice};
+use hardware_probe::{probe_system, SystemProfile};
+use std::path::Path;
+use std::sync::Mutex;
 use tauri::State;
 
-pub(crate) fn build_bootstrap_from_state(state: &AppState) -> Result<BootstrapPayload, String> {
-    let system = state.system.lock().map_err(|e| e.to_string())?.clone();
-    let evaluated = evaluate_all(&system, &state.manifests);
-    let snapshots = list_snapshots(&state.backup_dir).map_err(|e| e.to_string())?;
-    let pending_wal = detect_pending_wal(&state.backup_dir);
+fn build_bootstrap_impl(
+    system_arc: &Mutex<SystemProfile>,
+    manifests: &LoadedManifests,
+    backup_dir: &Path,
+) -> Result<BootstrapPayload, String> {
+    let system = system_arc.lock().map_err(|e| e.to_string())?.clone();
+    let evaluated = evaluate_all(&system, manifests);
+    let snapshots = list_snapshots(backup_dir).map_err(|e| e.to_string())?;
+    let pending_wal = detect_pending_wal(backup_dir);
 
     Ok(BootstrapPayload {
         backend_api_version: BACKEND_API_VERSION,
         system,
-        tweaks: state.manifests.tweaks.tweaks.clone(),
+        tweaks: manifests.tweaks.tweaks.clone(),
         evaluated,
-        profiles: state.manifests.profiles.profiles.clone(),
-        locales: state.manifests.locales.clone(),
+        profiles: manifests.profiles.profiles.clone(),
+        locales: manifests.locales.clone(),
         snapshots,
         pending_wal,
         default_dry_run: cfg!(debug_assertions),
-        backup_dir: state.backup_dir.display().to_string(),
+        backup_dir: backup_dir.display().to_string(),
         default_lang: detect_windows_default_lang(),
     })
 }
 
-#[tauri::command]
-pub fn get_app_bootstrap(state: State<'_, AppState>) -> Result<BootstrapPayload, String> {
-    build_bootstrap_from_state(&state)
+#[cfg(test)]
+pub(crate) fn build_bootstrap_from_state(state: &AppState) -> Result<BootstrapPayload, String> {
+    build_bootstrap_impl(&state.system, &state.manifests, &state.backup_dir)
 }
 
-pub(crate) fn refresh_profile_in_state(state: &AppState) -> Result<BootstrapPayload, String> {
+#[tauri::command]
+pub async fn get_app_bootstrap(state: State<'_, AppState>) -> Result<BootstrapPayload, String> {
+    let system_arc = state.system.clone();
+    let manifests = state.manifests.clone();
+    let backup_dir = state.backup_dir.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        build_bootstrap_impl(&system_arc, &manifests, &backup_dir)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+fn refresh_profile_impl(
+    system_arc: &Mutex<SystemProfile>,
+    msi_cache: &Mutex<Vec<PciMsiDevice>>,
+    manifests: &LoadedManifests,
+    backup_dir: &Path,
+) -> Result<BootstrapPayload, String> {
     let fresh = probe_system();
     {
-        let mut guard = state.system.lock().map_err(|e| e.to_string())?;
+        let mut guard = system_arc.lock().map_err(|e| e.to_string())?;
         *guard = fresh.clone();
     }
-    let had_cached_msi = state
-        .msi_cache
-        .lock()
-        .map(|c| !c.is_empty())
-        .unwrap_or(false);
+    let had_cached_msi = msi_cache.lock().map(|c| !c.is_empty()).unwrap_or(false);
     if had_cached_msi {
         let refreshed_msi = probe_msi_devices();
-        if let Ok(mut cache) = state.msi_cache.lock() {
+        if let Ok(mut cache) = msi_cache.lock() {
             *cache = refreshed_msi;
         }
     }
 
-    let evaluated = evaluate_all(&fresh, &state.manifests);
-    let snapshots = list_snapshots(&state.backup_dir).map_err(|e| e.to_string())?;
-    let pending_wal = detect_pending_wal(&state.backup_dir);
+    let evaluated = evaluate_all(&fresh, manifests);
+    let snapshots = list_snapshots(backup_dir).map_err(|e| e.to_string())?;
+    let pending_wal = detect_pending_wal(backup_dir);
 
     Ok(BootstrapPayload {
         backend_api_version: BACKEND_API_VERSION,
         system: fresh,
-        tweaks: state.manifests.tweaks.tweaks.clone(),
+        tweaks: manifests.tweaks.tweaks.clone(),
         evaluated,
-        profiles: state.manifests.profiles.profiles.clone(),
-        locales: state.manifests.locales.clone(),
+        profiles: manifests.profiles.profiles.clone(),
+        locales: manifests.locales.clone(),
         snapshots,
         pending_wal,
         default_dry_run: cfg!(debug_assertions),
-        backup_dir: state.backup_dir.display().to_string(),
+        backup_dir: backup_dir.display().to_string(),
         default_lang: detect_windows_default_lang(),
     })
 }
 
+#[cfg(test)]
+pub(crate) fn refresh_profile_in_state(state: &AppState) -> Result<BootstrapPayload, String> {
+    refresh_profile_impl(
+        &state.system,
+        &state.msi_cache,
+        &state.manifests,
+        &state.backup_dir,
+    )
+}
+
 #[tauri::command]
-pub fn refresh_system_profile(state: State<'_, AppState>) -> Result<BootstrapPayload, String> {
-    refresh_profile_in_state(&state)
+pub async fn refresh_system_profile(state: State<'_, AppState>) -> Result<BootstrapPayload, String> {
+    let system_arc = state.system.clone();
+    let msi_cache = state.msi_cache.clone();
+    let manifests = state.manifests.clone();
+    let backup_dir = state.backup_dir.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        refresh_profile_impl(&system_arc, &msi_cache, &manifests, &backup_dir)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -109,29 +147,85 @@ pub fn relaunch_as_admin_cmd(app: tauri::AppHandle) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub fn preview_profile_cmd(
+pub async fn preview_profile_cmd(
     profile_id: String,
     state: State<'_, AppState>,
 ) -> Result<ProfilePreview, String> {
-    let system = state.system.lock().map_err(|e| e.to_string())?.clone();
-    let reg = WindowsRegistryBackend;
-    let svc = WindowsServiceBackend;
-    preview_profile(&profile_id, &system, &state.manifests, &reg, &svc)
-        .ok_or_else(|| format!("Profile '{}' not found", profile_id))
+    let system_arc = state.system.clone();
+    let manifests = state.manifests.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let system = system_arc.lock().map_err(|e| e.to_string())?.clone();
+        let reg = WindowsRegistryBackend;
+        let svc = WindowsServiceBackend;
+        preview_profile(&profile_id, &system, &manifests, &reg, &svc)
+            .ok_or_else(|| format!("Profile '{}' not found", profile_id))
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
-pub fn preview_tweak_diff_cmd(
+pub async fn preview_tweak_diff_cmd(
     tweak_ids: Vec<String>,
     state: State<'_, AppState>,
 ) -> Result<TweakDiffPreview, String> {
-    let system = state.system.lock().map_err(|e| e.to_string())?.clone();
-    let reg = WindowsRegistryBackend;
-    let svc = WindowsServiceBackend;
-    preview_tweak_diff(&tweak_ids, &system, &state.manifests, &reg, &svc)
-        .map_err(|e| e.to_string())
+    let system_arc = state.system.clone();
+    let manifests = state.manifests.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let system = system_arc.lock().map_err(|e| e.to_string())?.clone();
+        let reg = WindowsRegistryBackend;
+        let svc = WindowsServiceBackend;
+        preview_tweak_diff(&tweak_ids, &system, &manifests, &reg, &svc).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
+fn make_apply_options(
+    dry_run: bool,
+    create_backup: Option<bool>,
+    create_restore_point: Option<bool>,
+) -> ApplyOptions {
+    ApplyOptions {
+        mode: if dry_run {
+            ExecutionMode::DryRun
+        } else {
+            ExecutionMode::Live
+        },
+        create_backup: create_backup.unwrap_or(true),
+        create_restore_point: create_restore_point.unwrap_or(false),
+    }
+}
+
+fn apply_tweaks_impl(
+    tx_lock: &Mutex<()>,
+    system_arc: &Mutex<SystemProfile>,
+    manifests: &LoadedManifests,
+    backup_dir: &Path,
+    tweak_ids: &[String],
+    session_label: &str,
+    options: ApplyOptions,
+) -> Result<ApplyResult, String> {
+    let _tx = tx_lock.try_lock().map_err(|_| {
+        "Another optimization or rollback operation is already running.".to_string()
+    })?;
+    let system = system_arc.lock().map_err(|e| e.to_string())?.clone();
+    let reg = WindowsRegistryBackend;
+    let svc = WindowsServiceBackend;
+    apply_tweaks(
+        tweak_ids,
+        session_label,
+        options,
+        &system,
+        manifests,
+        &reg,
+        &svc,
+        backup_dir,
+    )
+    .map_err(|e| e.to_string())
+}
+
+#[cfg(test)]
 pub(crate) fn apply_tweaks_in_state(
     state: &AppState,
     tweak_ids: &[String],
@@ -140,34 +234,20 @@ pub(crate) fn apply_tweaks_in_state(
     create_backup: Option<bool>,
     create_restore_point: Option<bool>,
 ) -> Result<ApplyResult, String> {
-    let system = state.system.lock().map_err(|e| e.to_string())?.clone();
-    let reg = WindowsRegistryBackend;
-    let svc = WindowsServiceBackend;
-    let mode = if dry_run {
-        ExecutionMode::DryRun
-    } else {
-        ExecutionMode::Live
-    };
-    let options = ApplyOptions {
-        mode,
-        create_backup: create_backup.unwrap_or(true),
-        create_restore_point: create_restore_point.unwrap_or(false),
-    };
-    apply_tweaks(
+    let options = make_apply_options(dry_run, create_backup, create_restore_point);
+    apply_tweaks_impl(
+        &state.tx_lock,
+        &state.system,
+        &state.manifests,
+        &state.backup_dir,
         tweak_ids,
         session_label,
         options,
-        &system,
-        &state.manifests,
-        &reg,
-        &svc,
-        &state.backup_dir,
     )
-    .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
-pub fn apply_tweaks_cmd(
+pub async fn apply_tweaks_cmd(
     tweak_ids: Vec<String>,
     session_label: String,
     dry_run: bool,
@@ -175,14 +255,24 @@ pub fn apply_tweaks_cmd(
     create_restore_point: Option<bool>,
     state: State<'_, AppState>,
 ) -> Result<ApplyResult, String> {
-    apply_tweaks_in_state(
-        &state,
-        &tweak_ids,
-        &session_label,
-        dry_run,
-        create_backup,
-        create_restore_point,
-    )
+    let tx_lock = state.tx_lock.clone();
+    let system_arc = state.system.clone();
+    let manifests = state.manifests.clone();
+    let backup_dir = state.backup_dir.clone();
+    let options = make_apply_options(dry_run, create_backup, create_restore_point);
+    tauri::async_runtime::spawn_blocking(move || {
+        apply_tweaks_impl(
+            &tx_lock,
+            &system_arc,
+            &manifests,
+            &backup_dir,
+            &tweak_ids,
+            &session_label,
+            options,
+        )
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -191,32 +281,59 @@ pub fn list_snapshots_cmd(state: State<'_, AppState>) -> Result<Vec<SessionSnaps
 }
 
 #[tauri::command]
-pub fn rollback_snapshot_cmd(
+pub async fn rollback_snapshot_cmd(
     snapshot_id: String,
     state: State<'_, AppState>,
 ) -> Result<RollbackResult, String> {
-    let reg = WindowsRegistryBackend;
-    let svc = WindowsServiceBackend;
-    rollback_snapshot(&snapshot_id, &reg, &svc, &state.backup_dir).map_err(|e| e.to_string())
+    let tx_lock = state.tx_lock.clone();
+    let backup_dir = state.backup_dir.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let _tx = tx_lock.try_lock().map_err(|_| {
+            "Another optimization or rollback operation is already running.".to_string()
+        })?;
+        let reg = WindowsRegistryBackend;
+        let svc = WindowsServiceBackend;
+        rollback_snapshot(&snapshot_id, &reg, &svc, &backup_dir).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
-pub fn rollback_all_active_cmd(
+pub async fn rollback_all_active_cmd(
     dry_run_only: Option<bool>,
     state: State<'_, AppState>,
 ) -> Result<BatchRollbackResult, String> {
-    let reg = WindowsRegistryBackend;
-    let svc = WindowsServiceBackend;
-    rollback_all_active(dry_run_only, &reg, &svc, &state.backup_dir).map_err(|e| e.to_string())
+    let tx_lock = state.tx_lock.clone();
+    let backup_dir = state.backup_dir.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let _tx = tx_lock.try_lock().map_err(|_| {
+            "Another optimization or rollback operation is already running.".to_string()
+        })?;
+        let reg = WindowsRegistryBackend;
+        let svc = WindowsServiceBackend;
+        rollback_all_active(dry_run_only, &reg, &svc, &backup_dir).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
-pub fn recover_pending_wal_cmd(
+pub async fn recover_pending_wal_cmd(
     state: State<'_, AppState>,
 ) -> Result<Option<WalRecoveryResult>, String> {
-    let reg = WindowsRegistryBackend;
-    let svc = WindowsServiceBackend;
-    recover_pending_wal(&reg, &svc, &state.backup_dir).map_err(|e| e.to_string())
+    let tx_lock = state.tx_lock.clone();
+    let backup_dir = state.backup_dir.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let _tx = tx_lock.try_lock().map_err(|_| {
+            "Another optimization or rollback operation is already running.".to_string()
+        })?;
+        let reg = WindowsRegistryBackend;
+        let svc = WindowsServiceBackend;
+        recover_pending_wal(&reg, &svc, &backup_dir).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]

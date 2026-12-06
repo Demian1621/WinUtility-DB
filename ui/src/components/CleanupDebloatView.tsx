@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import {
   AlertTriangle,
@@ -100,6 +100,8 @@ export function CleanupDebloatView({
   const [removingAppx, setRemovingAppx] = useState(false);
   const [busyServicing, setBusyServicing] = useState<string | null>(null);
   const [lastReport, setLastReport] = useState<CleanupExecutionReport | null>(null);
+  const dictRef = useRef(dict);
+  dictRef.current = dict;
 
   const runFullScan = useCallback(async () => {
     setScanningTargets(true);
@@ -117,7 +119,7 @@ export function CleanupDebloatView({
                 .map((t) => t.id)
         );
       })
-      .catch((err) => onNotify("error", tr(dict, "toasts.apply_err"), String(err)))
+      .catch((err) => onNotify("error", tr(dictRef.current, "toasts.apply_err"), String(err)))
       .finally(() => setScanningTargets(false));
 
     const pAppx = cleanupScanAppx()
@@ -131,20 +133,32 @@ export function CleanupDebloatView({
                 .map((i) => i.id)
         );
       })
-      .catch((err) => onNotify("error", tr(dict, "toasts.apply_err"), String(err)))
+      .catch((err) => onNotify("error", tr(dictRef.current, "toasts.apply_err"), String(err)))
       .finally(() => setScanningAppx(false));
 
     const pOrphans = cleanupScanOrphans()
       .then(setOrphansRes)
-      .catch((err) => onNotify("error", tr(dict, "toasts.apply_err"), String(err)))
+      .catch((err) => onNotify("error", tr(dictRef.current, "toasts.apply_err"), String(err)))
       .finally(() => setScanningOrphans(false));
 
     await Promise.all([pTargets, pAppx, pOrphans]);
-  }, [dict, onNotify]);
+  }, [onNotify]);
 
   useEffect(() => {
     void runFullScan();
   }, [runFullScan]);
+
+  useEffect(() => {
+    if (!confirmCleanModal && !drawerTarget) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setConfirmCleanModal(false);
+        setDrawerTarget(null);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [confirmCleanModal, drawerTarget]);
 
   const handleApplyPreset = async (profileId: string) => {
     setSelectedPreset(profileId);
@@ -155,7 +169,17 @@ export function CleanupDebloatView({
         (scanRes?.targets ?? []).filter((t) => t.blocked_reason).map((t) => t.id)
       );
       setSelectedTargets(preset.target_ids.filter((id) => !blockedSet.has(id)));
-      setSelectedAppx(preset.appx_ids);
+      const selectableAppx = new Set(
+        (appxRes?.items ?? [])
+          .filter(
+            (i) =>
+              i.installed &&
+              (!i.blocked_reason ||
+                (i.blocked_reason === "onedrive_local_files" && allowOneDriveFiles))
+          )
+          .map((i) => i.id)
+      );
+      setSelectedAppx(preset.appx_ids.filter((id) => selectableAppx.has(id)));
       onNotify("info", `${tr(dict, "cleanup_ui.preset_label")} ${profileId}`);
     } catch (err) {
       onNotify("error", tr(dict, "toasts.apply_err"), String(err));
@@ -528,11 +552,11 @@ export function CleanupDebloatView({
             )}
           </div>
           <div className="h-1.5 w-full rounded-full bg-white/10 overflow-hidden">
-            {activeTask && activeTask.total > 0 ? (
+            {activeTask && activeTask.total > 0 && activeTask.current > 0 ? (
               <div
                 className="h-full transition-all duration-300 ease-out"
                 style={{
-                  width: `${Math.min(100, Math.max(5, Math.round((activeTask.current / activeTask.total) * 100)))}%`,
+                  width: `${Math.min(100, Math.round((activeTask.current / activeTask.total) * 100))}%`,
                   backgroundColor: accentColor,
                 }}
               />
@@ -617,7 +641,20 @@ export function CleanupDebloatView({
               <input
                 type="checkbox"
                 checked={allowOneDriveFiles}
-                onChange={(e) => setAllowOneDriveFiles(e.target.checked)}
+                onChange={(e) => {
+                  const allow = e.target.checked;
+                  setAllowOneDriveFiles(allow);
+                  if (!allow && appxRes) {
+                    const odBlocked = new Set(
+                      appxRes.items
+                        .filter((i) => i.blocked_reason === "onedrive_local_files")
+                        .map((i) => i.id)
+                    );
+                    if (odBlocked.size > 0) {
+                      setSelectedAppx((prev) => prev.filter((id) => !odBlocked.has(id)));
+                    }
+                  }
+                }}
               />
               <span>{tr(dict, "cleanup_ui.appx_allow_onedrive")}</span>
             </label>
@@ -684,7 +721,9 @@ export function CleanupDebloatView({
                   {tierItems.map((item) => {
                     const checked = selectedAppx.includes(item.id);
                     const t = item.i18n[lang] ?? item.i18n["en"] ?? { name: item.id, desc: "" };
-                    const locked = item.blocked_reason === "onedrive_local_files" && !allowOneDriveFiles;
+                    const lockedByOneDrive = item.blocked_reason === "onedrive_local_files" && !allowOneDriveFiles;
+                    const lockedByGuard = Boolean(item.blocked_reason) && item.blocked_reason !== "onedrive_local_files";
+                    const locked = lockedByOneDrive || lockedByGuard;
                     return (
                       <button
                         key={item.id}
@@ -694,17 +733,21 @@ export function CleanupDebloatView({
                         className="p-3.5 rounded-xl border text-left flex items-start gap-2.5 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
                         style={{
                           backgroundColor: checked ? "var(--bg-panel-elevated)" : "var(--bg-panel)",
-                          borderColor: checked ? accentColor : "var(--border-subtle)",
+                          borderColor: lockedByGuard
+                            ? "rgba(16, 185, 129, 0.4)"
+                            : checked
+                            ? accentColor
+                            : "var(--border-subtle)",
                         }}
                       >
                         <div
                           className="w-4 h-4 mt-0.5 rounded border flex items-center justify-center shrink-0"
                           style={{
-                            backgroundColor: checked ? accentColor : "var(--bg-base)",
-                            borderColor: checked ? accentColor : "var(--border-subtle)",
+                            backgroundColor: checked && !locked ? accentColor : "var(--bg-base)",
+                            borderColor: checked && !locked ? accentColor : "var(--border-subtle)",
                           }}
                         >
-                          {checked && <Check className="w-3 h-3 text-black stroke-[3]" />}
+                          {checked && !locked && <Check className="w-3 h-3 text-black stroke-[3]" />}
                         </div>
                         <div className="min-w-0 flex-1 space-y-1">
                           <div className="flex items-center justify-between gap-2">
@@ -720,9 +763,16 @@ export function CleanupDebloatView({
                           <p className="text-[11px]" style={{ color: "var(--text-secondary)" }}>
                             {t.desc}
                           </p>
-                          {locked && (
+                          {lockedByOneDrive && (
                             <div className="text-[10px] text-amber-400 font-mono-tech">
                               {tr(dict, "cleanup_ui.appx_blocked_onedrive")}
+                            </div>
+                          )}
+                          {lockedByGuard && (
+                            <div className="text-[10px] text-emerald-400 font-mono-tech">
+                              {item.blocked_reason === "ryzen_x3d"
+                                ? tr(dict, "cleanup_ui.appx_ryzen_x3d")
+                                : tr(dict, "cleanup_ui.appx_blacklist_title")}
                             </div>
                           )}
                           {item.id === "edge_browser_safe" && item.installed && appxRes?.has_alternative_browser === false && (
@@ -861,7 +911,7 @@ export function CleanupDebloatView({
                 >
                   <div className="min-w-0">
                     <div className="font-semibold truncate">{o.name} <span className="font-mono-tech opacity-70">({o.root_label})</span></div>
-                    <div className="text-[11px] font-mono-tech truncate" style={{ color: "var(--text-secondary)" }}>
+                    <div className="text-[11px] font-mono-tech truncate select-text" style={{ color: "var(--text-secondary)" }}>
                       {formatBytes(o.bytes)} · {o.last_modified} · {o.path}
                     </div>
                   </div>
@@ -922,14 +972,21 @@ export function CleanupDebloatView({
 
       {/* Confirmation Modal */}
       {confirmCleanModal && (
-        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
+        <div
+          onClick={() => setConfirmCleanModal(false)}
+          className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4"
+        >
           <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="cleanup-confirm-title"
+            onClick={(e) => e.stopPropagation()}
             className="max-w-md w-full p-6 rounded-2xl border space-y-4"
             style={{ backgroundColor: "var(--bg-panel)", borderColor: accentColor }}
           >
             <div className="flex items-center gap-2 font-semibold" style={{ color: accentColor }}>
               <AlertTriangle className="w-5 h-5" />
-              <span>{tr(dict, "cleanup_ui.confirm_title")} ({selectedTargets.length})</span>
+              <span id="cleanup-confirm-title">{tr(dict, "cleanup_ui.confirm_title")} ({selectedTargets.length})</span>
             </div>
             <p className="text-xs leading-relaxed" style={{ color: "var(--text-secondary)" }}>
               {dryRun ? tr(dict, "cleanup_ui.confirm_body_dry") : tr(dict, "cleanup_ui.confirm_body_live")}
@@ -966,6 +1023,8 @@ export function CleanupDebloatView({
               className="fixed inset-0 z-40 bg-black/50"
             />
             <motion.aside
+              role="dialog"
+              aria-modal="true"
               initial={{ x: "100%" }}
               animate={{ x: 0 }}
               exit={{ x: "100%" }}
@@ -1011,7 +1070,7 @@ export function CleanupDebloatView({
                 <div className="text-[11px] font-mono-tech uppercase" style={{ color: "var(--text-secondary)" }}>
                   {tr(dict, "cleanup_ui.drawer_paths")}
                 </div>
-                <div className="space-y-1 font-mono-tech text-[11px]" style={{ color: "var(--text-secondary)" }}>
+                <div className="space-y-1 font-mono-tech text-[11px] select-text" style={{ color: "var(--text-secondary)" }}>
                   {drawerTarget.resolved_paths.map((p) => (
                     <div key={p} className="p-2 rounded border break-all" style={{ backgroundColor: "var(--bg-base)", borderColor: "var(--border-subtle)" }}>
                       {p}

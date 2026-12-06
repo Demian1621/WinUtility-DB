@@ -61,7 +61,7 @@ fn is_meta_reparse(meta: &std::fs::Metadata) -> bool {
 }
 
 pub fn remove_file_3_tier(path: &Path, schedule_on_reboot: bool) -> FileDeleteOutcome {
-    match std::fs::remove_file(path) {
+    let err = match std::fs::remove_file(path) {
         Ok(()) => return FileDeleteOutcome::Deleted,
         Err(e) => {
             // Level 1: strip readonly and retry via Win32 SetFileAttributesW
@@ -70,35 +70,38 @@ pub fn remove_file_3_tier(path: &Path, schedule_on_reboot: bool) -> FileDeleteOu
                 unsafe {
                     let _ = SetFileAttributesW(PCWSTR(wide.as_ptr()), FILE_ATTRIBUTE_NORMAL);
                 }
-                if std::fs::remove_file(path).is_ok() {
-                    return FileDeleteOutcome::Deleted;
+                match std::fs::remove_file(path) {
+                    Ok(()) => return FileDeleteOutcome::Deleted,
+                    Err(e2) => e2,
                 }
-            }
-
-            // Level 2 & 3: only schedule MoveFileExW on genuine sharing/lock violations (32/33),
-            // never on ERROR_ACCESS_DENIED (5) so protected system files aren't queued blindly.
-            let code = e.raw_os_error().unwrap_or(0);
-            if matches!(code, 32 | 33) {
-                if schedule_on_reboot {
-                    let wide = to_wide_null(path);
-                    let ok = unsafe {
-                        MoveFileExW(
-                            PCWSTR(wide.as_ptr()),
-                            PCWSTR::null(),
-                            MOVEFILE_DELAY_UNTIL_REBOOT,
-                        )
-                        .is_ok()
-                    };
-                    if ok {
-                        return FileDeleteOutcome::ScheduledReboot;
-                    }
-                }
-                return FileDeleteOutcome::SkippedLocked;
-            }
-            if code == 5 {
-                return FileDeleteOutcome::SkippedLocked;
+            } else {
+                e
             }
         }
+    };
+
+    // Level 2 & 3: only schedule MoveFileExW on genuine sharing/lock violations (32/33),
+    // never on ERROR_ACCESS_DENIED (5) so protected system files aren't queued blindly.
+    let code = err.raw_os_error().unwrap_or(0);
+    if matches!(code, 32 | 33) {
+        if schedule_on_reboot {
+            let wide = to_wide_null(path);
+            let ok = unsafe {
+                MoveFileExW(
+                    PCWSTR(wide.as_ptr()),
+                    PCWSTR::null(),
+                    MOVEFILE_DELAY_UNTIL_REBOOT,
+                )
+                .is_ok()
+            };
+            if ok {
+                return FileDeleteOutcome::ScheduledReboot;
+            }
+        }
+        return FileDeleteOutcome::SkippedLocked;
+    }
+    if code == 5 {
+        return FileDeleteOutcome::SkippedLocked;
     }
     FileDeleteOutcome::Error
 }
@@ -271,7 +274,7 @@ pub fn clean_directory_contents(
             }
             if meta.is_dir() {
                 clean_inner(&p, depth + 1, min_age_hours, file_filter, dry_run, schedule_on_reboot, stats);
-                if !dry_run {
+                if !dry_run && file_filter.is_none() && is_older_than_hours(&meta, min_age_hours) {
                     let _ = std::fs::remove_dir(&p);
                 }
             } else if meta.is_file() {
@@ -346,8 +349,9 @@ pub fn send_path_to_recycle_bin(path: &Path, dry_run: bool) -> Result<(), String
     if !validated.exists() || dry_run {
         return Ok(());
     }
-    // SHFileOperationW expects double-null-terminated string
-    let mut wide: Vec<u16> = OsStr::new(&validated).encode_wide().collect();
+    let clean_path = crate::guardrails::strip_verbatim_prefix(&validated);
+    // SHFileOperationW expects double-null-terminated string and non-verbatim paths
+    let mut wide: Vec<u16> = OsStr::new(&clean_path).encode_wide().collect();
     wide.push(0);
     wide.push(0);
     let mut op = SHFILEOPSTRUCTW {
@@ -361,8 +365,12 @@ pub fn send_path_to_recycle_bin(path: &Path, dry_run: bool) -> Result<(), String
         lpszProgressTitle: PCWSTR::null(),
     };
     let code = unsafe { SHFileOperationW(&mut op) };
-    if code != 0 {
-        return Err(format!("SHFileOperationW failed with code {}", code));
+    if code != 0 || op.fAnyOperationsAborted.as_bool() {
+        return Err(format!(
+            "SHFileOperationW failed (code={}, aborted={})",
+            code,
+            op.fAnyOperationsAborted.as_bool()
+        ));
     }
     Ok(())
 }

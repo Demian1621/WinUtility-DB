@@ -57,6 +57,8 @@ export function TweaksView({
   const [category, setCategory] = useState<TweakCategory>("essentials");
   const [filter, setFilter] = useState<QuickFilter>("all");
 
+  const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds]);
+
   const visibleTweaks = useMemo(() => {
     return tweaks.filter((t) => {
       if (t.category !== category) return false;
@@ -73,7 +75,7 @@ export function TweaksView({
         case "win11":
           return t.os_support.includes("win11");
         case "applied":
-          return ev?.live_state === "applied";
+          return ev?.live_state === "applied" || ev?.live_state === "partially_applied";
         default:
           return true;
       }
@@ -167,10 +169,12 @@ export function TweaksView({
       <div className="space-y-2">
         {visibleTweaks.map((t) => {
           const ev = evaluatedMap[t.id];
-          const isSelected = selectedIds.includes(t.id);
+          const isSelected = selectedSet.has(t.id);
           const isBlocked =
             ev && ev.compatibility !== "applicable";
-          const isApplied = ev?.live_state === "applied";
+          const liveState = ev?.live_state ?? "unknown";
+          const isApplied = liveState === "applied";
+          const isPartial = liveState === "partially_applied";
 
           const statusLabel = isBlocked
             ? ev.compatibility === "blocked_by_guard"
@@ -178,8 +182,12 @@ export function TweaksView({
               : ev.compatibility === "not_applicable_os"
               ? tr(dict, "tweaks_ui.status.incompatible_os")
               : tr(dict, "tweaks_ui.status.incompatible_hw")
-            : isApplied
+            : liveState === "applied"
             ? tr(dict, "tweaks_ui.status.applied")
+            : liveState === "partially_applied"
+            ? tr(dict, "tweaks_ui.status.partially_applied")
+            : liveState === "unknown"
+            ? tr(dict, "tweaks_ui.status.unknown")
             : tr(dict, "tweaks_ui.status.not_applied");
 
           return (
@@ -276,8 +284,14 @@ export function TweaksView({
                     style={{
                       backgroundColor: isApplied
                         ? "rgba(16, 185, 129, 0.14)"
+                        : isPartial
+                        ? "rgba(245, 158, 11, 0.14)"
                         : "var(--bg-base)",
-                      color: isApplied ? "#10B981" : "var(--text-secondary)",
+                      color: isApplied
+                        ? "var(--tone-emerald, #10B981)"
+                        : isPartial
+                        ? "var(--tone-amber, #FBBF24)"
+                        : "var(--text-secondary)",
                     }}
                   >
                     {statusLabel}

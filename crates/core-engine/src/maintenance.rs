@@ -342,7 +342,7 @@ pub fn run_repair(repair_id: &str, dry_run: bool) -> MaintenanceActionResult {
 pub fn feature_commands(
     feature_id: &str,
     enable: bool,
-) -> Option<Vec<(&'static str, Vec<&'static str>)>> {
+) -> Option<Vec<(&'static str, Vec<String>)>> {
     let action_flag = if enable { "/Enable-Feature" } else { "/Disable-Feature" };
     let dism_names: Vec<&'static str> = match feature_id {
         "netfx3" => vec!["NetFx3"],
@@ -358,7 +358,12 @@ pub fn feature_commands(
             let policy = if enable { "Legacy" } else { "Standard" };
             return Some(vec![(
                 "bcdedit.exe",
-                vec!["/set", "{default}", "bootmenupolicy", policy],
+                vec![
+                    "/set".into(),
+                    "{current}".into(),
+                    "bootmenupolicy".into(),
+                    policy.into(),
+                ],
             )]);
         }
         "openssh_server" => {
@@ -370,11 +375,11 @@ pub fn feature_commands(
             return Some(vec![(
                 "dism.exe",
                 vec![
-                    "/English",
-                    "/Online",
-                    cap_action,
-                    "/CapabilityName:OpenSSH.Server~~~~0.0.1.0",
-                    "/NoRestart",
+                    "/English".into(),
+                    "/Online".into(),
+                    cap_action.into(),
+                    "/CapabilityName:OpenSSH.Server~~~~0.0.1.0".into(),
+                    "/NoRestart".into(),
                 ],
             )]);
         }
@@ -385,9 +390,15 @@ pub fn feature_commands(
         dism_names
             .into_iter()
             .map(|feat| {
-                let mut args = vec!["/English", "/Online", action_flag, "/FeatureName", feat, "/NoRestart"];
+                let mut args = vec![
+                    "/English".to_string(),
+                    "/Online".to_string(),
+                    action_flag.to_string(),
+                    format!("/FeatureName:{}", feat),
+                    "/NoRestart".to_string(),
+                ];
                 if enable {
-                    args.push("/All");
+                    args.push("/All".to_string());
                 }
                 ("dism.exe", args)
             })
@@ -578,6 +589,15 @@ $out = foreach ($p in $pts) {
         .creation_flags(CREATE_NO_WINDOW)
         .output()
         .map_err(|e| e.to_string())?;
+
+    if !out.status.success() {
+        let msg = format_output_snippet(&out.stdout, &out.stderr, 240);
+        return Err(if msg.is_empty() {
+            format!("Get-ComputerRestorePoint failed with exit {:?}", out.status.code())
+        } else {
+            msg
+        });
+    }
 
     let raw = String::from_utf8_lossy(&out.stdout).trim().to_string();
     if raw.is_empty() || raw == "[]" {
@@ -774,16 +794,35 @@ pub fn probe_bcd_timer_status() -> BcdTimerStatus {
     }
 }
 
+fn has_disallowed_shell_chars(s: &str) -> bool {
+    s.chars().any(|c| {
+        c == '\0'
+            || c.is_control()
+            || matches!(
+                c,
+                '\'' | '"'
+                    | '`'
+                    | '$'
+                    | ';'
+                    | '|'
+                    | '&'
+                    | '<'
+                    | '>'
+                    | '\u{2018}'..='\u{201B}'
+                    | '\u{201C}'..='\u{201F}'
+                    | '\u{FF07}'
+                    | '\u{FF02}'
+            )
+    })
+}
+
 /// Validates a folder before allowing it as a safe Windows Defender exclusion (game library folders only).
 pub fn validate_defender_exclusion_folder(folder: &str) -> Result<String, String> {
     let trimmed = folder.trim().trim_end_matches(['\\', '/']);
     if trimmed.is_empty() || trimmed.len() > 260 {
         return Err("Folder path cannot be empty or exceed 260 characters.".into());
     }
-    if trimmed
-        .chars()
-        .any(|c| c == '\0' || c.is_control() || matches!(c, '\'' | '"' | '`' | '$' | ';' | '|' | '&' | '<' | '>'))
-    {
+    if has_disallowed_shell_chars(trimmed) {
         return Err("Folder path contains unsafe or disallowed characters.".into());
     }
     if trimmed.contains("..") {
@@ -852,10 +891,7 @@ pub fn sanitize_defender_removal_path(folder: &str) -> Result<String, String> {
     if trimmed.is_empty() || trimmed.len() > 260 {
         return Err("Folder path cannot be empty or exceed 260 characters.".into());
     }
-    if trimmed
-        .chars()
-        .any(|c| c == '\0' || c.is_control() || matches!(c, '\'' | '"' | '`' | '$' | ';' | '|' | '&' | '<' | '>'))
-    {
+    if has_disallowed_shell_chars(trimmed) {
         return Err("Folder path contains unsafe or disallowed characters.".into());
     }
     Ok(trimmed.replace('/', "\\"))
@@ -902,9 +938,14 @@ pub fn manage_defender_exclusion(
         };
     }
 
-    let script = format!("{} -ExclusionPath '{}'", cmdlet, clean);
+    let script = if add {
+        "Add-MpPreference -ExclusionPath $env:WINUTILITY_EXCLUSION_PATH"
+    } else {
+        "Remove-MpPreference -ExclusionPath $env:WINUTILITY_EXCLUSION_PATH"
+    };
     match Command::new("powershell.exe")
-        .args(["-NoProfile", "-NonInteractive", "-Command", &script])
+        .args(["-NoProfile", "-NonInteractive", "-Command", script])
+        .env("WINUTILITY_EXCLUSION_PATH", &clean)
         .creation_flags(CREATE_NO_WINDOW)
         .output()
     {

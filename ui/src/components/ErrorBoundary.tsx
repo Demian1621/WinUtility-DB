@@ -3,9 +3,9 @@ import { AlertTriangle, RotateCcw } from "lucide-react";
 import { tr, type LocaleDict } from "../lib/i18n";
 
 interface ErrorBoundaryProps {
-  resetKey: string;
-  dict: LocaleDict;
-  accentColor: string;
+  resetKey?: string;
+  dict?: LocaleDict;
+  accentColor?: string;
   children: ReactNode;
 }
 
@@ -45,7 +45,21 @@ export class ErrorBoundary extends Component<
       return this.props.children;
     }
 
-    const { dict, accentColor } = this.props;
+    const { dict, accentColor = "#06B6D4" } = this.props;
+    const crashedTitle = dict
+      ? tr(dict, "errors.view_crashed_title", "Unexpected interface error")
+      : "Unexpected interface error";
+    const crashedDesc = dict
+      ? tr(
+          dict,
+          "errors.view_crashed_desc",
+          "An error occurred while rendering this section."
+        )
+      : "An error occurred while rendering this section.";
+    const reloadLabel = dict
+      ? tr(dict, "errors.reload_view", "Reload view")
+      : "Reload view";
+
     return (
       <div
         className="p-6 rounded-2xl border max-w-2xl mx-auto my-8 space-y-4"
@@ -59,11 +73,9 @@ export class ErrorBoundary extends Component<
             <AlertTriangle className="w-5 h-5" />
           </div>
           <div className="space-y-1 min-w-0">
-            <h3 className="text-sm font-semibold">
-              {tr(dict, "errors.view_crashed_title")}
-            </h3>
+            <h3 className="text-sm font-semibold">{crashedTitle}</h3>
             <p className="text-xs leading-relaxed" style={{ color: "var(--text-secondary)" }}>
-              {tr(dict, "errors.view_crashed_desc")}
+              {crashedDesc}
             </p>
           </div>
         </div>
@@ -74,7 +86,7 @@ export class ErrorBoundary extends Component<
             style={{
               backgroundColor: "var(--bg-base)",
               borderColor: "var(--border-subtle)",
-              color: "#FB7185",
+              color: "var(--tone-rose, #FB7185)",
             }}
           >
             {this.state.message}
@@ -88,7 +100,7 @@ export class ErrorBoundary extends Component<
             style={{ borderColor: accentColor, color: accentColor }}
           >
             <RotateCcw className="w-3.5 h-3.5" />
-            {tr(dict, "errors.reload_view")}
+            {reloadLabel}
           </button>
         </div>
       </div>

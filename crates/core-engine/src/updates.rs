@@ -21,6 +21,16 @@ const WU_AU_PATH: &str = "SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsUpdate\
 const DRIVER_SEARCH_PATH: &str = "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\DriverSearching";
 const UX_SETTINGS_PATH: &str = "SOFTWARE\\Microsoft\\WindowsUpdate\\UX\\Settings";
 
+fn is_pause_active(pause_expiry: Option<&str>) -> bool {
+    let Some(raw) = pause_expiry else {
+        return false;
+    };
+    if let Ok(dt) = chrono::DateTime::parse_from_rfc3339(raw.trim()) {
+        return dt.with_timezone(&Utc) > Utc::now();
+    }
+    false
+}
+
 fn is_extended_pause(pause_expiry: Option<&str>, max_pause_days: Option<u32>) -> bool {
     if max_pause_days.unwrap_or(0) >= 3650 {
         return true;
@@ -93,10 +103,11 @@ pub fn get_updates_status(reg: &dyn RegistryBackend) -> UpdatesStatus {
         .flatten()
         .and_then(|v| v.as_u32());
 
+    let pause_active = is_pause_active(pause_expiry.as_deref());
     let updates_disabled = no_auto == Some(1);
     let active_profile = if updates_disabled {
         "disable_updates_tech"
-    } else if pause_expiry.is_some() {
+    } else if pause_active {
         if is_extended_pause(pause_expiry.as_deref(), max_pause_days) {
             "extended_pause_100y"
         } else {
@@ -116,7 +127,7 @@ pub fn get_updates_status(reg: &dyn RegistryBackend) -> UpdatesStatus {
         defer_feature_days,
         defer_quality_days,
         updates_disabled,
-        pause_expiry,
+        pause_expiry: if pause_active { pause_expiry } else { None },
     }
 }
 
@@ -143,24 +154,30 @@ fn execute_registry_batch(
         });
     }
 
-    let (snapshot, backup_created) = if options.create_backup && !entries.is_empty() {
+    if !is_dry && !entries.is_empty() && crate::wal::wal_path(backup_dir).exists() {
+        return Err(ExecutionError::Snapshot(
+            crate::snapshot::SnapshotError::PendingWalExists,
+        ));
+    }
+
+    let (snapshot, snap_path, backup_created) = if options.create_backup && !entries.is_empty() {
         let snap = SessionSnapshot::new(
             label.to_string(),
             is_dry,
             vec![tweak_id.to_string()],
             entries.clone(),
         );
-        save_snapshot(backup_dir, &snap)?;
-        (Some(snap), true)
+        let saved_path = save_snapshot(backup_dir, &snap)?;
+        (Some(snap), Some(saved_path), true)
     } else {
-        (None, false)
+        (None, None, false)
     };
 
     let session_id = snapshot
         .as_ref()
         .map(|s| s.id.clone())
         .unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
-    let logs = crate::wal::execute_entries_with_wal(
+    let logs = match crate::wal::execute_entries_with_wal(
         is_dry,
         session_id,
         label,
@@ -168,7 +185,17 @@ fn execute_registry_batch(
         reg,
         None,
         backup_dir,
-    )?;
+    ) {
+        Ok(l) => l,
+        Err(err) => {
+            if !is_dry && !crate::wal::wal_path(backup_dir).exists() {
+                if let Some(ref p) = snap_path {
+                    let _ = std::fs::remove_file(p);
+                }
+            }
+            return Err(err);
+        }
+    };
 
     Ok(ApplyResult {
         snapshot,
@@ -240,6 +267,7 @@ pub fn apply_update_profile(
         "security_no_gpu_drivers" => {
             let mut v = vec![
                 (RegistryHive::Hklm, WU_AU_PATH.into(), "NoAutoUpdate".into(), Some(StoredRegistryValue::Dword(0))),
+                (RegistryHive::Hklm, WU_AU_PATH.into(), "AUOptions".into(), None),
                 (RegistryHive::Hklm, WU_POLICY_PATH.into(), "DeferFeatureUpdates".into(), Some(StoredRegistryValue::Dword(1))),
                 (RegistryHive::Hklm, WU_POLICY_PATH.into(), "DeferFeatureUpdatesPeriodInDays".into(), Some(StoredRegistryValue::Dword(365))),
                 (RegistryHive::Hklm, WU_POLICY_PATH.into(), "DeferQualityUpdates".into(), Some(StoredRegistryValue::Dword(1))),
@@ -256,6 +284,11 @@ pub fn apply_update_profile(
             let end = (now + Duration::days(35)).format("%Y-%m-%dT%H:%M:%SZ").to_string();
             vec![
                 (RegistryHive::Hklm, WU_AU_PATH.into(), "NoAutoUpdate".into(), None),
+                (RegistryHive::Hklm, WU_AU_PATH.into(), "AUOptions".into(), None),
+                (RegistryHive::Hklm, WU_POLICY_PATH.into(), "DeferFeatureUpdates".into(), None),
+                (RegistryHive::Hklm, WU_POLICY_PATH.into(), "DeferFeatureUpdatesPeriodInDays".into(), None),
+                (RegistryHive::Hklm, WU_POLICY_PATH.into(), "DeferQualityUpdates".into(), None),
+                (RegistryHive::Hklm, WU_POLICY_PATH.into(), "DeferQualityUpdatesPeriodInDays".into(), None),
                 (RegistryHive::Hklm, UX_SETTINGS_PATH.into(), "FlightSettingsMaxPauseDays".into(), None),
                 (RegistryHive::Hklm, UX_SETTINGS_PATH.into(), "PauseUpdatesStartTime".into(), Some(StoredRegistryValue::Sz(start.clone()))),
                 (RegistryHive::Hklm, UX_SETTINGS_PATH.into(), "PauseFeatureUpdatesStartTime".into(), Some(StoredRegistryValue::Sz(start.clone()))),
@@ -275,6 +308,11 @@ pub fn apply_update_profile(
             };
             vec![
                 (RegistryHive::Hklm, WU_AU_PATH.into(), "NoAutoUpdate".into(), None),
+                (RegistryHive::Hklm, WU_AU_PATH.into(), "AUOptions".into(), None),
+                (RegistryHive::Hklm, WU_POLICY_PATH.into(), "DeferFeatureUpdates".into(), None),
+                (RegistryHive::Hklm, WU_POLICY_PATH.into(), "DeferFeatureUpdatesPeriodInDays".into(), None),
+                (RegistryHive::Hklm, WU_POLICY_PATH.into(), "DeferQualityUpdates".into(), None),
+                (RegistryHive::Hklm, WU_POLICY_PATH.into(), "DeferQualityUpdatesPeriodInDays".into(), None),
                 (RegistryHive::Hklm, UX_SETTINGS_PATH.into(), "FlightSettingsMaxPauseDays".into(), Some(StoredRegistryValue::Dword(36500))),
                 (RegistryHive::Hklm, UX_SETTINGS_PATH.into(), "PauseUpdatesStartTime".into(), Some(StoredRegistryValue::Sz(start.clone()))),
                 (RegistryHive::Hklm, UX_SETTINGS_PATH.into(), "PauseFeatureUpdatesStartTime".into(), Some(StoredRegistryValue::Sz(start.clone()))),
