@@ -16,6 +16,7 @@ import {
   openLegacyPanel,
 } from "../lib/tauriBridge";
 import { tr, type LocaleDict } from "../lib/i18n";
+import { getContrastInk } from "../lib/themeColor";
 
 interface RollbackViewProps {
   snapshots: SessionSnapshot[];
@@ -27,6 +28,17 @@ interface RollbackViewProps {
   onNotify: (tone: ToastTone, title: string, detail?: string) => void;
   dict: LocaleDict;
   accentColor: string;
+}
+
+function formatRegSnapVal(
+  v: { kind: string; data: unknown } | null,
+  emptyLabel: string
+): string {
+  if (v === null || v === undefined) return emptyLabel;
+  if (typeof v.data === "number" || typeof v.data === "string" || typeof v.data === "boolean") {
+    return String(v.data);
+  }
+  return JSON.stringify(v.data ?? v);
 }
 
 export function RollbackView({
@@ -121,7 +133,7 @@ export function RollbackView({
             className="px-3 py-1.5 rounded-lg border text-xs flex items-center gap-1.5 cursor-pointer hover:bg-white/5"
             style={{ borderColor: "var(--border-subtle)" }}
           >
-            <Download className="w-3.5 h-3.5" style={{ color: accentColor }} />
+            <Download className="w-3.5 h-3.5" style={{ color: "var(--accent-ink)" }} />
             {tr(dict, "rollback_ui.export_btn")}
           </button>
           <button
@@ -129,7 +141,7 @@ export function RollbackView({
             className="px-3 py-1.5 rounded-lg border text-xs flex items-center gap-1.5 cursor-pointer hover:bg-white/5"
             style={{ borderColor: "var(--border-subtle)" }}
           >
-            <Upload className="w-3.5 h-3.5" style={{ color: accentColor }} />
+            <Upload className="w-3.5 h-3.5" style={{ color: "var(--accent-ink)" }} />
             {tr(dict, "rollback_ui.import_btn")}
           </button>
           <input
@@ -159,7 +171,9 @@ export function RollbackView({
           </div>
           <div className="flex items-center gap-2">
             <button
+              type="button"
               onClick={loadRestorePoints}
+              aria-label={tr(dict, "app.refresh_probe", "Refresh")}
               className="p-2 rounded-lg border cursor-pointer hover:bg-white/5"
               style={{ borderColor: "var(--border-subtle)" }}
             >
@@ -170,7 +184,7 @@ export function RollbackView({
               className="px-3 py-1.5 rounded-lg border text-xs flex items-center gap-1.5 cursor-pointer hover:bg-white/5"
               style={{ borderColor: "var(--border-subtle)" }}
             >
-              <ExternalLink className="w-3.5 h-3.5" style={{ color: accentColor }} />
+              <ExternalLink className="w-3.5 h-3.5" style={{ color: "var(--accent-ink)" }} />
               {tr(dict, "rollback_ui.open_rstrui_btn")}
             </button>
           </div>
@@ -182,13 +196,13 @@ export function RollbackView({
             onChange={(e) => setRpLabel(e.target.value)}
             placeholder={tr(dict, "rollback_ui.restore_points_placeholder")}
             className="flex-1 min-w-[200px] px-3 py-1.5 rounded-lg border text-xs outline-none"
-            style={{ backgroundColor: "var(--bg-base)", borderColor: "var(--border-subtle)" }}
+            style={{ backgroundColor: "var(--bg-inset)", borderColor: "var(--border-subtle)" }}
           />
           <button
             disabled={creatingRp}
             onClick={() => void handleCreateRestorePoint()}
-            className="px-3.5 py-1.5 rounded-lg text-xs font-semibold text-black flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
-            style={{ backgroundColor: accentColor }}
+            className="px-3.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+            style={{ backgroundColor: accentColor, color: getContrastInk(accentColor) }}
           >
             {creatingRp && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
             {creatingRp ? tr(dict, "rollback_ui.creating_rp_btn") : tr(dict, "rollback_ui.create_rp_btn")}
@@ -207,7 +221,7 @@ export function RollbackView({
               <div
                 key={rp.sequence_number}
                 className="px-3 py-1.5 rounded-lg border flex items-center justify-between gap-3"
-                style={{ backgroundColor: "var(--bg-base)", borderColor: "var(--border-subtle)" }}
+                style={{ backgroundColor: "var(--bg-inset)", borderColor: "var(--border-subtle)" }}
               >
                 <span className="truncate">#{rp.sequence_number} · {rp.description}</span>
                 <span className="shrink-0" style={{ color: "var(--text-secondary)" }}>{rp.creation_time}</span>
@@ -262,7 +276,7 @@ export function RollbackView({
                           backgroundColor: canRevert
                             ? `${accentColor}22`
                             : "rgba(139,149,165,0.16)",
-                          color: canRevert ? accentColor : "var(--text-secondary)",
+                          color: canRevert ? "var(--accent-ink)" : "var(--text-secondary)",
                         }}
                       >
                         {statusText}
@@ -276,7 +290,10 @@ export function RollbackView({
 
                   <div className="flex items-center gap-2">
                     <button
+                      type="button"
                       onClick={() => setExpandedId(isOpen ? null : snap.id)}
+                      aria-label={snap.label}
+                      aria-expanded={isOpen}
                       className="p-2 rounded-lg border cursor-pointer hover:bg-white/5"
                       style={{ borderColor: "var(--border-subtle)" }}
                     >
@@ -289,7 +306,7 @@ export function RollbackView({
                         disabled={revertingId !== null}
                         onClick={() => void handleRevert(snap.id)}
                         className="px-3.5 py-1.5 rounded-lg border text-xs font-medium flex items-center gap-1.5 cursor-pointer hover:bg-white/5 disabled:opacity-60"
-                        style={{ borderColor: accentColor, color: accentColor }}
+                        style={{ borderColor: accentColor, color: "var(--accent-ink)" }}
                       >
                         {revertingId === snap.id ? (
                           <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -306,26 +323,51 @@ export function RollbackView({
 
                 {isOpen && (
                   <div
-                    className="p-4 border-t space-y-1.5 font-mono-tech text-[11px] max-h-60 overflow-y-auto select-text"
+                    className="p-4 border-t space-y-2 font-mono-tech text-[11px] max-h-64 overflow-y-auto select-text"
                     style={{
-                      backgroundColor: "var(--bg-base)",
+                      backgroundColor: "var(--bg-inset)",
                       borderColor: "var(--border-subtle)",
                       color: "var(--text-secondary)",
                     }}
                   >
-                    {snap.entries.map((entry, idx) => (
-                      <div key={idx}>
-                        {entry.entry_type === "registry"
-                          ? `${entry.hive}\\${entry.path}\\${entry.value_name}: ${JSON.stringify(
-                              entry.previous_value
-                            )} -> ${
-                              entry.new_value === null
-                                ? tr(dict, "rollback_ui.deleted_label")
-                                : JSON.stringify(entry.new_value)
-                            }`
-                          : `Service ${entry.service_name}: ${entry.previous_startup} -> ${entry.new_startup}`}
-                      </div>
-                    ))}
+                    {snap.entries.map((entry, idx) => {
+                      const deletedText = tr(dict, "rollback_ui.deleted_label", "Deleted");
+                      const prevStr =
+                        entry.entry_type === "registry"
+                          ? formatRegSnapVal(entry.previous_value, `∅ ${deletedText}`)
+                          : entry.previous_startup ?? "∅";
+                      const nextStr =
+                        entry.entry_type === "registry"
+                          ? formatRegSnapVal(entry.new_value, `∅ ${deletedText}`)
+                          : entry.new_startup;
+                      const keyLabel =
+                        entry.entry_type === "registry"
+                          ? `${entry.hive}\\${entry.path}\\${entry.value_name}`
+                          : `Service ${entry.service_name}`;
+                      return (
+                        <div
+                          key={idx}
+                          className="p-2 rounded-lg border flex flex-col gap-1"
+                          style={{
+                            backgroundColor: "var(--bg-panel)",
+                            borderColor: "var(--border-subtle)",
+                          }}
+                        >
+                          <div className="truncate" style={{ color: "var(--text-primary)" }} title={keyLabel}>
+                            {keyLabel}
+                          </div>
+                          <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
+                            <span className="px-1.5 py-0.5 rounded bg-amber-500/10 text-amber-400 border border-amber-500/25">
+                              {prevStr}
+                            </span>
+                            <span>→</span>
+                            <span className="px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/25">
+                              {nextStr}
+                            </span>
+                          </div>
+                        </div>
+                      );
+                    })}
                   </div>
                 )}
               </div>

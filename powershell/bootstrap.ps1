@@ -1,9 +1,10 @@
 <#
 .SYNOPSIS
     WinUtility DB Launcher (bootstrap.ps1) - Compatible with Windows PowerShell 5.1+
-    1) Portable Mode: Downloads portable Rust binary from GitHub Releases, verifies SHA-256, runs and cleans temp binary.
+    1) Default Mode (Chris Titus style): Smart SHA-256 cache in LocalAppData; opens instantly with 0 MB download when up to date.
     2) -Install Mode: Installs WinUtility DB to Program Files, adds Start Menu / Windows Search shortcut, and launches it.
     3) -NoBinary Mode: Runs pure PowerShell bilingual TUI reading the exact same manifests/*.json.
+    4) -Menu Mode: Shows interactive [1/2/3] launcher menu.
 #>
 [CmdletBinding()]
 param(
@@ -11,6 +12,8 @@ param(
     [switch]$Uninstall,
     [switch]$NoBinary,
     [switch]$DryRun,
+    [switch]$Menu,
+    [switch]$ForceDownload,
     [string]$Repo = "Demian1621/WinUtility-DB",
     [string]$Version = "latest",
     [ValidateSet("", "es", "en")]
@@ -49,8 +52,8 @@ function Test-IsAdmin {
     return $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 }
 
-function Assert-DownloadedSha256 {
-    param([string]$SumsFile, [string]$FilePath, [string]$AssetName)
+function Get-ExpectedSha256 {
+    param([string]$SumsFile, [string]$AssetName)
     $expectedLine = Get-Content -Path $SumsFile | Where-Object { $_ -match ("\s+" + [regex]::Escape($AssetName) + "$") } | Select-Object -First 1
     if ([string]::IsNullOrWhiteSpace($expectedLine)) {
         throw "SHA256SUMS.txt does not contain an entry for $AssetName"
@@ -59,6 +62,12 @@ function Assert-DownloadedSha256 {
     if ($expectedHash -notmatch '^[0-9a-f]{64}$') {
         throw "Invalid SHA-256 format in SHA256SUMS.txt for $AssetName"
     }
+    return $expectedHash
+}
+
+function Assert-DownloadedSha256 {
+    param([string]$SumsFile, [string]$FilePath, [string]$AssetName)
+    $expectedHash = Get-ExpectedSha256 -SumsFile $SumsFile -AssetName $AssetName
     $actualHash = (Get-FileHash -Path $FilePath -Algorithm SHA256).Hash.ToLowerInvariant()
     if ($expectedHash -ne $actualHash) {
         throw "SHA-256 mismatch for $AssetName! Expected: $expectedHash | Actual: $actualHash"
@@ -102,6 +111,8 @@ if ((-not $DryRun) -and (-not (Test-IsAdmin))) {
     if ($Uninstall) { $argList += "-Uninstall" }
     if ($NoBinary) { $argList += "-NoBinary" }
     if ($DryRun) { $argList += "-DryRun" }
+    if ($Menu) { $argList += "-Menu" }
+    if ($ForceDownload) { $argList += "-ForceDownload" }
     if (-not [string]::IsNullOrWhiteSpace($Repo)) { $argList += @("-Repo", "`"$Repo`"") }
     if (-not [string]::IsNullOrWhiteSpace($Version)) { $argList += @("-Version", "`"$Version`"") }
     if (-not [string]::IsNullOrWhiteSpace($Lang)) { $argList += @("-Lang", "`"$Lang`"") }
@@ -120,7 +131,8 @@ function Remove-WinUtilityDbInstallation {
     param([switch]$IsDryRun)
     $dirs = @(
         (Join-Path $env:ProgramFiles "WinUtility DB"),
-        (Join-Path $env:LOCALAPPDATA "Programs\WinUtility DB")
+        (Join-Path $env:LOCALAPPDATA "Programs\WinUtility DB"),
+        (Join-Path $env:LOCALAPPDATA "WinUtilityDB\cache")
     )
     $shortcuts = @(
         (Join-Path $env:ProgramData "Microsoft\Windows\Start Menu\Programs\WinUtility DB.lnk"),
@@ -131,7 +143,7 @@ function Remove-WinUtilityDbInstallation {
         "HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\WinUtilityDB"
     )
     if ($IsDryRun) {
-        Write-Host "[DRY-RUN] Would remove WinUtility DB install directories, Start Menu shortcuts, and Uninstall registry entry" -ForegroundColor Yellow
+        Write-Host "[DRY-RUN] Would remove WinUtility DB install/cache directories, Start Menu shortcuts, and Uninstall registry entry" -ForegroundColor Yellow
         return
     }
     foreach ($sc in $shortcuts) {
@@ -144,9 +156,9 @@ function Remove-WinUtilityDbInstallation {
         if (Test-Path $rk) { Remove-Item -Path $rk -Recurse -Force -ErrorAction SilentlyContinue }
     }
     if ($uiLang -eq "es") {
-        Write-Host "[OK] WinUtility DB desinstalado del sistema y del Menu Inicio." -ForegroundColor Green
+        Write-Host "[OK] WinUtility DB desinstalado del sistema y cache limpiada." -ForegroundColor Green
     } else {
-        Write-Host "[OK] WinUtility DB uninstalled from system and Start Menu." -ForegroundColor Green
+        Write-Host "[OK] WinUtility DB uninstalled from system and cache cleared." -ForegroundColor Green
     }
 }
 
@@ -163,7 +175,9 @@ function Install-WinUtilityDbBinary {
     }
 
     New-Item -ItemType Directory -Path $installDir -Force | Out-Null
-    Copy-Item -Path $SourceExePath -Destination $targetExe -Force
+    if ($SourceExePath -ne $targetExe) {
+        Copy-Item -Path $SourceExePath -Destination $targetExe -Force
+    }
 
     $wsh = New-Object -ComObject WScript.Shell
     $sc = $wsh.CreateShortcut($startMenuLink)
@@ -179,7 +193,7 @@ function Install-WinUtilityDbBinary {
         if (-not [string]::IsNullOrWhiteSpace($fv)) { $displayVer = $fv.Trim() }
     } catch { $null = $_ }
     if ([string]::IsNullOrWhiteSpace($displayVer)) {
-        $displayVer = if ($Version -ne "latest") { $Version.TrimStart("v") } else { "0.1.1" }
+        $displayVer = if ($Version -ne "latest") { $Version.TrimStart("v") } else { "0.2.0" }
     }
 
     $uninstallScript = Join-Path $installDir "uninstall.ps1"
@@ -221,17 +235,17 @@ if ($Uninstall) {
     exit 0
 }
 
-if ((-not $NoBinary) -and (-not $Install) -and (-not $DryRun)) {
+if ($Menu -and (-not $NoBinary) -and (-not $Install) -and (-not $DryRun)) {
     Write-Host ""
     if ($uiLang -eq "es") {
         Write-Host "=== WinUtility DB Lanzador ===" -ForegroundColor Cyan
-        Write-Host "1) Ejecutar ahora (Binario portable Rust + verificacion SHA-256)"
+        Write-Host "1) Ejecutar ahora (Cache inteligente SHA-256)"
         Write-Host "2) Instalar en Windows (Program Files + acceso en Menu Inicio / Busqueda)"
         Write-Host "3) Modo Puro PowerShell TUI (-NoBinary, sin descargar .exe)"
         $choice = Read-Host "Elegi una opcion [1/2/3] (Enter = 1)"
     } else {
         Write-Host "=== WinUtility DB Launcher ===" -ForegroundColor Cyan
-        Write-Host "1) Run now (Portable Rust binary + SHA-256 verification)"
+        Write-Host "1) Run now (Smart SHA-256 Cache)"
         Write-Host "2) Install to Windows (Program Files + Start Menu / Windows Search shortcut)"
         Write-Host "3) Pure PowerShell TUI Mode (-NoBinary, zero .exe download)"
         $choice = Read-Host "Choose an option [1/2/3] (Enter = 1)"
@@ -297,42 +311,91 @@ if ($NoBinary) {
     exit 0
 }
 
-# Standard Portable Rust Binary Mode
+# Smart Cached Direct Launch Mode (Chris Titus style: zero download if SHA-256 matches)
 $exeName = "winutility-db-x86_64-windows.exe"
 $sumsName = "SHA256SUMS.txt"
+$cacheDir = Join-Path $env:LOCALAPPDATA "WinUtilityDB\cache"
+$cacheExe = Join-Path $cacheDir "winutility-db.exe"
+$installedExe = Join-Path (Join-Path $env:ProgramFiles "WinUtility DB") "winutility-db.exe"
+$hasInstalled = Test-Path -LiteralPath $installedExe
+$hasCached = Test-Path -LiteralPath $cacheExe
+$existingCandidate = if ($hasInstalled) { $installedExe } elseif ($hasCached) { $cacheExe } else { $null }
+
+if ($DryRun) {
+    Write-Host "[DRY-RUN] Smart SHA-256 cache dir: $cacheDir (existing local candidate: $(if ($existingCandidate) { $existingCandidate } else { 'none' }))" -ForegroundColor Yellow
+    Write-Host "[DRY-RUN] Would check $releaseBase/$sumsName (~600 bytes) and only download $exeName if missing or SHA-256 differs" -ForegroundColor Yellow
+    if ($Install) {
+        $null = Install-WinUtilityDbBinary -SourceExePath $cacheExe -IsDryRun
+    }
+    exit 0
+}
+
 $tempDir = Join-Path $env:TEMP ("WinUtilityDB_" + [Guid]::NewGuid().ToString("N").Substring(0, 8))
 New-Item -ItemType Directory -Path $tempDir -Force | Out-Null
-
-$exePath = Join-Path $tempDir $exeName
 $sumsPath = Join-Path $tempDir $sumsName
+$tmpExePath = Join-Path $tempDir $exeName
 
 try {
-    if ($DryRun) {
-        Write-Host "[DRY-RUN] Would download $releaseBase/$exeName and verify against $sumsName" -ForegroundColor Yellow
-        if ($Install) {
-            $null = Install-WinUtilityDbBinary -SourceExePath $exePath -IsDryRun
+    $expectedHash = $null
+    $networkOk = $true
+    try {
+        Invoke-WebRequest -Uri "$releaseBase/$sumsName" -OutFile $sumsPath -UseBasicParsing
+        $expectedHash = Get-ExpectedSha256 -SumsFile $sumsPath -AssetName $exeName
+    } catch {
+        $networkOk = $false
+        if ($existingCandidate) {
+            if ($uiLang -eq "es") {
+                Write-Host "[WinUtility DB] Sin conexion a GitHub; abriendo copia local en cache: $existingCandidate" -ForegroundColor Yellow
+            } else {
+                Write-Host "[WinUtility DB] Offline / GitHub unreachable; launching cached local copy: $existingCandidate" -ForegroundColor Yellow
+            }
+            $proc = Start-Process -FilePath $existingCandidate -PassThru
+            exit 0
         }
-        exit 0
+        throw
     }
 
-    if ($uiLang -eq "es") {
-        Write-Host "[WinUtility DB] Descargando binario portable y checksums SHA-256..." -ForegroundColor Cyan
+    $localHash = $null
+    if ($existingCandidate -and (-not $ForceDownload)) {
+        try {
+            $localHash = (Get-FileHash -LiteralPath $existingCandidate -Algorithm SHA256).Hash.ToLowerInvariant()
+        } catch { $localHash = $null }
+    }
+
+    $targetToRun = $null
+    if (($localHash) -and ($localHash -eq $expectedHash)) {
+        if ($uiLang -eq "es") {
+            Write-Host "[OK] WinUtility DB actualizado (en cache SHA-256, 0 MB descargados)." -ForegroundColor Green
+        } else {
+            Write-Host "[OK] WinUtility DB is up to date (cached SHA-256 match, 0 MB downloaded)." -ForegroundColor Green
+        }
+        if ($Install -and (-not $hasInstalled)) {
+            $targetToRun = Install-WinUtilityDbBinary -SourceExePath $existingCandidate
+        } else {
+            $targetToRun = $existingCandidate
+        }
     } else {
-        Write-Host "[WinUtility DB] Downloading portable binary and SHA-256 checksums..." -ForegroundColor Cyan
+        if ($uiLang -eq "es") {
+            Write-Host "[WinUtility DB] Descargando nueva version y verificando SHA-256..." -ForegroundColor Cyan
+        } else {
+            Write-Host "[WinUtility DB] Downloading latest release and verifying SHA-256..." -ForegroundColor Cyan
+        }
+        Invoke-WebRequest -Uri "$releaseBase/$exeName" -OutFile $tmpExePath -UseBasicParsing
+        $actualHash = Assert-DownloadedSha256 -SumsFile $sumsPath -FilePath $tmpExePath -AssetName $exeName
+        Write-Host "[OK] SHA-256 verified: $actualHash" -ForegroundColor Green
+
+        New-Item -ItemType Directory -Path $cacheDir -Force | Out-Null
+        Copy-Item -LiteralPath $tmpExePath -Destination $cacheExe -Force
+
+        if ($Install -or $hasInstalled) {
+            $targetToRun = Install-WinUtilityDbBinary -SourceExePath $cacheExe
+        } else {
+            $targetToRun = $cacheExe
+        }
     }
 
-    Invoke-WebRequest -Uri "$releaseBase/$sumsName" -OutFile $sumsPath -UseBasicParsing
-    Invoke-WebRequest -Uri "$releaseBase/$exeName" -OutFile $exePath -UseBasicParsing
-    $actualHash = Assert-DownloadedSha256 -SumsFile $sumsPath -FilePath $exePath -AssetName $exeName
-
-    Write-Host "[OK] SHA-256 verified: $actualHash" -ForegroundColor Green
-    if ($Install) {
-        $installedExe = Install-WinUtilityDbBinary -SourceExePath $exePath
-        Start-Process -FilePath $installedExe
-        exit 0
-    }
-    $proc = Start-Process -FilePath $exePath -Wait -PassThru
-    exit $proc.ExitCode
+    Start-Process -FilePath $targetToRun | Out-Null
+    exit 0
 } finally {
     if (Test-Path $tempDir) {
         Remove-Item -Path $tempDir -Recurse -Force -ErrorAction SilentlyContinue

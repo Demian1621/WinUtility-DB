@@ -1,7 +1,16 @@
 use crate::commands::{emit_task_progress, next_task_id, TaskProgressEvent};
-use crate::state::AppState;
+use crate::state::{evaluate_all, AppState};
 use core_engine::backends::WindowsRegistryBackend;
+use core_engine::evaluator::{CompatibilityState, LiveApplyState};
 use core_engine::executor::{ApplyOptions, ApplyResult, ExecutionMode};
+use core_engine::gpo_audit::{remove_gpo_policies, scan_gpo_policies, GpoPolicyEntry};
+use core_engine::health_snapshot::{
+    build_and_save_health_snapshot, delete_health_snapshot, list_health_snapshots,
+    HealthMetricSnapshot, HealthSnapshotInput,
+};
+use core_engine::hosts_blocker::{
+    apply_hosts_profiles, get_hosts_blocker_status, restore_original_hosts, HostsBlockerStatus,
+};
 use core_engine::maintenance::{
     clean_shader_caches, create_restore_point, list_defender_exclusions, list_restore_points,
     manage_defender_exclusion, open_legacy_panel, probe_bcd_timer_status, probe_ssd_trim_status,
@@ -9,14 +18,28 @@ use core_engine::maintenance::{
     BcdTimerStatus, MaintenanceActionResult, ShaderCacheTarget, SsdTrimStatus, SystemRestorePoint,
     WindowsFeatureState,
 };
+use core_engine::manifest::{RegistryHive, ServiceStartup};
 use core_engine::network::{
-    apply_dns_preset, dns_presets, list_network_adapters, restore_dns_backup, set_adapter_nagle,
-    DnsPresetInfo, NetworkAdapterDnsInfo,
+    apply_dns_preset, apply_tcp_stack_profile, benchmark_dns_presets, dns_presets,
+    list_network_adapters, probe_tcp_stack_status, restore_dns_backup, set_adapter_nagle,
+    DnsBenchmarkEntry, DnsPresetInfo, NetworkAdapterDnsInfo, TcpStackStatus,
+};
+use core_engine::nic_tweaks::{
+    apply_nic_low_latency_preset, list_nic_hardware_adapters, restore_nic_defaults,
+    NicHardwareAdapter,
+};
+use core_engine::services_mgr::{
+    apply_recommended_services_preset, list_managed_services, set_managed_service_startup,
+    ManagedServiceEntry,
 };
 use core_engine::startup::{list_startup_items, toggle_startup_item, StartupItem};
+use core_engine::tasks_mgr::{
+    apply_recommended_tasks_preset, list_managed_tasks, set_managed_task_enabled, ManagedTaskEntry,
+};
 use core_engine::updates::{
     apply_update_profile, get_updates_status, set_wu_gpu_driver_block, UpdatesStatus,
 };
+use hardware_probe::gpu::RebarStatus;
 use std::sync::{Arc, Mutex};
 use tauri::State;
 
@@ -457,6 +480,337 @@ pub async fn set_adapter_nagle_cmd(
 ) -> Result<MaintenanceActionResult, String> {
     tauri::async_runtime::spawn_blocking(move || {
         set_adapter_nagle(&interface_guid, disable_nagle, dry_run)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn benchmark_dns_presets_cmd() -> Result<Vec<DnsBenchmarkEntry>, String> {
+    tauri::async_runtime::spawn_blocking(benchmark_dns_presets)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn probe_tcp_stack_status_cmd() -> Result<TcpStackStatus, String> {
+    tauri::async_runtime::spawn_blocking(probe_tcp_stack_status)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn apply_tcp_stack_profile_cmd(
+    profile: String,
+    dry_run: bool,
+    state: State<'_, AppState>,
+) -> Result<MaintenanceActionResult, String> {
+    let tx_lock = state.tx_lock.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let _tx = tx_lock.try_lock().map_err(|_| {
+            "Another optimization or network operation is already running.".to_string()
+        })?;
+        apply_tcp_stack_profile(&profile, dry_run)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn list_managed_services_cmd(
+    state: State<'_, AppState>,
+) -> Result<Vec<ManagedServiceEntry>, String> {
+    let system = state.system.lock().map_err(|e| e.to_string())?.clone();
+    tauri::async_runtime::spawn_blocking(move || list_managed_services(&system))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn set_managed_service_startup_cmd(
+    service_name: String,
+    startup: String,
+    dry_run: bool,
+    state: State<'_, AppState>,
+) -> Result<ApplyResult, String> {
+    let parsed_startup = match startup.trim().to_ascii_lowercase().as_str() {
+        "automatic" => ServiceStartup::Automatic,
+        "manual" => ServiceStartup::Manual,
+        "disabled" => ServiceStartup::Disabled,
+        other => return Err(format!("Unsupported service startup mode '{}'", other)),
+    };
+    let system = state.system.lock().map_err(|e| e.to_string())?.clone();
+    let tx_lock = state.tx_lock.clone();
+    let backup_dir = state.backup_dir.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let _tx = tx_lock.try_lock().map_err(|_| {
+            "Another optimization or rollback operation is already running.".to_string()
+        })?;
+        set_managed_service_startup(&service_name, parsed_startup, &system, dry_run, &backup_dir)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn apply_recommended_services_preset_cmd(
+    dry_run: bool,
+    state: State<'_, AppState>,
+) -> Result<ApplyResult, String> {
+    let system = state.system.lock().map_err(|e| e.to_string())?.clone();
+    let tx_lock = state.tx_lock.clone();
+    let backup_dir = state.backup_dir.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let _tx = tx_lock.try_lock().map_err(|_| {
+            "Another optimization or rollback operation is already running.".to_string()
+        })?;
+        apply_recommended_services_preset(&system, dry_run, &backup_dir)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn list_managed_tasks_cmd(
+    state: State<'_, AppState>,
+) -> Result<Vec<ManagedTaskEntry>, String> {
+    let system = state.system.lock().map_err(|e| e.to_string())?.clone();
+    tauri::async_runtime::spawn_blocking(move || list_managed_tasks(&system))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn set_managed_task_enabled_cmd(
+    task_id: String,
+    enable: bool,
+    dry_run: bool,
+    state: State<'_, AppState>,
+) -> Result<MaintenanceActionResult, String> {
+    let system = state.system.lock().map_err(|e| e.to_string())?.clone();
+    let tx_lock = state.tx_lock.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let _tx = tx_lock.try_lock().map_err(|_| {
+            "Another optimization or scheduled-task operation is already running.".to_string()
+        })?;
+        set_managed_task_enabled(&task_id, enable, &system, dry_run)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn apply_recommended_tasks_preset_cmd(
+    dry_run: bool,
+    state: State<'_, AppState>,
+) -> Result<MaintenanceActionResult, String> {
+    let system = state.system.lock().map_err(|e| e.to_string())?.clone();
+    let tx_lock = state.tx_lock.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let _tx = tx_lock.try_lock().map_err(|_| {
+            "Another optimization or scheduled-task operation is already running.".to_string()
+        })?;
+        apply_recommended_tasks_preset(&system, dry_run)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn get_hosts_blocker_status_cmd(
+    state: State<'_, AppState>,
+) -> Result<HostsBlockerStatus, String> {
+    let backup_dir = state.backup_dir.clone();
+    tauri::async_runtime::spawn_blocking(move || get_hosts_blocker_status(&backup_dir))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn apply_hosts_profiles_cmd(
+    profile_ids: Vec<String>,
+    dry_run: bool,
+    state: State<'_, AppState>,
+) -> Result<MaintenanceActionResult, String> {
+    let tx_lock = state.tx_lock.clone();
+    let backup_dir = state.backup_dir.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let _tx = tx_lock.try_lock().map_err(|_| {
+            "Another optimization or hosts operation is already running.".to_string()
+        })?;
+        apply_hosts_profiles(&profile_ids, dry_run, &backup_dir)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn restore_original_hosts_cmd(
+    dry_run: bool,
+    state: State<'_, AppState>,
+) -> Result<MaintenanceActionResult, String> {
+    let tx_lock = state.tx_lock.clone();
+    let backup_dir = state.backup_dir.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let _tx = tx_lock.try_lock().map_err(|_| {
+            "Another optimization or hosts operation is already running.".to_string()
+        })?;
+        restore_original_hosts(dry_run, &backup_dir)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn list_nic_hardware_adapters_cmd(
+    state: State<'_, AppState>,
+) -> Result<Vec<NicHardwareAdapter>, String> {
+    let backup_dir = state.backup_dir.clone();
+    tauri::async_runtime::spawn_blocking(move || list_nic_hardware_adapters(&backup_dir))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn apply_nic_low_latency_preset_cmd(
+    adapter_name: String,
+    dry_run: bool,
+    state: State<'_, AppState>,
+) -> Result<MaintenanceActionResult, String> {
+    let tx_lock = state.tx_lock.clone();
+    let backup_dir = state.backup_dir.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let _tx = tx_lock.try_lock().map_err(|_| {
+            "Another optimization or NIC operation is already running.".to_string()
+        })?;
+        apply_nic_low_latency_preset(&adapter_name, dry_run, &backup_dir)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn restore_nic_defaults_cmd(
+    adapter_name: String,
+    dry_run: bool,
+    state: State<'_, AppState>,
+) -> Result<MaintenanceActionResult, String> {
+    let tx_lock = state.tx_lock.clone();
+    let backup_dir = state.backup_dir.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let _tx = tx_lock.try_lock().map_err(|_| {
+            "Another optimization or NIC operation is already running.".to_string()
+        })?;
+        restore_nic_defaults(&adapter_name, dry_run, &backup_dir)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn list_health_snapshots_cmd(
+    state: State<'_, AppState>,
+) -> Result<Vec<HealthMetricSnapshot>, String> {
+    let backup_dir = state.backup_dir.clone();
+    tauri::async_runtime::spawn_blocking(move || list_health_snapshots(&backup_dir))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn capture_health_snapshot_cmd(
+    label: String,
+    avg_dns_ms: Option<u32>,
+    state: State<'_, AppState>,
+) -> Result<Vec<HealthMetricSnapshot>, String> {
+    let system_arc = state.system.clone();
+    let manifests = state.manifests.clone();
+    let telemetry = state.telemetry.clone();
+    let backup_dir = state.backup_dir.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let sys = system_arc.lock().map_err(|e| e.to_string())?.clone();
+        let eval = evaluate_all(&sys, &manifests);
+        let applicable = eval
+            .iter()
+            .filter(|e| e.compatibility == CompatibilityState::Applicable)
+            .count();
+        let applied = eval
+            .iter()
+            .filter(|e| {
+                e.compatibility == CompatibilityState::Applicable
+                    && e.live_state == LiveApplyState::Applied
+            })
+            .count();
+        let ratio = if applicable > 0 {
+            (applied as f64) / (applicable as f64)
+        } else {
+            0.0
+        };
+        let rebar_bonus = if sys.graphics.rebar_status == RebarStatus::Enabled {
+            10.0
+        } else {
+            0.0
+        };
+        let guard_bonus = if !sys.combo.active_guards.is_empty() {
+            5.0
+        } else {
+            0.0
+        };
+        let precision_score = (ratio * 85.0 + rebar_bonus + guard_bonus).round().min(100.0) as u32;
+        let sample = {
+            let mut guard = telemetry.lock().map_err(|e| e.to_string())?;
+            guard.sample()
+        };
+        build_and_save_health_snapshot(
+            &backup_dir,
+            HealthSnapshotInput {
+                label,
+                precision_score,
+                applied_tweaks: applied,
+                applicable_tweaks: applicable,
+                ram_used_gb: sample.ram_used_gb,
+                ram_total_gb: sample.ram_total_gb,
+                process_count: sample.process_count,
+                uptime_secs: sample.uptime_secs,
+                avg_dns_ms,
+            },
+        )
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn delete_health_snapshot_cmd(
+    id: String,
+    state: State<'_, AppState>,
+) -> Result<Vec<HealthMetricSnapshot>, String> {
+    let backup_dir = state.backup_dir.clone();
+    tauri::async_runtime::spawn_blocking(move || delete_health_snapshot(&backup_dir, &id))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn scan_gpo_policies_cmd() -> Result<Vec<GpoPolicyEntry>, String> {
+    tauri::async_runtime::spawn_blocking(scan_gpo_policies)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn remove_gpo_policies_cmd(
+    targets: Vec<(RegistryHive, String, String)>,
+    dry_run: bool,
+    state: State<'_, AppState>,
+) -> Result<ApplyResult, String> {
+    let tx_lock = state.tx_lock.clone();
+    let backup_dir = state.backup_dir.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let _tx = tx_lock.try_lock().map_err(|_| {
+            "Another optimization or GPO cleanup operation is already running.".to_string()
+        })?;
+        remove_gpo_policies(&targets, dry_run, &backup_dir)
     })
     .await
     .map_err(|e| e.to_string())?

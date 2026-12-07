@@ -1,8 +1,14 @@
 use crate::maintenance::MaintenanceActionResult;
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use std::os::windows::process::CommandExt;
+use std::path::PathBuf;
+use std::process::Command;
 use std::time::{SystemTime, UNIX_EPOCH};
 use winreg::enums::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_WRITE, REG_BINARY};
 use winreg::{RegKey, RegValue};
+
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct StartupItem {
@@ -45,6 +51,103 @@ fn scope_paths(scope: &str) -> Option<(winreg::HKEY, &'static str, &'static str)
         )),
         _ => None,
     }
+}
+
+fn startup_folder_config(scope: &str) -> Option<(winreg::HKEY, PathBuf, &'static str)> {
+    match scope {
+        "startup_folder_user" => {
+            let roaming = dirs::data_dir()?;
+            let dir = roaming
+                .join("Microsoft")
+                .join("Windows")
+                .join("Start Menu")
+                .join("Programs")
+                .join("Startup");
+            Some((
+                HKEY_CURRENT_USER,
+                dir,
+                r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\StartupFolder",
+            ))
+        }
+        "startup_folder_common" => {
+            let prog_data =
+                std::env::var("ProgramData").unwrap_or_else(|_| r"C:\ProgramData".to_string());
+            let dir = PathBuf::from(prog_data)
+                .join("Microsoft")
+                .join("Windows")
+                .join("Start Menu")
+                .join("Programs")
+                .join("StartUp");
+            Some((
+                HKEY_LOCAL_MACHINE,
+                dir,
+                r"SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\StartupFolder",
+            ))
+        }
+        _ => None,
+    }
+}
+
+fn list_logon_scheduled_tasks() -> Vec<(String, String, bool)> {
+    let ps = r#"
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+$OutputEncoding = [System.Text.Encoding]::UTF8
+$items = @()
+try {
+    $tasks = Get-ScheduledTask -ErrorAction SilentlyContinue | Where-Object {
+        $_.TaskPath -notlike '\Microsoft\*' -and (
+            $_.Triggers | Where-Object { $_.CimClass.CimClassName -eq 'MSFT_TaskLogonTrigger' }
+        )
+    }
+    foreach ($t in @($tasks)) {
+        $full = [string]($t.TaskPath + $t.TaskName)
+        $cmd = ''
+        if ($t.Actions -and $t.Actions.Count -gt 0 -and $t.Actions[0].Execute) {
+            $cmd = [string]$t.Actions[0].Execute
+            if ($t.Actions[0].Arguments) { $cmd = "$cmd $($t.Actions[0].Arguments)" }
+        }
+        $items += [PSCustomObject]@{
+            full_path = $full
+            command = $cmd
+            enabled = ([string]$t.State -ne 'Disabled')
+        }
+    }
+} catch {}
+@($items) | ConvertTo-Json -Compress
+"#;
+    let Ok(out) = Command::new("powershell.exe")
+        .args(["-NoProfile", "-NonInteractive", "-Command", ps])
+        .creation_flags(CREATE_NO_WINDOW)
+        .output()
+    else {
+        return Vec::new();
+    };
+    let raw = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    if raw.is_empty() || raw == "[]" {
+        return Vec::new();
+    }
+    let Ok(val) = serde_json::from_str::<Value>(&raw) else {
+        return Vec::new();
+    };
+    let rows: Vec<&Value> = match &val {
+        Value::Array(arr) => arr.iter().collect(),
+        obj @ Value::Object(_) => vec![obj],
+        _ => Vec::new(),
+    };
+    let mut res = Vec::new();
+    for r in rows {
+        if let Some(full) = r.get("full_path").and_then(|v| v.as_str()) {
+            let cmd = r
+                .get("command")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .trim()
+                .to_string();
+            let enabled = r.get("enabled").and_then(|v| v.as_bool()).unwrap_or(true);
+            res.push((full.trim().to_string(), cmd, enabled));
+        }
+    }
+    res
 }
 
 /// Decodes Windows `StartupApproved\Run` binary state:
@@ -141,6 +244,75 @@ pub fn list_startup_items() -> Vec<StartupItem> {
         }
     }
 
+    for scope in ["startup_folder_user", "startup_folder_common"] {
+        let Some((hive, folder_dir, approved_subkey)) = startup_folder_config(scope) else {
+            continue;
+        };
+        if !folder_dir.exists() {
+            continue;
+        }
+        let approved_key = RegKey::predef(hive).open_subkey(approved_subkey).ok();
+        let Ok(entries) = std::fs::read_dir(&folder_dir) else {
+            continue;
+        };
+        for ent in entries.flatten() {
+            let p = ent.path();
+            if !p.is_file() {
+                continue;
+            }
+            let file_name = ent.file_name().to_string_lossy().to_string();
+            if file_name.eq_ignore_ascii_case("desktop.ini") {
+                continue;
+            }
+            let command = p.display().to_string();
+            let enabled = approved_key
+                .as_ref()
+                .and_then(|ak| ak.get_raw_value(&file_name).ok())
+                .map(|rv| parse_startup_approved_enabled(&rv.bytes))
+                .unwrap_or(true);
+            let protected = is_protected_startup_name(&file_name, &command);
+            items.push(StartupItem {
+                id: format!("{}:{}", scope, file_name),
+                publisher_hint: extract_publisher_hint(&command),
+                name: file_name,
+                command,
+                scope: scope.to_string(),
+                run_subkey: folder_dir.display().to_string(),
+                approved_subkey: approved_subkey.to_string(),
+                enabled,
+                protected,
+            });
+        }
+    }
+
+    for (full_path, command, enabled) in list_logon_scheduled_tasks() {
+        let display = std::path::Path::new(&full_path)
+            .file_name()
+            .and_then(|s| s.to_str())
+            .unwrap_or(&full_path)
+            .to_string();
+        let protected = is_protected_startup_name(&display, &command);
+        items.push(StartupItem {
+            id: format!("scheduled_task:{}", full_path),
+            publisher_hint: if command.is_empty() {
+                "Task Scheduler".to_string()
+            } else {
+                extract_publisher_hint(&command)
+            },
+            name: full_path.clone(),
+            command: if command.is_empty() {
+                format!("Scheduled Task ({})", display)
+            } else {
+                command
+            },
+            scope: "scheduled_task".to_string(),
+            run_subkey: "Task Scheduler (LogonTrigger)".to_string(),
+            approved_subkey: "schtasks.exe".to_string(),
+            enabled,
+            protected,
+        });
+    }
+
     items.sort_by(|a, b| {
         b.enabled
             .cmp(&a.enabled)
@@ -149,7 +321,7 @@ pub fn list_startup_items() -> Vec<StartupItem> {
     items
 }
 
-/// Enables or disables a Run startup entry safely via `StartupApproved` without deleting its command.
+/// Enables or disables a Run, StartupFolder, or Logon ScheduledTask entry safely without deleting it.
 pub fn toggle_startup_item(
     scope: &str,
     name: &str,
@@ -159,6 +331,111 @@ pub fn toggle_startup_item(
     if name.trim().is_empty() {
         return Err("Startup entry name cannot be empty.".into());
     }
+    let state_word = if enable { "enabled" } else { "disabled" };
+
+    if scope == "scheduled_task" {
+        let tasks = list_logon_scheduled_tasks();
+        let (_, cmd, _) = tasks
+            .into_iter()
+            .find(|(full, _, _)| full == name)
+            .ok_or_else(|| format!("Logon scheduled task '{}' was not found.", name))?;
+        if !enable && is_protected_startup_name(name, &cmd) {
+            return Err(format!(
+                "Protected system startup task '{}' cannot be disabled.",
+                name
+            ));
+        }
+        let flag = if enable { "/ENABLE" } else { "/DISABLE" };
+        if dry_run {
+            return Ok(MaintenanceActionResult {
+                action_id: format!("startup_{}", name),
+                dry_run: true,
+                success: true,
+                summary: format!("[DRY-RUN] Would mark logon task '{}' as {}", name, state_word),
+                logs: vec![format!("[DRY-RUN] schtasks /Change /TN \"{}\" {}", name, flag)],
+            });
+        }
+        let out = Command::new("schtasks.exe")
+            .args(["/Change", "/TN", name, flag])
+            .creation_flags(CREATE_NO_WINDOW)
+            .output()
+            .map_err(|e| format!("Failed executing schtasks.exe: {}", e))?;
+        if !out.status.success() {
+            let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
+            return Err(format!(
+                "Failed changing logon task '{}' (Administrator privileges may be required): {}",
+                name, err
+            ));
+        }
+        return Ok(MaintenanceActionResult {
+            action_id: format!("startup_{}", name),
+            dry_run: false,
+            success: true,
+            summary: format!("Logon task '{}' is now {}", name, state_word),
+            logs: vec![format!("schtasks /Change /TN \"{}\" {} -> OK", name, flag)],
+        });
+    }
+
+    if let Some((hive, folder_dir, approved_subkey)) = startup_folder_config(scope) {
+        let target = folder_dir.join(name);
+        if !target.is_file() || name.contains('\\') || name.contains('/') {
+            return Err(format!(
+                "Startup folder item '{}' was not found in {}",
+                name,
+                folder_dir.display()
+            ));
+        }
+        let command = target.display().to_string();
+        if !enable && is_protected_startup_name(name, &command) {
+            return Err(format!(
+                "Protected system startup entry '{}' cannot be disabled.",
+                name
+            ));
+        }
+        if dry_run {
+            return Ok(MaintenanceActionResult {
+                action_id: format!("startup_{}", name),
+                dry_run: true,
+                success: true,
+                summary: format!("[DRY-RUN] Would mark startup '{}' as {}", name, state_word),
+                logs: vec![format!(
+                    "[DRY-RUN] {}\\{} -> StartupApproved (12 bytes, first byte 0x{:02X})",
+                    approved_subkey,
+                    name,
+                    if enable { 0x02 } else { 0x03 }
+                )],
+            });
+        }
+        let root = RegKey::predef(hive);
+        let approved_key = root
+            .create_subkey(approved_subkey)
+            .and_then(|_| root.open_subkey_with_flags(approved_subkey, KEY_WRITE))
+            .map_err(|e| {
+                format!(
+                    "Failed to open StartupApproved key '{}' (Administrator rights may be required): {}",
+                    approved_subkey, e
+                )
+            })?;
+        let rv = RegValue {
+            bytes: build_startup_approved_bytes(enable).into(),
+            vtype: REG_BINARY,
+        };
+        approved_key
+            .set_raw_value(name, &rv)
+            .map_err(|e| format!("Failed to update StartupApproved for '{}': {}", name, e))?;
+
+        return Ok(MaintenanceActionResult {
+            action_id: format!("startup_{}", name),
+            dry_run: false,
+            success: true,
+            summary: format!("Startup entry '{}' is now {}", name, state_word),
+            logs: vec![format!(
+                "Updated {}\\{} via REG_BINARY StartupApproved ({})",
+                approved_subkey, name, state_word
+            )],
+        });
+    }
+
     let (hive, run_subkey, approved_subkey) =
         scope_paths(scope).ok_or_else(|| format!("Unsupported startup scope '{}'", scope))?;
     let root = RegKey::predef(hive);
@@ -176,7 +453,6 @@ pub fn toggle_startup_item(
         ));
     }
 
-    let state_word = if enable { "enabled" } else { "disabled" };
     if dry_run {
         return Ok(MaintenanceActionResult {
             action_id: format!("startup_{}", name),

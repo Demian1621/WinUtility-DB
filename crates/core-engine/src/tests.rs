@@ -72,6 +72,10 @@ fn mock_system(os_family: OsFamily, build: u32, form_factor: FormFactor, gpu_ven
         populated_dimms: 2,
         total_slots: 4,
         channel_mode: MemoryChannelMode::DualChannel,
+        memory_type: "DDR4".into(),
+        rated_speed_mhz: Some(3600),
+        configured_speed_mhz: Some(3600),
+        xmp_likely_disabled: false,
     };
     let power = PowerChassisInfo {
         form_factor,
@@ -110,6 +114,7 @@ fn mock_system(os_family: OsFamily, build: u32, form_factor: FormFactor, gpu_ven
         msi_devices: Vec::new(),
         security,
         combo,
+        displays: Vec::new(),
     }
 }
 
@@ -1952,6 +1957,179 @@ fn startup_and_network_dns_validation_and_dry_run() {
 
     assert!(network::apply_dns_preset(12, "{BAD}", "cloudflare", true, true, &backup_dir).is_err());
     assert!(network::set_adapter_nagle("{BAD};whoami", true, true).is_err());
+
+    // 3. DNS benchmark packet & TCP stack netsh profile dry-run
+    let pkt = network::build_dns_query_packet(0xABCD);
+    assert_eq!(pkt.len(), 33);
+    assert_eq!(&pkt[0..2], &[0xAB, 0xCD]);
+    let tcp_dry = network::apply_tcp_stack_profile("low_latency", true).unwrap();
+    assert!(tcp_dry.dry_run && tcp_dry.success);
+    assert!(tcp_dry.logs.iter().any(|l| l.contains("rsc=disabled")));
+    assert!(network::apply_tcp_stack_profile("evil;calc", true).is_err());
+
+    // 4. Managed Windows Services catalog & safety guards (non-mutating)
+    let x3d_sys = mock_system(
+        OsFamily::Windows11,
+        26100,
+        FormFactor::Desktop,
+        GpuVendor::Amd,
+        RyzenX3dTier::DualCcdX3d,
+    );
+    let svcs = services_mgr::list_managed_services(&x3d_sys);
+    assert!(svcs.len() >= 18);
+    assert!(svcs
+        .iter()
+        .find(|s| s.name == "XblAuthManager")
+        .and_then(|s| s.protected_reason.as_ref())
+        .is_some());
+    assert!(services_mgr::set_managed_service_startup(
+        "WinDefend",
+        ServiceStartup::Disabled,
+        &x3d_sys,
+        true,
+        &backup_dir,
+    )
+    .is_err());
+    assert!(services_mgr::set_managed_service_startup(
+        "XblAuthManager",
+        ServiceStartup::Disabled,
+        &x3d_sys,
+        true,
+        &backup_dir,
+    )
+    .is_err());
+
+    let _ = std::fs::remove_dir_all(&backup_dir);
+}
+
+#[test]
+fn phase2_manifests_97_tweaks_hosts_gpo_tasks_and_health_snapshot() {
+    // 1. Verify exact 97 tweaks, zero duplicate IDs in tweaks/profiles, and laptop shield on USB suspend
+    let manifests = load_embedded_manifests().unwrap();
+    assert_eq!(manifests.tweaks.tweaks.len(), 97);
+    let mut unique_tids = BTreeSet::new();
+    for t in &manifests.tweaks.tweaks {
+        assert!(unique_tids.insert(t.id.as_str()), "Duplicate tweak id {}", t.id);
+    }
+    for prof in &manifests.profiles.profiles {
+        let mut pset = BTreeSet::new();
+        for tid in &prof.tweak_ids {
+            assert!(pset.insert(tid.as_str()), "Duplicate tweak {} in profile {}", tid, prof.id);
+        }
+    }
+
+    let laptop_sys = mock_system(
+        OsFamily::Windows11,
+        26100,
+        FormFactor::Laptop,
+        GpuVendor::Intel,
+        RyzenX3dTier::None,
+    );
+    let usb_suspend = manifests
+        .tweaks
+        .tweaks
+        .iter()
+        .find(|t| t.id == "gaming_usb_selective_suspend_off")
+        .unwrap();
+    let reg = InMemoryMockBackend::new();
+    let svc = InMemoryMockBackend::new();
+    assert_eq!(
+        evaluate_tweak(usb_suspend, &laptop_sys, &reg, &svc).compatibility,
+        CompatibilityState::BlockedByGuard
+    );
+
+    // 2. Hosts blocker pure merge & strip round-trip (preserving user lines)
+    let orig_hosts = "127.0.0.1 localhost\r\n192.168.1.50 devbox.local\r\n";
+    let (merged, count) =
+        hosts_blocker::merge_hosts_content(orig_hosts, &["ms_telemetry".into(), "gpu_telemetry".into()])
+            .unwrap();
+    assert!(count >= 25);
+    assert!(merged.contains("192.168.1.50 devbox.local"));
+    assert_eq!(
+        hosts_blocker::parse_active_profiles_from_hosts(&merged),
+        vec!["ms_telemetry".to_string(), "gpu_telemetry".to_string()]
+    );
+    let stripped = hosts_blocker::strip_managed_hosts_block(&merged);
+    assert_eq!(stripped.trim(), orig_hosts.trim());
+    assert!(hosts_blocker::merge_hosts_content(orig_hosts, &["evil_profile".into()]).is_err());
+
+    // 3. Health snapshot save/list/delete round-trip
+    let backup_dir = temp_backup_dir();
+    let s1 = health_snapshot::HealthMetricSnapshot {
+        id: "snap-1".into(),
+        label: "Before".into(),
+        created_at: "2026-12-06T21:00:00Z".into(),
+        precision_score: 42,
+        applied_tweaks: 12,
+        applicable_tweaks: 80,
+        ram_used_gb: 8.5,
+        ram_total_gb: 16.0,
+        process_count: 165,
+        uptime_secs: 3600,
+        avg_dns_ms: Some(32),
+    };
+    let listed = health_snapshot::save_health_snapshot(&backup_dir, s1).unwrap();
+    assert_eq!(listed.len(), 1);
+    let after_del = health_snapshot::delete_health_snapshot(&backup_dir, "snap-1").unwrap();
+    assert!(after_del.is_empty());
+
+    // 4. GPO auditor security boundary + mock rollback
+    assert!(gpo_audit::remove_gpo_policies_with_backend(
+        &[(
+            RegistryHive::Hklm,
+            r"SOFTWARE\Policies\Microsoft\Windows Defender".into(),
+            "DisableAntiSpyware".into(),
+        )],
+        false,
+        &reg,
+        &backup_dir,
+    )
+    .is_err());
+    reg.seed_reg(
+        RegistryHive::Hklm,
+        r"SOFTWARE\Policies\Microsoft\Edge",
+        "MetricsReportingEnabled",
+        StoredRegistryValue::Dword(0),
+    );
+    let gpo_res = gpo_audit::remove_gpo_policies_with_backend(
+        &[(
+            RegistryHive::Hklm,
+            r"SOFTWARE\Policies\Microsoft\Edge".into(),
+            "MetricsReportingEnabled".into(),
+        )],
+        false,
+        &reg,
+        &backup_dir,
+    )
+    .unwrap();
+    assert_eq!(gpo_res.applied_count, 1);
+    assert_eq!(
+        reg.read_value(RegistryHive::Hklm, r"SOFTWARE\Policies\Microsoft\Edge", "MetricsReportingEnabled")
+            .unwrap(),
+        None
+    );
+    rollback_snapshot(&gpo_res.snapshot.unwrap().id, &reg, &reg, &backup_dir).unwrap();
+    assert_eq!(
+        reg.read_value(RegistryHive::Hklm, r"SOFTWARE\Policies\Microsoft\Edge", "MetricsReportingEnabled")
+            .unwrap(),
+        Some(StoredRegistryValue::Dword(0))
+    );
+
+    // 5. Tasks catalog guards & recommended services preset dry-run
+    let x3d_sys = mock_system(
+        OsFamily::Windows11,
+        26100,
+        FormFactor::Desktop,
+        GpuVendor::Amd,
+        RyzenX3dTier::DualCcdX3d,
+    );
+    assert!(tasks_mgr::set_managed_task_enabled("unknown_task", false, &x3d_sys, true).is_err());
+    assert!(tasks_mgr::set_managed_task_enabled("xbl_game_save_task", false, &x3d_sys, true).is_err());
+    let dry_task = tasks_mgr::set_managed_task_enabled("ceip_consolidator", false, &x3d_sys, true).unwrap();
+    assert!(dry_task.dry_run && dry_task.success);
+
+    let svc_preset = services_mgr::apply_recommended_services_preset(&x3d_sys, true, &backup_dir).unwrap();
+    assert!(svc_preset.logs.iter().all(|l| l.dry_run));
 
     let _ = std::fs::remove_dir_all(&backup_dir);
 }

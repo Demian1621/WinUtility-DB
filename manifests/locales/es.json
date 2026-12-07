@@ -41,6 +41,10 @@
     "iso_studio": "Creador de ISO",
     "rollback": "Respaldo e Historial"
   },
+  "sidebar": {
+    "export_cfg": "Exportar",
+    "import_cfg": "Importar"
+  },
   "dashboard": {
     "hardware_scan_title": "Diagnóstico Real del Sistema",
     "scanning": "Analizando topología de hardware y compilación...",
@@ -68,6 +72,20 @@
       "intel_hybrid": "Intel Thread Director Preservado",
       "intel_hybrid_tip": "Conserva el reparto inteligente entre P-Cores y E-Cores en Windows 11.",
       "vanguard_alert": "Riot Vanguard / FACEIT Detectado"
+    },
+    "score_title": "Índice de Precisión",
+    "score_desc": "Basado en ajustes aplicables activos, ReBAR y guardrails del equipo.",
+    "telemetry_live": "TELEMETRÍA EN VIVO",
+    "cpu_load": "Carga CPU",
+    "ram_load": "Memoria en uso",
+    "uptime": "Tiempo encendido",
+    "processes": "Procesos",
+    "specs_title": "Ficha Técnica del Sistema",
+    "impact_labels": {
+      "performance": "Rendimiento",
+      "latency": "Latencia",
+      "battery": "Batería",
+      "privacy": "Privacidad"
     }
   },
   "cleanup_ui": {
@@ -391,6 +409,7 @@
     "tabs": {
       "startup": "Inicio de Windows",
       "network": "Red, DNS y DoH",
+      "services": "Servicios Windows",
       "repairs": "Reparaciones y Shaders",
       "features": "Funciones y Paneles"
     },
@@ -427,12 +446,50 @@
       "nagle_default_badge": "Nagle Predeterminado",
       "nagle_disable_btn": "Desactivar Nagle",
       "nagle_restore_btn": "Restaurar Default",
+      "bench_btn": "Medir Latencia DNS",
+      "bench_running": "Midiendo…",
+      "fastest_badge": "Más rápido",
+      "unreachable": "Sin respuesta",
+      "tcp_title": "Pila TCP Global de Windows (netsh int tcp)",
+      "tcp_desc": "Ajustes globales de latencia de red (RSS multi-núcleo, RSC sin coalescencia y timestamps RFC1323). Reversible al instante.",
+      "tcp_rss": "RSS (Multi-Core)",
+      "tcp_rsc": "RSC (Coalescing)",
+      "tcp_autotune": "Auto-Tuning",
+      "tcp_ecn": "ECN",
+      "tcp_timestamps": "Timestamps",
+      "tcp_low_latency_btn": "Optimizar Baja Latencia",
+      "tcp_ecn_on_btn": "ECN ON",
+      "tcp_ecn_off_btn": "ECN OFF",
+      "tcp_default_btn": "Restaurar Default",
       "categories": {
         "automatic": "Automático",
         "speed": "Velocidad",
         "security": "Seguridad",
         "privacy": "Privacidad",
         "adblock": "Anti-Publicidad"
+      }
+    },
+    "services": {
+      "title": "Gestor Visual de Servicios de Windows (Catálogo Curado)",
+      "desc": "Ajusta servicios prescindibles a Automático, Manual o Deshabilitado guardando snapshot automático para revertir en 1 clic.",
+      "search_placeholder": "Buscar servicio, nombre o descripción…",
+      "categories": {
+        "all": "Todos",
+        "telemetry": "Telemetría",
+        "printing": "Impresión",
+        "bluetooth": "Bluetooth",
+        "xbox": "Xbox / Game Bar",
+        "remote_misc": "Red / Otros"
+      },
+      "running_badge": "En ejecución",
+      "stopped_badge": "Detenido",
+      "not_installed": "No instalado",
+      "recommended": "Sugerido",
+      "protected_badge": "Protegido X3D",
+      "startup_labels": {
+        "automatic": "Automático",
+        "manual": "Manual",
+        "disabled": "Deshabilitado"
       }
     }
   },
@@ -1056,6 +1113,162 @@
       "simple": "Evita que todas tus demás ventanas se minimicen por accidente cuando arrastrás rápido la barra de título.",
       "tradeoffs": "Si usabas el gesto de agitar para despejar el escritorio, usá Win+M o Win+Inicio.",
       "risk_badge": "Nulo"
+    },
+    "network_llmnr_multicast_off": {
+      "title": "Desactivar Multicast LLMNR (DNSClient)",
+      "simple": "Bloquea búsquedas broadcast LLMNR en la red local reduciendo ruido de red y protegiendo credenciales NTLM.",
+      "tradeoffs": "Usa DNS normal o mDNS moderno; equipos legacy sin DNS en LAN requieren IP o archivo hosts.",
+      "risk_badge": "Nulo"
+    },
+    "network_dns_negative_cache_off": {
+      "title": "Desactivar Caché Negativa DNS (Dnscache)",
+      "simple": "Evita que Windows guarde errores temporales de DNS fallidos por 15 minutos, reconectando al instante tras cambios de red.",
+      "tradeoffs": "Cada dominio inexistente se vuelve a consultar en la red sin cachear el error.",
+      "risk_badge": "Nulo"
+    },
+    "network_smb_bandwidth_unthrottle": {
+      "title": "Quitar Límite de Ancho de Banda SMB (LanmanWorkstation)",
+      "simple": "Establece DisableBandwidthThrottling=1 para acelerar transferencias de archivos y copias en red local Gigabit/10GbE.",
+      "tradeoffs": "Requiere reinicio; puede utilizar todo el ancho de banda disponible al copiar archivos grandes en LAN.",
+      "risk_badge": "Muy bajo"
+    },
+    "network_wpad_auto_proxy_off": {
+      "title": "Desactivar Detección Automática de Proxy (WPAD)",
+      "simple": "Apaga AutoDetect para evitar demoras iniciales buscando scripts WPAD en cada conexión HTTP/HTTPS.",
+      "tradeoffs": "Si usás proxy corporativo automático WPAD, dejalo activado.",
+      "risk_badge": "Muy bajo"
+    },
+    "gaming_audio_ducking_off": {
+      "title": "Evitar Bajar Volumen en Llamadas (Audio Ducking OFF)",
+      "simple": "Fija UserDuckingPreference=3 para que Windows jamás baje el volumen de tus juegos o música al entrar a Discord/voz.",
+      "tradeoffs": "Deberás ajustar el balance juego/voz manualmente desde tu mezclador.",
+      "risk_badge": "Nulo"
+    },
+    "gaming_gamebar_tips_off_safe": {
+      "title": "Ocultar Avisos y Botón Mando de Game Bar (Ryzen X3D Safe)",
+      "simple": "Apaga avisos emergentes y captura automática de botón Xbox del mando sin tocar amd3dvcache ni romper Ryzen X3D.",
+      "tradeoffs": "Podés seguir abriendo Game Bar manualmente con Win+G cuando lo necesites.",
+      "risk_badge": "Nulo"
+    },
+    "ntfs_disable_8dot3_names": {
+      "title": "Desactivar Nombres Cortos Legacy 8.3 en NTFS",
+      "simple": "Evita generar alias cortos DOS (PROGRA~1) en cada archivo nuevo, acelerando listados y creación masiva en SSD.",
+      "tradeoffs": "Software de 16 bits o instaladores muy antiguos de Windows 9x pueden fallar con rutas con espacios.",
+      "risk_badge": "Muy bajo"
+    },
+    "windows_scoobe_nag_off": {
+      "title": "Desactivar Avisos Post-Update (SCOOBE / 'Finalizá tu PC')",
+      "simple": "Bloquea las pantallas azules de 'Finalizá la configuración del dispositivo' y sugerencias de Microsoft 365 tras reiniciar.",
+      "tradeoffs": "Ninguno.",
+      "risk_badge": "Nulo"
+    },
+    "privacy_app_diagnostics_off": {
+      "title": "Bloquear Acceso a Diagnósticos de Otras Apps",
+      "simple": "Deniega que aplicaciones UWP lean datos diagnósticos de otras apps en ejecución.",
+      "tradeoffs": "Apps de monitoreo UWP no podrán consultar telemetría de terceros.",
+      "risk_badge": "Nulo"
+    },
+    "ui_lockscreen_acrylic_off": {
+      "title": "Desactivar Desenfoque Acrílico en Pantalla de Inicio",
+      "simple": "Muestra nítido el fondo al iniciar sesión en lugar de calcular blur acrílico DWM antes de entrar al escritorio.",
+      "tradeoffs": "Estético: quita el desenfoque translúcido de la pantalla de contraseña.",
+      "risk_badge": "Nulo"
+    },
+    "gaming_windowed_optimizations_on": {
+      "title": "Activar Optimizaciones de Juegos en Ventana (Win11 Flip Model)",
+      "simple": "Habilita SwapEffectUpgradeEnable para transformar juegos DX10/DX11 en ventana sin bordes al modelo Flip moderno con menor input lag y VRR.",
+      "tradeoffs": "Solo Windows 11 22H2+. Puede desactivarse por juego desde Configuración > Gráficos si algún título antiguo parpadea.",
+      "risk_badge": "Muy bajo"
+    },
+    "gaming_usb_selective_suspend_off": {
+      "title": "Desactivar Suspensión Selectiva USB (Solo Desktop)",
+      "simple": "Impide que Windows suspenda los controladores USB para ahorrar miliwatts, evitando microcortes de mouse inalámbrico o DACs USB.",
+      "tradeoffs": "Bloqueado en Laptops por Escudo Laptop para proteger la batería en reposo.",
+      "risk_badge": "Bajo"
+    },
+    "gaming_audio_mmcss_pro_priority": {
+      "title": "Prioridad MMCSS Pro Audio (Menor DPC de Audio)",
+      "simple": "Eleva la prioridad de planificación y E/S para hilos Pro Audio, reduciendo chasquidos y microcortes cuando jugás o grabás.",
+      "tradeoffs": "Asigna ligeramente mayor prioridad a flujos de audio en tiempo real frente a tareas en segundo plano.",
+      "risk_badge": "Muy bajo"
+    },
+    "gaming_focus_assist_fullscreen_on": {
+      "title": "Silenciar Notificaciones sobre Pantalla de Bloqueo y Proyección",
+      "simple": "Suprime notificaciones toast al duplicar pantalla y bloquea banners sobre el bloqueo para evitar distracciones o bajones de FPS.",
+      "tradeoffs": "Deberás desbloquear el equipo para leer nuevas notificaciones emergentes.",
+      "risk_badge": "Nulo"
+    },
+    "privacy_office_telemetry_off": {
+      "title": "Desactivar Telemetría de Microsoft Office / 365",
+      "simple": "Bloquea por política ClientTelemetry, CEIP (qmenable) y recolección de feedback en Microsoft Office 2016/2019/2021/365.",
+      "tradeoffs": "Office deja de enviar diagnósticos de errores o encuestas a Microsoft.",
+      "risk_badge": "Nulo"
+    },
+    "privacy_chrome_telemetry_off": {
+      "title": "Bloquear Telemetría, Sandbox de Anuncios y Fondo en Chrome",
+      "simple": "Aplica políticas oficiales de Chrome para apagar MetricsReportingEnabled, Privacy Sandbox Ads y procesos residentes al cerrarlo.",
+      "tradeoffs": "Chrome mostrará 'Administrado por tu organización' (reversible al instante desde Audit GPO o Historial).",
+      "risk_badge": "Nulo"
+    },
+    "privacy_firefox_telemetry_off": {
+      "title": "Bloquear Telemetría, Estudios y Pocket en Firefox",
+      "simple": "Deshabilita envíos de telemetría de Mozilla, experimentos remotos (Studies) e integración de Pocket mediante política nativa.",
+      "tradeoffs": "Firefox mostrará aviso de políticas configuradas en Ajustes.",
+      "risk_badge": "Nulo"
+    },
+    "privacy_settings_home_ads_off": {
+      "title": "Ocultar Pestaña 'Inicio' Promocional de Configuración (Win11)",
+      "simple": "Aplica SettingsPageVisibility=hide:home para quitar tarjetas de OneDrive y Microsoft 365 al abrir Configuración en Windows 11.",
+      "tradeoffs": "Configuración abrirá directo en Sistema; podés revertirlo si usás esa portada.",
+      "risk_badge": "Nulo"
+    },
+    "privacy_wifi_sense_hotspot_off": {
+      "title": "Desactivar Wi-Fi Sense y Reporte de Puntos de Acceso",
+      "simple": "Impide que Windows reporte redes Wi-Fi cercanas a Microsoft o se conecte automáticamente a hotspots sugeridos por OEM.",
+      "tradeoffs": "Deberás seleccionar redes públicas manualmente.",
+      "risk_badge": "Nulo"
+    },
+    "defender_pua_protection_on": {
+      "title": "Activar Bloqueo de Adware / PUA en Windows Defender",
+      "simple": "Habilita MpEnablePus=1 para que Microsoft Defender frene instaladores empaquetados con adware sin bajar ni tocar la protección principal.",
+      "tradeoffs": "Algunos instaladores gratuitos con barras/ofertas opcionales serán bloqueados.",
+      "risk_badge": "Nulo"
+    },
+    "ui_taskbar_clock_seconds_on": {
+      "title": "Mostrar Segundos en el Reloj de la Barra de Tareas",
+      "simple": "Activa ShowSecondsInSystemClock=1 en el reloj del área de notificación.",
+      "tradeoffs": "Consume una mínima actualización por segundo del reloj en barra.",
+      "risk_badge": "Nulo"
+    },
+    "ui_taskbar_align_left_win11": {
+      "title": "Alinear Barra de Tareas a la Izquierda (Win11 Clásico)",
+      "simple": "Mueve el botón de Inicio e iconos de la barra de tareas de Windows 11 a la esquina izquierda tradicional.",
+      "tradeoffs": "Solo estético en Windows 11.",
+      "risk_badge": "Nulo"
+    },
+    "ui_explorer_compact_mode_win11": {
+      "title": "Activar Modo Compacto en Explorador de Archivos (Win11)",
+      "simple": "Reduce el espaciado vertical entre filas en el Explorador de Windows 11 para ver más archivos sin hacer scroll.",
+      "tradeoffs": "Espaciado más denso pensado para uso con mouse en lugar de pantalla táctil.",
+      "risk_badge": "Nulo"
+    },
+    "ui_snap_assist_flyout_off": {
+      "title": "Desactivar Menú Flotante de Snap al Pasar el Mouse (Win11)",
+      "simple": "Quita el cuadro de diseños Snap Layouts al apoyar el puntero sobre el botón Maximizar, preservando Win+Z y el acople en bordes.",
+      "tradeoffs": "Usá Win+Z o arrastrá la ventana a un borde si querés acoplar ventanas.",
+      "risk_badge": "Nulo"
+    },
+    "windows_search_indexing_off": {
+      "title": "Deshabilitar Indexador en Segundo Plano (WSearch)",
+      "simple": "Detiene el servicio de indexación continua de archivos en disco, útil en SSD/HDD antiguos o si usás Everything.",
+      "tradeoffs": "Las búsquedas por contenido dentro de carpetas en el Explorador serán más lentas.",
+      "risk_badge": "Medio"
+    },
+    "fast_service_shutdown_2000ms": {
+      "title": "Apagado Rápido de Servicios Bloqueados (2000 ms)",
+      "simple": "Reduce WaitToKillServiceTimeout de 5000 ms a 2000 ms para acelerar el cierre y reinicio de Windows.",
+      "tradeoffs": "Servicios muy lentos al escribir estado en disco tienen 2 segundos en lugar de 5 antes de cerrarse.",
+      "risk_badge": "Muy bajo"
     }
   }
 }

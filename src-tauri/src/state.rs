@@ -7,6 +7,7 @@ use core_engine::power_engine::{
 use core_engine::snapshot::SessionSnapshot;
 use core_engine::wal::WalSummary;
 use hardware_probe::pci_msi::PciMsiDevice;
+use hardware_probe::telemetry::LiveTelemetryCollector;
 use hardware_probe::SystemProfile;
 use package_hub::AppsManifest;
 use serde::Serialize;
@@ -20,6 +21,7 @@ pub const BACKEND_API_VERSION: u32 = 6;
 
 pub struct AppState {
     pub system: Arc<Mutex<SystemProfile>>,
+    pub telemetry: Arc<Mutex<LiveTelemetryCollector>>,
     pub msi_cache: Arc<Mutex<Vec<PciMsiDevice>>>,
     pub orphan_cache: Mutex<Vec<String>>,
     pub auto_switch_cfg: Arc<Mutex<AutoSwitchConfig>>,

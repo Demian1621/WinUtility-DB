@@ -1,6 +1,7 @@
 #![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
 pub mod debloat;
+pub mod disk_analyzer;
 pub mod file_ops;
 pub mod guardrails;
 pub mod manifest;
@@ -72,6 +73,10 @@ mod tests {
             populated_dimms: 2,
             total_slots: 4,
             channel_mode: MemoryChannelMode::DualChannel,
+            memory_type: "DDR4".into(),
+            rated_speed_mhz: Some(3600),
+            configured_speed_mhz: Some(3600),
+            xmp_likely_disabled: false,
         };
         let power = PowerChassisInfo {
             form_factor,
@@ -110,6 +115,7 @@ mod tests {
             msi_devices: Vec::new(),
             security,
             combo,
+            displays: Vec::new(),
         }
     }
 
@@ -651,5 +657,31 @@ Driver Version:     01/10/2025 2.0.0.0
                 .unwrap();
         assert_eq!(edge_rep.steps.len(), 1);
         assert!(edge_rep.steps[0].success);
+    }
+
+    #[test]
+    fn phase2_heavy_folder_scanner_and_core_app_restore_dry_run() {
+        let root = std::env::temp_dir().join(format!("winutility_db_heavy_{}", Uuid::new_v4()));
+        let sub_a = root.join("HeavyGame");
+        let outside = root.join("OutsideSecret");
+        let link = sub_a.join("JunctionToOutside");
+        std::fs::create_dir_all(&sub_a).unwrap();
+        std::fs::create_dir_all(&outside).unwrap();
+
+        std::fs::write(sub_a.join("pak0.bin"), vec![1u8; 8192]).unwrap();
+        std::fs::write(outside.join("huge.bin"), vec![2u8; 65536]).unwrap();
+        let _ = std::process::Command::new("cmd.exe")
+            .args(["/c", "mklink", "/J", &link.to_string_lossy(), &outside.to_string_lossy()])
+            .output();
+
+        let report = disk_analyzer::scan_heavy_folders(&sub_a.to_string_lossy(), 10).unwrap();
+        assert_eq!(report.total_scanned_bytes, 8192);
+        assert_eq!(report.total_files, 1);
+
+        assert!(debloat::restore_core_app("unknown_store_app", true).is_err());
+        let dry_restore = debloat::restore_core_app("calculator", true).unwrap();
+        assert!(dry_restore.dry_run && dry_restore.success);
+
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

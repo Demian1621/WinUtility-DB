@@ -112,7 +112,7 @@ export function HoverTooltip({
               left: coords.left,
               zIndex: 9999,
               opacity: coords.ready ? 1 : 0,
-              backgroundColor: "var(--bg-panel-elevated)",
+              backgroundColor: "var(--bg-popover)",
               borderColor,
             }}
           >

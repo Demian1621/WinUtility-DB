@@ -2,15 +2,19 @@
 
 pub mod battery;
 pub mod cpu;
+pub mod display_audio;
 pub mod gpu;
 pub mod memory;
 pub mod os;
 pub mod pci_msi;
 pub mod power_chassis;
 pub mod security;
+pub mod storage;
+pub mod telemetry;
 
 use battery::{probe_battery_health, BatteryHealthInfo};
 use cpu::{probe_cpu, CpuInfo, CpuVendor};
+use display_audio::{probe_displays, DisplayMonitorInfo};
 use gpu::{probe_gpus, GpuVendor, GraphicsSubsystemInfo};
 use memory::{probe_memory, MemoryInfo};
 use os::{probe_os, OsInfo};
@@ -40,6 +44,8 @@ pub struct SystemProfile {
     pub msi_devices: Vec<PciMsiDevice>,
     pub security: SecurityInfo,
     pub combo: HardwareCombo,
+    #[serde(default)]
+    pub displays: Vec<DisplayMonitorInfo>,
 }
 
 pub fn compute_hardware_combo(
@@ -187,6 +193,7 @@ pub fn probe_system() -> SystemProfile {
     let battery_health = probe_battery_health(power.has_battery);
     let security = probe_security();
     let combo = compute_hardware_combo(&cpu, &graphics, &power, &security);
+    let displays = probe_displays();
 
     SystemProfile {
         os,
@@ -199,6 +206,7 @@ pub fn probe_system() -> SystemProfile {
         msi_devices: Vec::new(),
         security,
         combo,
+        displays,
     }
 }
 
@@ -390,5 +398,47 @@ mod tests {
         dimm_64gb[0x1C..0x20].copy_from_slice(&65536u32.to_le_bytes());
         let raw_ext = build_synthetic_rsmb(vec![dimm_64gb]);
         assert_eq!(parse_smbios_memory_dimms(&raw_ext), (1, 1));
+
+        let mut collector = telemetry::LiveTelemetryCollector::new();
+        let snap = collector.sample();
+        assert!(snap.ram_total_gb > 0.0);
+        assert!(snap.cpu_usage_percent >= 0.0 && snap.cpu_usage_percent <= 100.0);
+
+        // Phase 2 hardware-probe unit tests: RAM XMP SMBIOS, process guards, endpoint GUIDs
+        let mut dimm_ddr4_slow = vec![0u8; 0x22];
+        dimm_ddr4_slow[0] = 17;
+        dimm_ddr4_slow[1] = 0x22;
+        dimm_ddr4_slow[0x0C..0x0E].copy_from_slice(&0x4000u16.to_le_bytes());
+        dimm_ddr4_slow[0x12] = 0x1A; // DDR4
+        dimm_ddr4_slow[0x15..0x17].copy_from_slice(&3600u16.to_le_bytes());
+        dimm_ddr4_slow[0x20..0x22].copy_from_slice(&2133u16.to_le_bytes());
+        let raw_slow = build_synthetic_rsmb(vec![dimm_ddr4_slow]);
+        let details_slow = memory::parse_smbios_memory_details(&raw_slow);
+        assert_eq!(details_slow.memory_type, "DDR4");
+        assert_eq!(details_slow.rated_speed_mhz, Some(3600));
+        assert_eq!(details_slow.configured_speed_mhz, Some(2133));
+        assert!(details_slow.xmp_likely_disabled);
+
+        let mut dimm_ddr5_ok = vec![0u8; 0x22];
+        dimm_ddr5_ok[0] = 17;
+        dimm_ddr5_ok[1] = 0x22;
+        dimm_ddr5_ok[0x0C..0x0E].copy_from_slice(&0x4000u16.to_le_bytes());
+        dimm_ddr5_ok[0x12] = 0x22; // DDR5
+        dimm_ddr5_ok[0x15..0x17].copy_from_slice(&6000u16.to_le_bytes());
+        dimm_ddr5_ok[0x20..0x22].copy_from_slice(&6000u16.to_le_bytes());
+        let raw_ok = build_synthetic_rsmb(vec![dimm_ddr5_ok]);
+        let details_ok = memory::parse_smbios_memory_details(&raw_ok);
+        assert_eq!(details_ok.memory_type, "DDR5");
+        assert!(!details_ok.xmp_likely_disabled);
+
+        assert!(telemetry::is_critical_process_name("svchost.exe"));
+        assert!(telemetry::is_critical_process_name("MsMpEng.exe"));
+        assert!(!telemetry::is_critical_process_name("spotify.exe"));
+        assert!(telemetry::terminate_process_safe(4, true).is_err());
+
+        assert!(display_audio::is_valid_endpoint_guid(
+            "{01234567-89AB-CDEF-0123-456789ABCDEF}"
+        ));
+        assert!(!display_audio::is_valid_endpoint_guid("{invalid}; calc"));
     }
 }

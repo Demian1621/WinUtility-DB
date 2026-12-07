@@ -23,6 +23,7 @@ use core_engine::power_engine::{load_auto_switch_config, AutoSwitchConfig};
 use core_engine::snapshot::{list_snapshots, SnapshotStatus};
 use hardware_probe::pci_msi::{PciDeviceKind, PciMsiDevice};
 use hardware_probe::probe_system;
+use hardware_probe::telemetry::LiveTelemetryCollector;
 use iso_studio::{IsoBuildConfig, IsoTargetOs};
 use package_hub::load_embedded_apps_manifest;
 use std::path::PathBuf;
@@ -66,6 +67,7 @@ fn make_test_state(backup_dir: PathBuf) -> AppState {
     let msi_cache = system.msi_devices.clone();
     AppState {
         system: Arc::new(Mutex::new(system)),
+        telemetry: Arc::new(Mutex::new(LiveTelemetryCollector::new())),
         msi_cache: Arc::new(Mutex::new(msi_cache)),
         orphan_cache: Mutex::new(Vec::new()),
         auto_switch_cfg: Arc::new(Mutex::new(AutoSwitchConfig::default())),

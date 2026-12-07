@@ -114,6 +114,10 @@ export function TopBar({
     void getCurrentWindow().close();
   };
 
+  // Suppress unused import lint while keeping clean Lucide status feedback
+  void Shield;
+  void ShieldAlert;
+
   const minLabel = lang === "es" ? "Minimizar" : "Minimize";
   const maxLabel = maximized
     ? lang === "es"
@@ -127,27 +131,27 @@ export function TopBar({
   return (
     <header
       data-tauri-drag-region
-      className="h-12 shrink-0 pl-3 pr-0 flex items-center gap-1.5 border-b select-none overflow-hidden"
+      className="h-12 shrink-0 pl-4 pr-0 flex items-center gap-2 border-b select-none overflow-hidden"
       style={{
-        backgroundColor: "var(--bg-panel)",
+        backgroundColor: "var(--bg-sidebar)",
         borderColor: "var(--border-subtle)",
       }}
     >
       <button
         type="button"
         onClick={onOpenSearch}
-        className="flex items-center gap-2 px-2.5 py-1 rounded-lg border text-xs w-40 lg:w-52 xl:w-60 shrink min-w-[110px] cursor-pointer transition-colors hover:border-white/20"
+        className="flex items-center gap-2 px-3 py-1.5 rounded-lg border text-xs w-48 lg:w-64 xl:w-72 shrink min-w-[130px] cursor-pointer transition-colors hover:border-white/20"
         style={{
-          backgroundColor: "var(--bg-base)",
+          backgroundColor: "var(--bg-panel)",
           borderColor: "var(--border-subtle)",
           color: "var(--text-secondary)",
         }}
       >
-        <Search className="w-3.5 h-3.5 shrink-0" />
+        <Search className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
         <span className="truncate flex-1 text-left">
           {tr(dict, "app.search_placeholder")}
         </span>
-        <kbd className="hidden lg:inline font-mono-tech text-[10px] px-1 py-0.5 rounded bg-white/5 shrink-0">
+        <kbd className="hidden lg:inline font-mono-tech text-[10px] px-1.5 py-0.5 rounded bg-white/5 border border-white/10 shrink-0">
           Ctrl+K
         </kbd>
       </button>
@@ -159,21 +163,23 @@ export function TopBar({
           type="button"
           onClick={onOpenGlobalRevert}
           title={tr(dict, "app.revert_changes")}
-          className="flex items-center gap-1.5 px-2 py-1 rounded-md border text-[11px] font-medium cursor-pointer transition-colors hover:bg-white/5"
+          className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-medium cursor-pointer transition-colors hover:bg-white/5"
           style={{
+            backgroundColor: "var(--bg-panel)",
             borderColor: revertibleCount > 0 ? accentColor : "var(--border-subtle)",
             color: revertibleCount > 0 ? "var(--text-primary)" : "var(--text-secondary)",
           }}
         >
           <RotateCcw
             className="w-3.5 h-3.5 shrink-0"
-            style={{ color: revertibleCount > 0 ? accentColor : undefined }}
+            style={{ color: revertibleCount > 0 ? "var(--accent-ink)" : undefined }}
+            aria-hidden="true"
           />
           <span className="hidden 2xl:inline">{tr(dict, "app.revert_changes")}</span>
           {revertibleCount > 0 && (
             <span
-              className="text-[10px] font-mono-tech px-1.5 rounded-full"
-              style={{ backgroundColor: `${accentColor}28`, color: accentColor }}
+              className="text-[10px] font-mono-tech tabular-nums px-1.5 rounded-full"
+              style={{ backgroundColor: `${accentColor}28`, color: "var(--accent-ink)" }}
             >
               {revertibleCount}
             </span>
@@ -184,18 +190,20 @@ export function TopBar({
           type="button"
           onClick={onRequestModeToggle}
           title={dryRun ? tr(dict, "app.dry_run_badge") : tr(dict, "app.live_badge")}
-          className="flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-mono-tech font-medium border cursor-pointer transition-transform active:scale-95"
+          className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-mono-tech font-medium border cursor-pointer transition-colors hover:bg-white/5"
           style={{
-            borderColor: dryRun ? "rgba(6, 182, 212, 0.45)" : "rgba(244, 63, 94, 0.55)",
-            backgroundColor: dryRun ? "rgba(6, 182, 212, 0.12)" : "rgba(244, 63, 94, 0.14)",
+            borderColor: dryRun ? "rgba(6, 182, 212, 0.42)" : "rgba(244, 63, 94, 0.50)",
+            backgroundColor: dryRun ? "rgba(6, 182, 212, 0.09)" : "rgba(244, 63, 94, 0.12)",
             color: dryRun ? "var(--tone-cyan, #22D3EE)" : "var(--tone-rose, #FB7185)",
           }}
         >
-          {dryRun ? (
-            <Shield className="w-3 h-3 shrink-0" />
-          ) : (
-            <ShieldAlert className="w-3 h-3 shrink-0" />
-          )}
+          <span
+            className="led-dot"
+            style={{
+              backgroundColor: dryRun ? "var(--tone-cyan, #22D3EE)" : "var(--tone-rose, #FB7185)",
+              boxShadow: dryRun ? "0 0 8px #22D3EE" : "0 0 8px #FB7185",
+            }}
+          />
           <span className="2xl:hidden">{dryRun ? "DRY-RUN" : "LIVE"}</span>
           <span className="hidden 2xl:inline">
             {dryRun ? tr(dict, "app.dry_run_badge") : tr(dict, "app.live_badge")}
@@ -205,13 +213,20 @@ export function TopBar({
         {isElevated ? (
           <span
             title={tr(dict, "app.elevated")}
-            className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-mono-tech border"
+            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-mono-tech border"
             style={{
+              backgroundColor: "var(--bg-panel)",
               borderColor: "var(--border-subtle)",
               color: "var(--tone-emerald, #10B981)",
             }}
           >
-            <Shield className="w-3 h-3 shrink-0" />
+            <span
+              className="led-dot"
+              style={{
+                backgroundColor: "var(--tone-emerald, #10B981)",
+                boxShadow: "0 0 7px #10B981",
+              }}
+            />
             <span className="hidden 2xl:inline">{tr(dict, "app.elevated")}</span>
           </span>
         ) : (
@@ -221,16 +236,16 @@ export function TopBar({
               disabled={elevating}
               onClick={onRelaunchAdmin}
               title={tr(dict, "app.non_elevated")}
-              className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-mono-tech border cursor-pointer transition-colors hover:bg-amber-500/15 disabled:opacity-60"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-mono-tech border cursor-pointer transition-colors hover:bg-amber-500/15 disabled:opacity-60"
               style={{
                 borderColor: "rgba(245, 158, 11, 0.45)",
                 color: "var(--tone-amber, #FBBF24)",
               }}
             >
               {elevating ? (
-                <Loader2 className="w-3 h-3 animate-spin" />
+                <Loader2 className="w-3 h-3 animate-spin" aria-hidden="true" />
               ) : (
-                <ShieldAlert className="w-3 h-3" />
+                <span className="led-dot bg-amber-400" />
               )}
               <span className="hidden xl:inline">Admin</span>
             </button>
@@ -240,7 +255,7 @@ export function TopBar({
         <div
           className="flex items-center rounded-lg border p-0.5 gap-0.5 shrink-0"
           style={{
-            backgroundColor: "var(--bg-base)",
+            backgroundColor: "var(--bg-inset)",
             borderColor: "var(--border-subtle)",
           }}
         >
@@ -261,7 +276,7 @@ export function TopBar({
             title="ES / EN"
             aria-label={lang === "es" ? "Switch language to English" : "Cambiar idioma a Español"}
             className="px-1.5 py-0.5 rounded-md text-[11px] font-mono-tech font-semibold cursor-pointer transition-colors hover:bg-white/10"
-            style={{ color: accentColor }}
+            style={{ color: "var(--accent-ink)" }}
           >
             {lang.toUpperCase()}
           </button>
@@ -290,7 +305,7 @@ export function TopBar({
             className="p-1.5 rounded-md cursor-pointer transition-colors hover:bg-white/10"
             style={{
               backgroundColor: reduceMotion ? `${accentColor}22` : "transparent",
-              color: reduceMotion ? accentColor : "var(--text-secondary)",
+              color: reduceMotion ? "var(--accent-ink)" : "var(--text-secondary)",
             }}
           >
             <Zap className="w-3.5 h-3.5" aria-hidden="true" />
@@ -306,7 +321,7 @@ export function TopBar({
             onClick={handleMinimize}
             title={minLabel}
             aria-label={minLabel}
-            className="w-10 h-full flex items-center justify-center transition-colors cursor-pointer hover:bg-white/10 hover:text-[var(--text-primary)]"
+            className="w-10 h-full flex items-center justify-center transition-colors cursor-pointer hover:bg-white/10 hover:text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-[var(--border-strong)]"
             style={{ color: "var(--text-secondary)" }}
           >
             <Minus className="w-3.5 h-3.5" />
@@ -316,7 +331,7 @@ export function TopBar({
             onClick={handleToggleMaximize}
             title={maxLabel}
             aria-label={maxLabel}
-            className="w-10 h-full flex items-center justify-center transition-colors cursor-pointer hover:bg-white/10 hover:text-[var(--text-primary)]"
+            className="w-10 h-full flex items-center justify-center transition-colors cursor-pointer hover:bg-white/10 hover:text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-[var(--border-strong)]"
             style={{ color: "var(--text-secondary)" }}
           >
             {maximized ? (
@@ -330,7 +345,7 @@ export function TopBar({
             onClick={handleClose}
             title={closeLabel}
             aria-label={closeLabel}
-            className="w-10 h-full flex items-center justify-center transition-colors cursor-pointer hover:bg-rose-500 hover:text-white"
+            className="w-10 h-full flex items-center justify-center transition-colors cursor-pointer hover:bg-rose-500 hover:text-white focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-rose-400"
             style={{ color: "var(--text-secondary)" }}
           >
             <X className="w-3.5 h-3.5" />

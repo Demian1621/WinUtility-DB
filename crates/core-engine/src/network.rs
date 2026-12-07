@@ -1,10 +1,11 @@
 use crate::maintenance::MaintenanceActionResult;
 use chrono::Utc;
 use serde::{Deserialize, Serialize};
-use std::net::Ipv4Addr;
+use std::net::{Ipv4Addr, UdpSocket};
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::time::{Duration, Instant};
 use winreg::enums::{HKEY_LOCAL_MACHINE, KEY_WRITE};
 use winreg::RegKey;
 
@@ -509,5 +510,216 @@ pub fn set_adapter_nagle(
             interface_guid
         ),
         logs: vec![format!("Updated {}", subkey)],
+    })
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DnsBenchmarkEntry {
+    pub preset_id: String,
+    pub name: String,
+    pub server_ip: String,
+    pub latency_ms: Option<u32>,
+    pub reachable: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TcpStackStatus {
+    pub rss_enabled: Option<bool>,
+    pub rsc_enabled: Option<bool>,
+    pub autotuning_level: String,
+    pub ecn_capability: String,
+    pub timestamps: String,
+}
+
+/// Builds a 33-byte DNS standard query packet (ID + flags + QDCOUNT=1 + `one.one.one.one` + A/IN).
+pub fn build_dns_query_packet(tx_id: u16) -> Vec<u8> {
+    let mut pkt = Vec::with_capacity(33);
+    pkt.extend_from_slice(&tx_id.to_be_bytes());
+    pkt.extend_from_slice(&[0x01, 0x00]); // RD=1
+    pkt.extend_from_slice(&[0x00, 0x01]); // QDCOUNT=1
+    pkt.extend_from_slice(&[0x00, 0x00, 0x00, 0x00, 0x00, 0x00]);
+    pkt.extend_from_slice(&[
+        3, b'o', b'n', b'e', 3, b'o', b'n', b'e', 3, b'o', b'n', b'e', 3, b'o', b'n', b'e', 0,
+    ]);
+    pkt.extend_from_slice(&[0x00, 0x01, 0x00, 0x01]); // QTYPE=A, QCLASS=IN
+    pkt
+}
+
+pub fn measure_single_dns_udp(ip: &str) -> Option<u32> {
+    let addr = format!("{}:53", ip);
+    let sock = UdpSocket::bind("0.0.0.0:0").ok()?;
+    let timeout = Duration::from_millis(1200);
+    let _ = sock.set_read_timeout(Some(timeout));
+    let _ = sock.set_write_timeout(Some(timeout));
+
+    let mut best_ms: Option<u32> = None;
+    let mut recv_buf = [0u8; 512];
+    for attempt in 0u16..2 {
+        let tx_id = 0x51A0u16.wrapping_add(attempt);
+        let query = build_dns_query_packet(tx_id);
+        let started = Instant::now();
+        if sock.send_to(&query, &addr).is_err() {
+            continue;
+        }
+        if let Ok((len, _)) = sock.recv_from(&mut recv_buf) {
+            if len >= 12 && recv_buf[0..2] == tx_id.to_be_bytes() {
+                let elapsed_ms = started.elapsed().as_millis().max(1) as u32;
+                best_ms = Some(best_ms.map_or(elapsed_ms, |b| b.min(elapsed_ms)));
+            }
+        }
+    }
+    best_ms
+}
+
+pub fn benchmark_dns_presets() -> Vec<DnsBenchmarkEntry> {
+    let targets: Vec<DnsPresetInfo> = dns_presets()
+        .into_iter()
+        .filter(|p| !p.ipv4_primary.is_empty())
+        .collect();
+
+    let mut results = std::thread::scope(|s| {
+        let handles: Vec<_> = targets
+            .iter()
+            .map(|p| {
+                s.spawn(move || {
+                    let latency = measure_single_dns_udp(&p.ipv4_primary);
+                    DnsBenchmarkEntry {
+                        preset_id: p.id.clone(),
+                        name: p.name.clone(),
+                        server_ip: p.ipv4_primary.clone(),
+                        latency_ms: latency,
+                        reachable: latency.is_some(),
+                    }
+                })
+            })
+            .collect();
+
+        handles
+            .into_iter()
+            .filter_map(|h| h.join().ok())
+            .collect::<Vec<_>>()
+    });
+
+    results.sort_by_key(|e| e.latency_ms.unwrap_or(u32::MAX));
+    results
+}
+
+#[derive(Debug, Deserialize)]
+struct PsTcpStatus {
+    rss: Option<String>,
+    rsc: Option<String>,
+    autotuning: Option<String>,
+    ecn: Option<String>,
+    timestamps: Option<String>,
+}
+
+fn parse_enabled_flag(raw: Option<String>) -> Option<bool> {
+    let val = raw?.trim().to_ascii_lowercase();
+    if val.contains("enabled") {
+        Some(true)
+    } else if val.contains("disabled") {
+        Some(false)
+    } else {
+        None
+    }
+}
+
+pub fn probe_tcp_stack_status() -> TcpStackStatus {
+    let ps = "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; $off = Get-NetOffloadGlobalSetting -ErrorAction SilentlyContinue; $tcp = Get-NetTCPSetting -SettingName Internet -ErrorAction SilentlyContinue; [pscustomobject]@{ rss=[string]$off.ReceiveSideScaling; rsc=[string]$off.ReceiveSegmentCoalescing; autotuning=[string]$tcp.AutoTuningLevelLocal; ecn=[string]$tcp.EcnCapability; timestamps=[string]$tcp.Timestamps } | ConvertTo-Json -Compress";
+    let Ok(out) = Command::new("powershell.exe")
+        .args(["-NoProfile", "-NonInteractive", "-Command", ps])
+        .creation_flags(CREATE_NO_WINDOW)
+        .output()
+    else {
+        return TcpStackStatus {
+            rss_enabled: None,
+            rsc_enabled: None,
+            autotuning_level: "Unknown".into(),
+            ecn_capability: "Unknown".into(),
+            timestamps: "Unknown".into(),
+        };
+    };
+    let text = String::from_utf8_lossy(&out.stdout);
+    let parsed: PsTcpStatus = serde_json::from_str(text.trim()).unwrap_or(PsTcpStatus {
+        rss: None,
+        rsc: None,
+        autotuning: None,
+        ecn: None,
+        timestamps: None,
+    });
+    TcpStackStatus {
+        rss_enabled: parse_enabled_flag(parsed.rss),
+        rsc_enabled: parse_enabled_flag(parsed.rsc),
+        autotuning_level: parsed
+            .autotuning
+            .filter(|s| !s.trim().is_empty())
+            .unwrap_or_else(|| "Unknown".into()),
+        ecn_capability: parsed
+            .ecn
+            .filter(|s| !s.trim().is_empty())
+            .unwrap_or_else(|| "Unknown".into()),
+        timestamps: parsed
+            .timestamps
+            .filter(|s| !s.trim().is_empty())
+            .unwrap_or_else(|| "Unknown".into()),
+    }
+}
+
+pub fn apply_tcp_stack_profile(profile: &str, dry_run: bool) -> Result<MaintenanceActionResult, String> {
+    let cmds: Vec<&[&str]> = match profile {
+        "low_latency" => vec![
+            &["int", "tcp", "set", "global", "rss=enabled"],
+            &["int", "tcp", "set", "global", "autotuninglevel=normal"],
+            &["int", "tcp", "set", "global", "rsc=disabled"],
+            &["int", "tcp", "set", "global", "timestamps=disabled"],
+        ],
+        "ecn_enable" => vec![&["int", "tcp", "set", "global", "ecncapability=enabled"]],
+        "ecn_disable" => vec![&["int", "tcp", "set", "global", "ecncapability=disabled"]],
+        "windows_default" => vec![
+            &["int", "tcp", "set", "global", "rss=enabled"],
+            &["int", "tcp", "set", "global", "autotuninglevel=normal"],
+            &["int", "tcp", "set", "global", "rsc=enabled"],
+            &["int", "tcp", "set", "global", "ecncapability=default"],
+            &["int", "tcp", "set", "global", "timestamps=default"],
+        ],
+        _ => return Err(format!("Unsupported TCP stack profile '{}'", profile)),
+    };
+
+    if dry_run {
+        let logs = cmds
+            .into_iter()
+            .map(|args| format!("[DRY-RUN] netsh {}", args.join(" ")))
+            .collect();
+        return Ok(MaintenanceActionResult {
+            action_id: format!("tcp_{}", profile),
+            dry_run: true,
+            success: true,
+            summary: format!("[DRY-RUN] Would apply TCP stack profile '{}'", profile),
+            logs,
+        });
+    }
+
+    let mut logs = Vec::new();
+    for args in cmds {
+        let out = Command::new("netsh.exe")
+            .args(args)
+            .creation_flags(CREATE_NO_WINDOW)
+            .output()
+            .map_err(|e| format!("Failed to run netsh {}: {}", args.join(" "), e))?;
+        let line = format!("netsh {} -> exit {:?}", args.join(" "), out.status.code());
+        if !out.status.success() {
+            let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
+            let stdout = String::from_utf8_lossy(&out.stdout).trim().to_string();
+            return Err(format!("{} ({} {})", line, stdout, err));
+        }
+        logs.push(line);
+    }
+
+    Ok(MaintenanceActionResult {
+        action_id: format!("tcp_{}", profile),
+        dry_run: false,
+        success: true,
+        summary: format!("Applied TCP stack profile '{}'", profile),
+        logs,
     })
 }

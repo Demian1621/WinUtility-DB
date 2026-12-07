@@ -12,6 +12,7 @@ use core_engine::manifest::LoadedManifests;
 use core_engine::snapshot::{list_snapshots, SessionSnapshot};
 use core_engine::wal::{detect_pending_wal, dismiss_pending_wal, recover_pending_wal, WalRecoveryResult};
 use hardware_probe::pci_msi::{probe_msi_devices, PciMsiDevice};
+use hardware_probe::telemetry::LiveTelemetrySnapshot;
 use hardware_probe::{probe_system, SystemProfile};
 use std::path::Path;
 use std::sync::Mutex;
@@ -276,8 +277,11 @@ pub async fn apply_tweaks_cmd(
 }
 
 #[tauri::command]
-pub fn list_snapshots_cmd(state: State<'_, AppState>) -> Result<Vec<SessionSnapshot>, String> {
-    list_snapshots(&state.backup_dir).map_err(|e| e.to_string())
+pub async fn list_snapshots_cmd(state: State<'_, AppState>) -> Result<Vec<SessionSnapshot>, String> {
+    let backup_dir = state.backup_dir.clone();
+    tauri::async_runtime::spawn_blocking(move || list_snapshots(&backup_dir).map_err(|e| e.to_string()))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -352,4 +356,15 @@ pub fn export_config_cmd(
 #[tauri::command]
 pub fn import_config_cmd(raw_json: String) -> Result<ExportedConfig, String> {
     import_selection_json(&raw_json).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn get_live_telemetry_cmd(state: State<'_, AppState>) -> Result<LiveTelemetrySnapshot, String> {
+    let telemetry = state.telemetry.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut guard = telemetry.lock().map_err(|e| e.to_string())?;
+        Ok(guard.sample())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }

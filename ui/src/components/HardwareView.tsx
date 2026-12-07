@@ -38,10 +38,14 @@ import {
   setSvchostSplit,
 } from "../lib/tauriBridge";
 import { tr, type LocaleDict } from "../lib/i18n";
+import { getContrastInk, mixAccentInk } from "../lib/themeColor";
 import { HoverTooltip } from "./HoverTooltip";
 import { PowerPlansSection } from "./hardware/PowerPlansSection";
 import { SystemGuardrailsSection } from "./hardware/SystemGuardrailsSection";
 import { PciMsiSection } from "./hardware/PciMsiSection";
+import { StorageHealthSection } from "./hardware/StorageHealthSection";
+import { DisplayAudioSection } from "./hardware/DisplayAudioSection";
+import { TopProcessesSection } from "./hardware/TopProcessesSection";
 
 interface HardwareViewProps {
   system: SystemProfile;
@@ -388,7 +392,7 @@ export function HardwareView({
       {/* Hardware Topology Cards */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <div className="p-4 rounded-xl border space-y-2" style={{ backgroundColor: "var(--bg-panel)", borderColor: `${cpuAccent}55` }}>
-          <div className="flex items-center gap-2 text-xs font-mono-tech" style={{ color: cpuAccent }}>
+          <div className="flex items-center gap-2 text-xs font-mono-tech" style={{ color: mixAccentInk(cpuAccent) }}>
             <Cpu className="w-4 h-4" />
             CPU TOPOLOGY
           </div>
@@ -400,7 +404,7 @@ export function HardwareView({
         </div>
 
         <div className="p-4 rounded-xl border space-y-2" style={{ backgroundColor: "var(--bg-panel)", borderColor: `${gpuAccent}55` }}>
-          <div className="flex items-center gap-2 text-xs font-mono-tech" style={{ color: gpuAccent }}>
+          <div className="flex items-center gap-2 text-xs font-mono-tech" style={{ color: mixAccentInk(gpuAccent) }}>
             <Sparkles className="w-4 h-4" />
             GPU SUBSYSTEM
           </div>
@@ -483,9 +487,9 @@ export function HardwareView({
                   onClick={() => void handleApplyMpo(mode)}
                   className="px-3 py-2 rounded-lg border text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer transition-colors disabled:opacity-60"
                   style={{
-                    backgroundColor: active ? `${gpuAccent}22` : "var(--bg-base)",
+                    backgroundColor: active ? `${gpuAccent}22` : "var(--bg-inset)",
                     borderColor: active ? gpuAccent : "var(--border-subtle)",
-                    color: active ? gpuAccent : "var(--text-secondary)",
+                    color: active ? mixAccentInk(gpuAccent) : "var(--text-secondary)",
                   }}
                 >
                   {busyMpo === mode && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
@@ -517,7 +521,7 @@ export function HardwareView({
                 value={acBoost}
                 onChange={(e) => setAcBoost(Number(e.target.value))}
                 className="w-full px-2.5 py-1.5 rounded-lg border outline-none"
-                style={{ backgroundColor: "var(--bg-base)", borderColor: "var(--border-subtle)" }}
+                style={{ backgroundColor: "var(--bg-inset)", borderColor: "var(--border-subtle)" }}
               >
                 <option value={0}>{tr(dict, "hardware_ui.boost_disabled")}</option>
                 <option value={4}>{tr(dict, "hardware_ui.boost_efficient")}</option>
@@ -532,7 +536,7 @@ export function HardwareView({
                 value={dcBoost}
                 onChange={(e) => setDcBoost(Number(e.target.value))}
                 className="w-full px-2.5 py-1.5 rounded-lg border outline-none"
-                style={{ backgroundColor: "var(--bg-base)", borderColor: "var(--border-subtle)" }}
+                style={{ backgroundColor: "var(--bg-inset)", borderColor: "var(--border-subtle)" }}
               >
                 <option value={0}>{tr(dict, "hardware_ui.boost_disabled")}</option>
                 <option value={4}>{tr(dict, "hardware_ui.boost_efficient")}</option>
@@ -544,8 +548,8 @@ export function HardwareView({
             <button
               disabled={busyBoost}
               onClick={() => void handleApplyBoost()}
-              className="px-3.5 py-1.5 rounded-lg text-xs font-semibold text-black flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
-              style={{ backgroundColor: cpuAccent }}
+              className="px-3.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+              style={{ backgroundColor: cpuAccent, color: getContrastInk(cpuAccent) }}
             >
               {busyBoost && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
               {tr(dict, "hardware_ui.apply_boost")}
@@ -591,6 +595,11 @@ export function HardwareView({
         dict={dict}
       />
 
+      {/* M2 Disk & NVMe SMART Health, M6 Monitor Hz & Audio APO, M7 Live Top Processes */}
+      <StorageHealthSection lang={lang} accentColor={gpuAccent} onNotify={onNotify} />
+      <DisplayAudioSection lang={lang} dryRun={dryRun} accentColor={gpuAccent} onNotify={onNotify} />
+      <TopProcessesSection lang={lang} dryRun={dryRun} accentColor={gpuAccent} onNotify={onNotify} />
+
       {/* Hardware-specific Tweaks */}
       <div className="space-y-2">
         <div className="flex items-center justify-between gap-2">
@@ -600,8 +609,8 @@ export function HardwareView({
           {selectedIds.length > 0 && (
             <button
               onClick={onApplySelected}
-              className="px-3 py-1 rounded-lg text-xs font-semibold text-black cursor-pointer"
-              style={{ backgroundColor: gpuAccent }}
+              className="px-3 py-1 rounded-lg text-xs font-semibold cursor-pointer"
+              style={{ backgroundColor: gpuAccent, color: getContrastInk(gpuAccent) }}
             >
               {tr(dict, "tweaks_ui.apply_selected")} ({selectedIds.length})
             </button>
@@ -623,15 +632,23 @@ export function HardwareView({
             >
               <div className="flex items-center gap-3 min-w-0">
                 <button
+                  type="button"
                   disabled={blocked}
                   onClick={() => onToggleId(t.id)}
+                  aria-label={tr(dict, `${t.i18n_key}.title`, t.id)}
+                  aria-pressed={selected}
                   className="w-5 h-5 rounded-md border flex items-center justify-center shrink-0 cursor-pointer disabled:cursor-not-allowed"
                   style={{
-                    backgroundColor: selected ? gpuAccent : "var(--bg-base)",
+                    backgroundColor: selected ? gpuAccent : "var(--bg-inset)",
                     borderColor: selected ? gpuAccent : "var(--border-subtle)",
                   }}
                 >
-                  {selected && <Check className="w-3.5 h-3.5 text-black stroke-[3]" />}
+                  {selected && (
+                    <Check
+                      className="w-3.5 h-3.5 stroke-[3]"
+                      style={{ color: getContrastInk(gpuAccent) }}
+                    />
+                  )}
                 </button>
                 <div className="text-sm font-medium truncate">
                   {tr(dict, `${t.i18n_key}.title`, t.id)}
@@ -665,9 +682,11 @@ export function HardwareView({
                     : tr(dict, "tweaks_ui.status.not_applied")}
                 </span>
                 <button
+                  type="button"
                   onClick={() => onInspect(t)}
+                  aria-label={`Inspect ${tr(dict, `${t.i18n_key}.title`, t.id)}`}
                   className="p-1.5 rounded-lg border cursor-pointer hover:bg-white/5"
-                  style={{ borderColor: "var(--border-subtle)", color: gpuAccent }}
+                  style={{ borderColor: "var(--border-subtle)", color: mixAccentInk(gpuAccent) }}
                 >
                   <Info className="w-4 h-4" />
                 </button>

@@ -58,6 +58,10 @@ export interface MemoryInfo {
   populated_dimms: number;
   total_slots: number;
   channel_mode: MemoryChannelMode;
+  memory_type?: string;
+  rated_speed_mhz?: number | null;
+  configured_speed_mhz?: number | null;
+  xmp_likely_disabled?: boolean;
 }
 
 export interface PowerChassisInfo {
@@ -108,6 +112,71 @@ export interface PciMsiDevice {
   msi_supported: boolean | null;
 }
 
+export interface DisplayMonitorInfo {
+  device_name: string;
+  friendly_name: string;
+  width: number;
+  height: number;
+  bits_per_pel: number;
+  current_hz: number;
+  max_hz: number;
+  supported_hz: number[];
+  is_primary: boolean;
+  suboptimal_hz: boolean;
+}
+
+export interface AudioEndpointInfo {
+  id: string;
+  name: string;
+  device_desc: string;
+  state: string;
+  is_hdmi_or_dp: boolean;
+  enhancements_disabled: boolean | null;
+}
+
+export interface DisplayAudioReport {
+  displays: DisplayMonitorInfo[];
+  audio_endpoints: AudioEndpointInfo[];
+}
+
+export interface PhysicalDiskHealth {
+  friendly_name: string;
+  bus_type: string;
+  media_type: string;
+  size_gb: number;
+  health_status: string;
+  operational_status: string;
+  wear_percent: number | null;
+  temperature_c: number | null;
+  read_errors: number | null;
+  write_errors: number | null;
+  power_on_hours: number | null;
+}
+
+export interface LogicalVolumeInfo {
+  drive_letter: string;
+  label: string;
+  file_system: string;
+  total_gb: number;
+  free_gb: number;
+  used_percent: number;
+}
+
+export interface StorageHealthReport {
+  disks: PhysicalDiskHealth[];
+  volumes: LogicalVolumeInfo[];
+  admin_required_note: boolean;
+}
+
+export interface ProcessEntry {
+  pid: number;
+  name: string;
+  cpu_percent: number;
+  memory_mb: number;
+  exe_path: string | null;
+  is_critical: boolean;
+}
+
 export interface SystemProfile {
   os: OsInfo;
   cpu: CpuInfo;
@@ -118,6 +187,7 @@ export interface SystemProfile {
   msi_devices: PciMsiDevice[];
   security: SecurityInfo;
   combo: HardwareCombo;
+  displays?: DisplayMonitorInfo[];
 }
 
 export type PackageManagerKind = "winget" | "choco" | "scoop";
@@ -180,6 +250,8 @@ export interface PackageStepLog {
   success: boolean;
   dry_run: boolean;
   output: string;
+  reboot_required?: boolean;
+  self_updater_noop?: boolean;
 }
 
 export interface PackageExecutionResult {
@@ -187,6 +259,10 @@ export interface PackageExecutionResult {
   succeeded: number;
   skipped_or_failed: number;
   logs: PackageStepLog[];
+  reboot_required?: boolean;
+  reboot_packages?: string[];
+  reboot_intercepted?: boolean;
+  remaining_upgrades?: OutdatedPackageEntry[] | null;
 }
 
 export interface GpuPreferenceEntry {
@@ -829,4 +905,152 @@ export interface NetworkAdapterDnsInfo {
   active_preset_id: string;
   nagle_disabled: boolean;
   has_backup: boolean;
+}
+
+export interface LiveTelemetrySnapshot {
+  cpu_usage_percent: number;
+  ram_used_gb: number;
+  ram_total_gb: number;
+  ram_usage_percent: number;
+  uptime_secs: number;
+  process_count: number;
+}
+
+export interface DnsBenchmarkEntry {
+  preset_id: string;
+  name: string;
+  server_ip: string;
+  latency_ms: number | null;
+  reachable: boolean;
+}
+
+export interface TcpStackStatus {
+  rss_enabled: boolean | null;
+  rsc_enabled: boolean | null;
+  autotuning_level: string;
+  ecn_capability: string;
+  timestamps: string;
+}
+
+export interface ManagedServiceEntry {
+  name: string;
+  display_name_es: string;
+  display_name_en: string;
+  desc_es: string;
+  desc_en: string;
+  category: "telemetry" | "printing" | "bluetooth" | "xbox" | "remote_misc" | string;
+  startup: "automatic" | "manual" | "disabled" | "not_installed" | string;
+  running: boolean;
+  recommended_startup: string;
+  protected_reason: string | null;
+}
+
+export interface ManagedTaskEntry {
+  id: string;
+  task_path: string;
+  name_es: string;
+  name_en: string;
+  desc_es: string;
+  desc_en: string;
+  category: string;
+  state: string;
+  recommended_disabled: boolean;
+  protected_reason: string | null;
+}
+
+export interface HostsProfileInfo {
+  id: string;
+  name_es: string;
+  name_en: string;
+  desc_es: string;
+  desc_en: string;
+  domain_count: number;
+  active: boolean;
+}
+
+export interface HostsBlockerStatus {
+  hosts_path: string;
+  backup_exists: boolean;
+  active_profiles: string[];
+  blocked_domain_count: number;
+  profiles: HostsProfileInfo[];
+}
+
+export interface NicAdvancedProp {
+  keyword: string;
+  display_name: string;
+  display_value: string;
+  registry_value: string;
+  recommended_value: string;
+  recommended_label: string;
+  is_optimal: boolean;
+}
+
+export interface NicHardwareAdapter {
+  name: string;
+  interface_description: string;
+  link_speed: string;
+  status: string;
+  properties: NicAdvancedProp[];
+  has_backup: boolean;
+}
+
+export interface HealthMetricSnapshot {
+  id: string;
+  label: string;
+  created_at: string;
+  precision_score: number;
+  applied_tweaks: number;
+  applicable_tweaks: number;
+  ram_used_gb: number;
+  ram_total_gb: number;
+  process_count: number;
+  uptime_secs: number;
+  avg_dns_ms: number | null;
+}
+
+export interface GpoPolicyEntry {
+  id: string;
+  hive: "HKLM" | "HKCU";
+  path: string;
+  value_name: string;
+  value_display: string;
+  category: string;
+  triggers_org_banner: boolean;
+}
+
+export interface HeavyFolderEntry {
+  path: string;
+  name: string;
+  bytes: number;
+  file_count: number;
+  percent_of_scanned: number;
+}
+
+export interface HeavyFoldersReport {
+  root_path: string;
+  total_scanned_bytes: number;
+  total_files: number;
+  truncated: boolean;
+  elapsed_ms: number;
+  folders: HeavyFolderEntry[];
+}
+
+export interface RestorableCoreApp {
+  id: string;
+  package_pattern: string;
+  winget_store_id: string | null;
+  name_es: string;
+  name_en: string;
+  desc_es: string;
+  desc_en: string;
+  installed: boolean;
+}
+
+export interface OutdatedPackageEntry {
+  name: string;
+  winget_id: string;
+  installed_version: string;
+  available_version: string;
+  catalog_app_id: string | null;
 }

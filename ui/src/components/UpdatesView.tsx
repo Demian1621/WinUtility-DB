@@ -7,6 +7,7 @@ import {
   setWuGpuDriverBlock,
 } from "../lib/tauriBridge";
 import { tr, type LocaleDict } from "../lib/i18n";
+import { getContrastInk, mixAccentInk } from "../lib/themeColor";
 import { HoverTooltip } from "./HoverTooltip";
 
 interface UpdatesViewProps {
@@ -108,8 +109,10 @@ export function UpdatesView({
           </p>
         </div>
         <button
+          type="button"
           onClick={loadStatus}
           disabled={loading}
+          aria-label={tr(dict, "app.refresh_probe", "Refresh")}
           className="p-2 rounded-lg border cursor-pointer hover:bg-white/5 disabled:opacity-60"
           style={{ borderColor: "var(--border-subtle)" }}
         >
@@ -150,9 +153,9 @@ export function UpdatesView({
               onClick={() => void handleToggleGpuBlock()}
               className="px-4 py-2 rounded-xl border text-xs font-mono-tech font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
               style={{
-                backgroundColor: status?.gpu_drivers_blocked ? "#10B981" : "var(--bg-base)",
+                backgroundColor: status?.gpu_drivers_blocked ? "#10B981" : "var(--bg-inset)",
                 borderColor: status?.gpu_drivers_blocked ? "#10B981" : accentColor,
-                color: status?.gpu_drivers_blocked ? "#000000" : accentColor,
+                color: status?.gpu_drivers_blocked ? getContrastInk("#10B981") : "var(--accent-ink)",
               }}
             >
               {busyGpuBlock && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
@@ -200,7 +203,7 @@ export function UpdatesView({
                         style={{
                           backgroundColor: `${p.accent}18`,
                           borderColor: `${p.accent}55`,
-                          color: p.accent,
+                          color: mixAccentInk(p.accent),
                         }}
                       >
                         {tr(dict, "updates_ui.paused_until")}: {status.pause_expiry.slice(0, 10)}
@@ -213,7 +216,7 @@ export function UpdatesView({
                     className="px-3.5 py-1.5 rounded-lg border text-xs font-semibold flex items-center gap-1.5 cursor-pointer self-start disabled:opacity-60"
                     style={{
                       borderColor: p.accent,
-                      color: isActive ? "#000" : p.accent,
+                      color: isActive ? getContrastInk(p.accent) : mixAccentInk(p.accent),
                       backgroundColor: isActive ? p.accent : "transparent",
                     }}
                   >

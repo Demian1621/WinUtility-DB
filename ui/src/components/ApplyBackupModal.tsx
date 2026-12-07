@@ -3,6 +3,7 @@ import { AlertTriangle, Check, ChevronDown, Code2, Loader2, ShieldCheck, SkipFor
 import type { TweakDiffPreview } from "../types/winutility";
 import { previewTweakDiff } from "../lib/tauriBridge";
 import { tr, type LocaleDict } from "../lib/i18n";
+import { getContrastInk } from "../lib/themeColor";
 
 interface ApplyBackupModalProps {
   open: boolean;
@@ -101,7 +102,9 @@ export function ApplyBackupModal({
             </p>
           </div>
           <button
+            type="button"
             onClick={onCancel}
+            aria-label={tr(dict, "modals.cancel", "Close")}
             className="p-1.5 rounded-lg hover:bg-white/10 cursor-pointer"
             style={{ color: "var(--text-secondary)" }}
           >
@@ -112,7 +115,7 @@ export function ApplyBackupModal({
         <div
           className="px-3.5 py-2.5 rounded-xl border flex flex-wrap items-center justify-between gap-2 text-xs"
           style={{
-            backgroundColor: "var(--bg-base)",
+            backgroundColor: "var(--bg-inset)",
             borderColor: "var(--border-subtle)",
           }}
         >
@@ -125,7 +128,7 @@ export function ApplyBackupModal({
               className="px-1.5 py-0.5 rounded text-[10px]"
               style={{
                 backgroundColor: dryRun ? "rgba(6,182,212,0.16)" : "rgba(244,63,94,0.16)",
-                color: dryRun ? "#22D3EE" : "#FB7185",
+                color: dryRun ? "var(--tone-cyan)" : "var(--tone-rose)",
               }}
             >
               {dryRun ? "DRY-RUN" : "LIVE"}
@@ -161,7 +164,7 @@ export function ApplyBackupModal({
             onClick={() => setCreateRestorePoint((v) => !v)}
             className="w-full p-3.5 rounded-xl border text-left flex items-start gap-3 cursor-pointer transition-colors"
             style={{
-              backgroundColor: "var(--bg-base)",
+              backgroundColor: "var(--bg-inset)",
               borderColor: createRestorePoint ? "#10B981" : "var(--border-subtle)",
             }}
           >
@@ -172,7 +175,12 @@ export function ApplyBackupModal({
                 borderColor: createRestorePoint ? "#10B981" : "var(--border-subtle)",
               }}
             >
-              {createRestorePoint && <Check className="w-3.5 h-3.5 text-black stroke-[3]" />}
+              {createRestorePoint && (
+                <Check
+                  className="w-3.5 h-3.5 stroke-[3]"
+                  style={{ color: getContrastInk("#10B981") }}
+                />
+              )}
             </div>
             <div className="space-y-1">
               <div className="flex items-center gap-2 flex-wrap">
@@ -200,7 +208,7 @@ export function ApplyBackupModal({
             onClick={() => setCreateBackup((v) => !v)}
             className="w-full p-3.5 rounded-xl border text-left flex items-start gap-3 cursor-pointer transition-colors"
             style={{
-              backgroundColor: "var(--bg-base)",
+              backgroundColor: "var(--bg-inset)",
               borderColor: createBackup ? accentColor : "var(--border-subtle)",
             }}
           >
@@ -211,7 +219,12 @@ export function ApplyBackupModal({
                 borderColor: createBackup ? accentColor : "var(--border-subtle)",
               }}
             >
-              {createBackup && <Check className="w-3.5 h-3.5 text-black stroke-[3]" />}
+              {createBackup && (
+                <Check
+                  className="w-3.5 h-3.5 stroke-[3]"
+                  style={{ color: getContrastInk(accentColor) }}
+                />
+              )}
             </div>
             <div className="space-y-0.5">
               <div className="text-xs font-semibold">
@@ -233,7 +246,7 @@ export function ApplyBackupModal({
           {/* Collapsible technical git-diff preview */}
           <div
             className="rounded-xl border overflow-hidden"
-            style={{ backgroundColor: "var(--bg-base)", borderColor: "var(--border-subtle)" }}
+            style={{ backgroundColor: "var(--bg-inset)", borderColor: "var(--border-subtle)" }}
           >
             <button
               type="button"
@@ -314,8 +327,8 @@ export function ApplyBackupModal({
           <button
             disabled={!canProceed}
             onClick={() => onConfirm({ createBackup, createRestorePoint })}
-            className="px-4 py-2 rounded-lg text-xs font-semibold text-black cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
-            style={{ backgroundColor: accentColor }}
+            className="px-4 py-2 rounded-lg text-xs font-semibold cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+            style={{ backgroundColor: accentColor, color: getContrastInk(accentColor) }}
           >
             {anyBackup
               ? tr(dict, "modals.backup_apply.confirm_with_backup")

@@ -2,6 +2,7 @@ import { memo, useMemo, useState } from "react";
 import { Check, ChevronDown, ChevronUp, Plus, ShieldCheck } from "lucide-react";
 import type { AppEntry, AppPack, PackTierKey } from "../../types/winutility";
 import { tr, type LocaleDict } from "../../lib/i18n";
+import { getContrastInk } from "../../lib/themeColor";
 
 interface PackCardProps {
   pack: AppPack;
@@ -16,7 +17,7 @@ interface PackCardProps {
   onToggleSingleApp?: (appId: string) => void;
 }
 
-function MiniAppIcon({ app, accentColor }: { app?: AppEntry; accentColor: string }) {
+function MiniAppIcon({ app }: { app?: AppEntry }) {
   const [failed, setFailed] = useState(false);
   const name = app?.name ?? "?";
   const initials = name
@@ -33,7 +34,7 @@ function MiniAppIcon({ app, accentColor }: { app?: AppEntry; accentColor: string
       title={name}
       className="w-6 h-6 rounded-md border flex items-center justify-center shrink-0 overflow-hidden"
       style={{
-        backgroundColor: "var(--bg-base)",
+        backgroundColor: "var(--bg-inset)",
         borderColor: "var(--border-subtle)",
       }}
     >
@@ -47,7 +48,7 @@ function MiniAppIcon({ app, accentColor }: { app?: AppEntry; accentColor: string
           className="w-4 h-4 object-contain"
         />
       ) : (
-        <span className="text-[9px] font-mono-tech font-bold" style={{ color: accentColor }}>
+        <span className="text-[9px] font-mono-tech font-bold" style={{ color: "var(--accent-ink)" }}>
           {initials || "A"}
         </span>
       )}
@@ -106,7 +107,7 @@ export const PackCard = memo(function PackCard({
               className="text-[10px] font-mono-tech px-1.5 py-0.5 rounded border shrink-0"
               style={{
                 borderColor: "var(--border-subtle)",
-                color: accentColor,
+                color: "var(--accent-ink)",
                 backgroundColor: `${accentColor}12`,
               }}
             >
@@ -124,16 +125,16 @@ export const PackCard = memo(function PackCard({
 
         <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
           {previewApps.map((id) => (
-            <MiniAppIcon key={id} app={appsById[id]} accentColor={accentColor} />
+            <MiniAppIcon key={id} app={appsById[id]} />
           ))}
           <button
             type="button"
             onClick={() => setExpanded((v) => !v)}
             className="h-6 px-2 rounded-md border text-[10px] font-mono-tech inline-flex items-center gap-1 cursor-pointer hover:bg-white/5"
             style={{
-              backgroundColor: "var(--bg-base)",
+              backgroundColor: "var(--bg-inset)",
               borderColor: "var(--border-subtle)",
-              color: expanded ? accentColor : "var(--text-secondary)",
+              color: expanded ? "var(--accent-ink)" : "var(--text-secondary)",
             }}
           >
             {remainingCount > 0 ? `+${remainingCount}` : tr(dict, "app_hub_ui.preview_apps", "Ver")}
@@ -170,9 +171,9 @@ export const PackCard = memo(function PackCard({
                       ? `${accentColor}1A`
                       : isInst
                       ? "rgba(16, 185, 129, 0.12)"
-                      : "var(--bg-base)",
+                      : "var(--bg-inset)",
                     color: isSel
-                      ? accentColor
+                      ? "var(--accent-ink)"
                       : isInst
                       ? "var(--tone-emerald, #34D399)"
                       : "var(--text-secondary)",
@@ -203,7 +204,7 @@ export const PackCard = memo(function PackCard({
           style={{
             backgroundColor: allSelected ? accentColor : "transparent",
             borderColor: accentColor,
-            color: allSelected ? "#000000" : accentColor,
+            color: allSelected ? getContrastInk(accentColor) : "var(--accent-ink)",
             fontWeight: allSelected ? 600 : 500,
           }}
         >

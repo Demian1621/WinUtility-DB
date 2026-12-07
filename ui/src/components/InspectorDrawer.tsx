@@ -119,7 +119,7 @@ export function InspectorDrawer({
                 <div className="flex items-center gap-2 flex-wrap">
                   <span
                     className="text-[11px] font-mono-tech px-2 py-0.5 rounded border"
-                    style={{ borderColor: accentColor, color: accentColor }}
+                    style={{ borderColor: accentColor, color: "var(--accent-ink)" }}
                   >
                     {tr(dict, `${tweak.i18n_key}.risk_badge`)}
                   </span>
@@ -148,7 +148,9 @@ export function InspectorDrawer({
                 </div>
               </div>
               <button
+                type="button"
                 onClick={onClose}
+                aria-label={tr(dict, "modals.global_revert.close_btn", "Close")}
                 className="p-1.5 rounded-lg hover:bg-white/10 cursor-pointer"
                 style={{ color: "var(--text-secondary)" }}
               >
@@ -180,7 +182,7 @@ export function InspectorDrawer({
 
               {/* Block 1: What does it do */}
               <section className="space-y-1.5">
-                <h4 className="text-xs font-semibold uppercase tracking-wider" style={{ color: accentColor }}>
+                <h4 className="text-xs font-semibold uppercase tracking-wider" style={{ color: "var(--accent-ink)" }}>
                   1. {tr(dict, "tweaks_ui.inspector.what_it_does")}
                 </h4>
                 <p className="text-sm leading-relaxed" style={{ color: "var(--text-primary)" }}>
@@ -192,11 +194,11 @@ export function InspectorDrawer({
               <section
                 className="p-4 rounded-xl border space-y-3"
                 style={{
-                  backgroundColor: "var(--bg-base)",
+                  backgroundColor: "var(--bg-inset)",
                   borderColor: "var(--border-subtle)",
                 }}
               >
-                <h4 className="text-xs font-semibold uppercase tracking-wider" style={{ color: accentColor }}>
+                <h4 className="text-xs font-semibold uppercase tracking-wider" style={{ color: "var(--accent-ink)" }}>
                   2. {tr(dict, "tweaks_ui.inspector.impact_meters")}
                 </h4>
                 <div className="grid grid-cols-2 gap-3">
@@ -221,7 +223,7 @@ export function InspectorDrawer({
 
               {/* Block 3: What could it affect */}
               <section className="space-y-1.5">
-                <h4 className="text-xs font-semibold uppercase tracking-wider" style={{ color: accentColor }}>
+                <h4 className="text-xs font-semibold uppercase tracking-wider" style={{ color: "var(--accent-ink)" }}>
                   3. {tr(dict, "tweaks_ui.inspector.what_it_affects")}
                 </h4>
                 <p className="text-sm leading-relaxed" style={{ color: "var(--text-secondary)" }}>
@@ -234,7 +236,7 @@ export function InspectorDrawer({
               <section
                 className="rounded-xl border overflow-hidden"
                 style={{
-                  backgroundColor: "var(--bg-base)",
+                  backgroundColor: "var(--bg-inset)",
                   borderColor: "var(--border-subtle)",
                 }}
               >

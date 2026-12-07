@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type CSSProperties, Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import { listen } from "@tauri-apps/api/event";
 import { AlertTriangle, ShieldAlert } from "lucide-react";
@@ -655,11 +655,16 @@ export function App() {
 
   return (
     <MotionConfig reducedMotion={reduceMotion ? "always" : "user"}>
-    <div className="h-screen w-screen flex overflow-hidden">
+    <div
+      className="h-screen w-screen flex overflow-hidden ambient-canvas"
+      style={{ "--accent": accentColor } as CSSProperties}
+    >
       <Sidebar
         active={section}
         onSelect={selectSection}
         activeTaskSection={dockRunning ? dockSourceSection : null}
+        onExport={() => void handleExport()}
+        onImport={(raw) => void handleImport(raw)}
         dict={dict}
         accentColor={accentColor}
       />
@@ -777,12 +782,18 @@ export function App() {
                 <DashboardView
                   system={bootstrap.system}
                   profiles={bootstrap.profiles}
+                  tweaks={bootstrap.tweaks}
+                  evaluated={bootstrap.evaluated}
                   selectedProfileId={selectedProfileId}
                   onSelectProfile={setSelectedProfileId}
                   preview={profilePreview?.profile.id === selectedProfileId ? profilePreview : null}
                   onApplyProfile={handleApplyProfile}
                   onOpenHardware={() => selectSection("hardware")}
+                  onRefreshSystem={handleRefreshProbe}
+                  onNotify={pushToast}
+                  dryRun={dryRun}
                   scanPulseKey={scanPulseKey}
+                  isActive={section === "dashboard"}
                   lang={lang}
                   dict={dict}
                 />
@@ -824,6 +835,9 @@ export function App() {
                           : [...prev, id]
                       )
                     }
+                    onSelectMany={(ids) =>
+                      setSelectedTweakIds((prev) => Array.from(new Set([...prev, ...ids])))
+                    }
                     onClearSelection={() => setSelectedTweakIds([])}
                     onApplySelected={() =>
                       setPendingApply({
@@ -833,6 +847,7 @@ export function App() {
                       })
                     }
                     onInspect={setInspectedTweak}
+                    lang={lang}
                     dict={dict}
                     accentColor={accentColor}
                   />
@@ -912,6 +927,7 @@ export function App() {
                 <Suspense fallback={fallbackModuleLoader}>
                   <ConfigRepairView
                     dryRun={dryRun}
+                    lang={lang}
                     dict={dict}
                     accentColor={accentColor}
                     onStartTask={(title, total) => startDockTask(title, "config", total)}

@@ -84,7 +84,7 @@ export class ErrorBoundary extends Component<
           <pre
             className="p-3 rounded-xl border text-[11px] font-mono-tech overflow-x-auto select-text"
             style={{
-              backgroundColor: "var(--bg-base)",
+              backgroundColor: "var(--bg-inset)",
               borderColor: "var(--border-subtle)",
               color: "var(--tone-rose, #FB7185)",
             }}
@@ -97,7 +97,7 @@ export class ErrorBoundary extends Component<
           <button
             onClick={() => this.setState({ hasError: false, message: "" })}
             className="px-4 py-2 rounded-xl border text-xs font-semibold flex items-center gap-2 cursor-pointer hover:bg-white/5"
-            style={{ borderColor: accentColor, color: accentColor }}
+            style={{ borderColor: accentColor, color: "var(--accent-ink)" }}
           >
             <RotateCcw className="w-3.5 h-3.5" />
             {reloadLabel}

@@ -1,6 +1,7 @@
-import { memo, useCallback, useDeferredValue, useEffect, useMemo, useState } from "react";
+import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
+  ArrowUpCircle,
   Check,
   Download,
   Gamepad2,
@@ -8,9 +9,11 @@ import {
   LayoutGrid,
   Loader2,
   RefreshCw,
+  RotateCcw,
   Search,
   ShieldCheck,
   Trash2,
+  Upload,
   Zap,
 } from "lucide-react";
 import type {
@@ -18,17 +21,25 @@ import type {
   AppEntry,
   AppHubCatalog,
   ExecutionStepLog,
+  OutdatedPackageEntry,
   PackageActionKind,
   PackageManagerKind,
+  PackageStepLog,
   PackTierKey,
   ToastTone,
 } from "../types/winutility";
 import {
+  checkWingetUpgrades,
   detectInstalledApps,
+  exportAppSelection,
   getAppHubCatalog,
+  importAppSelection,
+  requestSystemRestart,
   runPackageAction,
+  upgradeWingetIds,
 } from "../lib/tauriBridge";
 import { tr, type LocaleDict } from "../lib/i18n";
+import { getContrastInk } from "../lib/themeColor";
 import { PackCard } from "./app-hub/PackCard";
 
 interface AppHubViewProps {
@@ -84,7 +95,7 @@ const FOOTPRINT_STYLES: Record<
   },
 };
 
-function AppLogo({ app, accentColor }: { app: AppEntry; accentColor: string }) {
+function AppLogo({ app }: { app: AppEntry }) {
   const [imgFailed, setImgFailed] = useState(false);
   const initials = app.name
     .replace(/[^A-Za-z0-9 ]+/g, " ")
@@ -99,7 +110,7 @@ function AppLogo({ app, accentColor }: { app: AppEntry; accentColor: string }) {
     <div
       className="w-9 h-9 rounded-lg border flex items-center justify-center shrink-0 overflow-hidden"
       style={{
-        backgroundColor: "var(--bg-base)",
+        backgroundColor: "var(--bg-inset)",
         borderColor: "var(--border-subtle)",
       }}
     >
@@ -113,7 +124,7 @@ function AppLogo({ app, accentColor }: { app: AppEntry; accentColor: string }) {
           className="w-6 h-6 object-contain"
         />
       ) : (
-        <span className="text-[11px] font-mono-tech font-bold" style={{ color: accentColor }}>
+        <span className="text-[11px] font-mono-tech font-bold" style={{ color: "var(--accent-ink)" }}>
           {initials || "APP"}
         </span>
       )}
@@ -169,13 +180,18 @@ const AppCard = memo(function AppCard({
             <div
               className="w-4 h-4 rounded border flex items-center justify-center shrink-0"
               style={{
-                backgroundColor: selected ? accentColor : "var(--bg-base)",
+                backgroundColor: selected ? accentColor : "var(--bg-inset)",
                 borderColor: selected ? accentColor : "var(--border-subtle)",
               }}
             >
-              {selected && <Check className="w-3 h-3 text-black stroke-[3]" />}
+              {selected && (
+                <Check
+                  className="w-3 h-3 stroke-[3]"
+                  style={{ color: getContrastInk(accentColor) }}
+                />
+              )}
             </div>
-            <AppLogo app={app} accentColor={accentColor} />
+            <AppLogo app={app} />
             <div className="min-w-0 flex-1">
               <div className="font-semibold text-sm leading-snug">{app.name}</div>
               {app.replaces && (
@@ -253,7 +269,12 @@ export function AppHubView({
   const [installedIds, setInstalledIds] = useState<string[]>([]);
   const [detecting, setDetecting] = useState(false);
   const [manager, setManager] = useState<PackageManagerKind>("winget");
-  const [activeTab, setActiveTab] = useState<"catalog" | "packs">("catalog");
+  const [activeTab, setActiveTab] = useState<"catalog" | "packs" | "updates">("catalog");
+  const [outdatedApps, setOutdatedApps] = useState<OutdatedPackageEntry[]>([]);
+  const [selectedOutdatedIds, setSelectedOutdatedIds] = useState<string[]>([]);
+  const [checkingUpdates, setCheckingUpdates] = useState(false);
+  const [upgradingOutdated, setUpgradingOutdated] = useState(false);
+  const importRef = useRef<HTMLInputElement | null>(null);
   const [packGroupFilter, setPackGroupFilter] = useState<"all" | "general" | "gamer">("all");
   const [packTier, setPackTier] = useState<PackTierKey>("base");
   const [category, setCategory] = useState("all");
@@ -263,6 +284,37 @@ export function AppHubView({
   const [query, setQuery] = useState("");
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
+  const [rebootPrompt, setRebootPrompt] = useState<{
+    packages: string[];
+    intercepted: boolean;
+  } | null>(null);
+  const [restartingNow, setRestartingNow] = useState(false);
+
+  useEffect(() => {
+    if (!rebootPrompt) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setRebootPrompt(null);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [rebootPrompt]);
+
+  const formatStepSummary = useCallback(
+    (l: PackageStepLog): string => {
+      if (l.dry_run) {
+        return `${l.command_line}${l.output ? ` — ${l.output}` : ""}`;
+      }
+      if (l.self_updater_noop && lang === "es") {
+        const match = /\(([^)]+)\)/.exec(l.output);
+        const verInfo = match ? ` (${match[1]})` : "";
+        return `El instalador terminó sin errores pero no actualizó la versión registrada${verInfo}: esta app usa su propio actualizador interno (abrila para actualizar).`;
+      }
+      return l.output || (l.success ? "OK" : l.command_line);
+    },
+    [lang]
+  );
 
   const loadCatalog = useCallback(() => {
     setLoadError(null);
@@ -375,7 +427,7 @@ export function AppHubView({
       onReportLogs(
         res.logs.map((l) => ({
           tweak_id: l.app_id,
-          action_summary: `${l.command_line}${l.output ? ` — ${l.output}` : ""}`,
+          action_summary: formatStepSummary(l),
           success: l.success,
           dry_run: l.dry_run,
         }))
@@ -383,6 +435,12 @@ export function AppHubView({
       if (!dryRun) {
         const fresh = await detectInstalledApps();
         setInstalledIds(fresh);
+      }
+      if (res.reboot_required) {
+        setRebootPrompt({
+          packages: res.reboot_packages ?? [],
+          intercepted: Boolean(res.reboot_intercepted),
+        });
       }
     } catch (err) {
       onReportLogs([
@@ -415,7 +473,7 @@ export function AppHubView({
         <button
           onClick={loadCatalog}
           className="px-3.5 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer hover:bg-white/5"
-          style={{ borderColor: accentColor, color: accentColor }}
+          style={{ borderColor: accentColor, color: "var(--accent-ink)" }}
         >
           {tr(dict, "app_hub_ui.retry")}
         </button>
@@ -453,7 +511,7 @@ export function AppHubView({
               className="text-[11px] font-mono-tech px-2 py-0.5 rounded-md border"
               style={{
                 borderColor: "var(--border-subtle)",
-                color: accentColor,
+                color: "var(--accent-ink)",
                 backgroundColor: `${accentColor}15`,
               }}
             >
@@ -477,7 +535,7 @@ export function AppHubView({
                 style={{
                   backgroundColor: active ? `${accentColor}20` : "var(--bg-panel)",
                   borderColor: active ? accentColor : "var(--border-subtle)",
-                  color: active ? accentColor : "var(--text-secondary)",
+                  color: active ? "var(--accent-ink)" : "var(--text-secondary)",
                 }}
               >
                 <span className={`w-2 h-2 rounded-full ${avail ? "bg-emerald-400" : "bg-slate-500"}`} />
@@ -500,12 +558,75 @@ export function AppHubView({
             <RefreshCw className={`w-3.5 h-3.5 ${detecting ? "animate-spin" : ""}`} />
             {tr(dict, "app_hub_ui.scan_installed")}
           </button>
+
+          <button
+            type="button"
+            disabled={selectedIds.length === 0}
+            onClick={async () => {
+              try {
+                const raw = await exportAppSelection(selectedIds);
+                const blob = new Blob([raw], { type: "application/json" });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement("a");
+                a.href = url;
+                a.download = "winutility-apps-selection.json";
+                a.click();
+                URL.revokeObjectURL(url);
+                onNotify("success", lang === "es" ? "Lista de apps exportada" : "App list exported");
+              } catch (err) {
+                onNotify("error", tr(dict, "toasts.apply_err"), String(err));
+              }
+            }}
+            className="px-2.5 py-1.5 rounded-lg border text-xs flex items-center gap-1.5 cursor-pointer hover:bg-white/5 disabled:opacity-50"
+            style={{ borderColor: "var(--border-subtle)", color: "var(--text-secondary)" }}
+          >
+            <Download className="w-3.5 h-3.5" aria-hidden="true" />
+            {lang === "es" ? "Exportar" : "Export"}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => importRef.current?.click()}
+            className="px-2.5 py-1.5 rounded-lg border text-xs flex items-center gap-1.5 cursor-pointer hover:bg-white/5"
+            style={{ borderColor: "var(--border-subtle)", color: "var(--text-secondary)" }}
+          >
+            <Upload className="w-3.5 h-3.5" aria-hidden="true" />
+            {lang === "es" ? "Importar" : "Import"}
+          </button>
+          <input
+            ref={importRef}
+            type="file"
+            accept=".json,application/json"
+            className="hidden"
+            onChange={async (e) => {
+              const file = e.target.files?.[0];
+              if (!file) return;
+              try {
+                const txt = await file.text();
+                const ids = await importAppSelection(txt);
+                setSelectedIds(ids);
+                setActiveTab("catalog");
+                onNotify(
+                  "success",
+                  lang === "es"
+                    ? `${ids.length} apps cargadas desde JSON`
+                    : `${ids.length} apps loaded from JSON`
+                );
+              } catch (err) {
+                onNotify("error", tr(dict, "toasts.apply_err"), String(err));
+              } finally {
+                e.target.value = "";
+              }
+            }}
+          />
         </div>
       </div>
 
       {/* Sub-Tabs + Sticky Queue Actions Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div
+          role="tablist"
+          aria-label={tr(dict, "app_hub_ui.title", "App Hub")}
           className="inline-flex items-center p-1 rounded-xl border gap-1"
           style={{
             backgroundColor: "var(--bg-panel)",
@@ -514,6 +635,8 @@ export function AppHubView({
         >
           <button
             type="button"
+            role="tab"
+            aria-selected={activeTab === "catalog"}
             onClick={() => setActiveTab("catalog")}
             className="px-3.5 py-1.5 rounded-lg text-xs font-medium inline-flex items-center gap-2 cursor-pointer transition-colors"
             style={{
@@ -522,13 +645,15 @@ export function AppHubView({
               border: activeTab === "catalog" ? `1px solid ${accentColor}55` : "1px solid transparent",
             }}
           >
-            <LayoutGrid className="w-3.5 h-3.5" style={{ color: activeTab === "catalog" ? accentColor : undefined }} />
+            <LayoutGrid className="w-3.5 h-3.5" style={{ color: activeTab === "catalog" ? "var(--accent-ink)" : undefined }} />
             <span>{tr(dict, "app_hub_ui.tab_catalog", "App Catalog")}</span>
             <span className="text-[10px] font-mono-tech opacity-75">({catalog.apps.length})</span>
           </button>
 
           <button
             type="button"
+            role="tab"
+            aria-selected={activeTab === "packs"}
             onClick={() => setActiveTab("packs")}
             className="px-3.5 py-1.5 rounded-lg text-xs font-medium inline-flex items-center gap-2 cursor-pointer transition-colors"
             style={{
@@ -537,9 +662,30 @@ export function AppHubView({
               border: activeTab === "packs" ? `1px solid ${accentColor}55` : "1px solid transparent",
             }}
           >
-            <Layers className="w-3.5 h-3.5" style={{ color: activeTab === "packs" ? accentColor : undefined }} />
+            <Layers className="w-3.5 h-3.5" style={{ color: activeTab === "packs" ? "var(--accent-ink)" : undefined }} />
             <span>{tr(dict, "app_hub_ui.tab_packs", "Curated Packs")}</span>
             <span className="text-[10px] font-mono-tech opacity-75">({catalog.packs.length})</span>
+          </button>
+
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === "updates"}
+            onClick={() => setActiveTab("updates")}
+            className="px-3.5 py-1.5 rounded-lg text-xs font-medium inline-flex items-center gap-2 cursor-pointer transition-colors"
+            style={{
+              backgroundColor: activeTab === "updates" ? "var(--bg-panel-elevated)" : "transparent",
+              color: activeTab === "updates" ? "var(--text-primary)" : "var(--text-secondary)",
+              border: activeTab === "updates" ? `1px solid ${accentColor}55` : "1px solid transparent",
+            }}
+          >
+            <ArrowUpCircle className="w-3.5 h-3.5" style={{ color: activeTab === "updates" ? "var(--accent-ink)" : undefined }} />
+            <span>{lang === "es" ? "Actualizaciones WinGet" : "WinGet Updates"}</span>
+            {outdatedApps.length > 0 && (
+              <span className="text-[10px] font-mono-tech px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-400">
+                {outdatedApps.length}
+              </span>
+            )}
           </button>
         </div>
 
@@ -556,8 +702,8 @@ export function AppHubView({
             <button
               disabled={appHubRunning}
               onClick={() => void runAction(selectedIds, "install")}
-              className="px-3.5 py-1.5 rounded-lg text-xs font-semibold text-black flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
-              style={{ backgroundColor: accentColor }}
+              className="px-3.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+              style={{ backgroundColor: accentColor, color: getContrastInk(accentColor) }}
             >
               {appHubRunning ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
               {tr(dict, "app_hub_ui.install_selected")} ({selectedIds.length})
@@ -566,7 +712,7 @@ export function AppHubView({
               disabled={appHubRunning}
               onClick={() => void runAction(selectedIds, "upgrade")}
               className="px-3 py-1.5 rounded-lg border text-xs flex items-center gap-1 cursor-pointer hover:bg-white/5 disabled:opacity-60"
-              style={{ borderColor: accentColor, color: accentColor }}
+              style={{ borderColor: accentColor, color: "var(--accent-ink)" }}
             >
               {appHubRunning && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
               {tr(dict, "app_hub_ui.upgrade_selected")}
@@ -599,7 +745,7 @@ export function AppHubView({
               )}
             </div>
             {activeTask && activeTask.total > 0 && (
-              <span className="font-mono-tech text-[11px] shrink-0" style={{ color: accentColor }}>
+              <span className="font-mono-tech text-[11px] shrink-0" style={{ color: "var(--accent-ink)" }}>
                 {activeTask.current}/{activeTask.total} ({Math.min(100, Math.round((activeTask.current / activeTask.total) * 100))}%)
               </span>
             )}
@@ -643,7 +789,7 @@ export function AppHubView({
               style={{
                 backgroundColor: optimizedOnly ? "rgba(6,182,212,0.16)" : "var(--bg-panel)",
                 borderColor: optimizedOnly ? "#06B6D4" : "var(--border-subtle)",
-                color: optimizedOnly ? "#22D3EE" : "var(--text-secondary)",
+                color: optimizedOnly ? "var(--tone-cyan)" : "var(--text-secondary)",
               }}
             >
               <Zap className="w-3 h-3" />
@@ -656,7 +802,7 @@ export function AppHubView({
               style={{
                 backgroundColor: fossOnly ? "rgba(16,185,129,0.15)" : "var(--bg-panel)",
                 borderColor: fossOnly ? "#10B981" : "var(--border-subtle)",
-                color: fossOnly ? "#34D399" : "var(--text-secondary)",
+                color: fossOnly ? "var(--tone-emerald)" : "var(--text-secondary)",
               }}
             >
               FOSS
@@ -668,7 +814,7 @@ export function AppHubView({
               style={{
                 backgroundColor: installedOnly ? `${accentColor}20` : "var(--bg-panel)",
                 borderColor: installedOnly ? accentColor : "var(--border-subtle)",
-                color: installedOnly ? accentColor : "var(--text-secondary)",
+                color: installedOnly ? "var(--accent-ink)" : "var(--text-secondary)",
               }}
             >
               {tr(dict, "app_hub_ui.installed_filter")} ({installedIds.length})
@@ -739,9 +885,9 @@ export function AppHubView({
                     onClick={() => setPackGroupFilter(gk)}
                     className="px-3 py-1.5 rounded-lg border text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
                     style={{
-                      backgroundColor: active ? `${accentColor}20` : "var(--bg-base)",
+                      backgroundColor: active ? `${accentColor}20` : "var(--bg-inset)",
                       borderColor: active ? accentColor : "var(--border-subtle)",
-                      color: active ? accentColor : "var(--text-secondary)",
+                      color: active ? "var(--accent-ink)" : "var(--text-secondary)",
                     }}
                   >
                     {gk === "gamer" && <Gamepad2 className="w-3.5 h-3.5" />}
@@ -758,7 +904,7 @@ export function AppHubView({
               <div
                 className="inline-flex items-center p-0.5 rounded-lg border gap-0.5"
                 style={{
-                  backgroundColor: "var(--bg-base)",
+                  backgroundColor: "var(--bg-inset)",
                   borderColor: "var(--border-subtle)",
                 }}
               >
@@ -772,7 +918,7 @@ export function AppHubView({
                       className="px-2.5 py-1 rounded-md text-xs font-mono-tech cursor-pointer transition-colors"
                       style={{
                         backgroundColor: active ? `${accentColor}22` : "transparent",
-                        color: active ? accentColor : "var(--text-secondary)",
+                        color: active ? "var(--accent-ink)" : "var(--text-secondary)",
                         fontWeight: active ? 600 : 400,
                       }}
                     >
@@ -793,7 +939,7 @@ export function AppHubView({
                 color: "var(--text-secondary)",
               }}
             >
-              <Gamepad2 className="w-4 h-4 shrink-0" style={{ color: accentColor }} />
+              <Gamepad2 className="w-4 h-4 shrink-0" style={{ color: "var(--accent-ink)" }} />
               <span>{tr(dict, "app_hub_ui.packs_gamer_subtitle")}</span>
             </div>
           )}
@@ -816,6 +962,282 @@ export function AppHubView({
             ))}
           </div>
         </section>
+      )}
+
+      {/* TAB 3: WinGet Updates Detector */}
+      {activeTab === "updates" && (
+        <section className="space-y-4">
+          <div
+            className="p-4 rounded-xl border flex flex-wrap items-center justify-between gap-3"
+            style={{ backgroundColor: "var(--bg-panel)", borderColor: "var(--border-subtle)" }}
+          >
+            <div>
+              <div className="text-sm font-semibold">
+                {lang === "es"
+                  ? "Detector de Aplicaciones Desactualizadas (WinGet)"
+                  : "Outdated Applications Scanner (WinGet)"}
+              </div>
+              <p className="text-xs mt-0.5" style={{ color: "var(--text-secondary)" }}>
+                {lang === "es"
+                  ? "Consulta tus programas instalados en Windows con versiones nuevas disponibles y actualizalos de forma selectiva."
+                  : "Queries Windows installed apps with newer versions available via WinGet and upgrades selected packages."}
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={checkingUpdates || upgradingOutdated}
+                onClick={async () => {
+                  setCheckingUpdates(true);
+                  try {
+                    const list = await checkWingetUpgrades();
+                    setOutdatedApps(list);
+                    setSelectedOutdatedIds(list.map((x) => x.winget_id));
+                  } catch (err) {
+                    onNotify("error", tr(dict, "toasts.apply_err"), String(err));
+                  } finally {
+                    setCheckingUpdates(false);
+                  }
+                }}
+                className="px-3.5 py-1.5 rounded-lg border text-xs font-medium flex items-center gap-1.5 cursor-pointer hover:bg-white/5 disabled:opacity-60"
+                style={{ borderColor: accentColor, color: "var(--accent-ink)" }}
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${checkingUpdates ? "animate-spin" : ""}`} />
+                {lang === "es" ? "Buscar actualizaciones" : "Check for updates"}
+              </button>
+
+              {outdatedApps.length > 0 && (
+                <button
+                  type="button"
+                  disabled={upgradingOutdated || selectedOutdatedIds.length === 0}
+                  onClick={async () => {
+                    setUpgradingOutdated(true);
+                    onStartTask(
+                      `${lang === "es" ? "Actualizando apps" : "Upgrading apps"} (${selectedOutdatedIds.length})`,
+                      selectedOutdatedIds.length
+                    );
+                    try {
+                      const res = await upgradeWingetIds(selectedOutdatedIds, dryRun);
+                      onReportLogs(
+                        res.logs.map((l) => ({
+                          tweak_id: l.app_id,
+                          action_summary: formatStepSummary(l),
+                          success: l.success,
+                          dry_run: l.dry_run,
+                        }))
+                      );
+                      if (!dryRun) {
+                        const fresh = Array.isArray(res.remaining_upgrades)
+                          ? res.remaining_upgrades
+                          : await checkWingetUpgrades();
+                        setOutdatedApps(fresh);
+                        setSelectedOutdatedIds(fresh.map((x) => x.winget_id));
+                      }
+                      if (res.reboot_required) {
+                        setRebootPrompt({
+                          packages: res.reboot_packages ?? [],
+                          intercepted: Boolean(res.reboot_intercepted),
+                        });
+                      }
+                    } catch (err) {
+                      onReportLogs([
+                        { tweak_id: "winget_upgrade", action_summary: String(err), success: false, dry_run: dryRun },
+                      ]);
+                    } finally {
+                      setUpgradingOutdated(false);
+                    }
+                  }}
+                  className="px-3.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                  style={{ backgroundColor: accentColor, color: getContrastInk(accentColor) }}
+                >
+                  {upgradingOutdated ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ArrowUpCircle className="w-3.5 h-3.5" />}
+                  {lang === "es"
+                    ? `Actualizar (${selectedOutdatedIds.length})`
+                    : `Upgrade (${selectedOutdatedIds.length})`}
+                </button>
+              )}
+            </div>
+          </div>
+
+          {checkingUpdates ? (
+            <div className="h-28 rounded-xl border skeleton-shimmer" style={{ borderColor: "var(--border-subtle)" }} />
+          ) : outdatedApps.length === 0 ? (
+            <div
+              className="p-6 rounded-xl border text-center text-xs"
+              style={{
+                backgroundColor: "var(--bg-panel)",
+                borderColor: "var(--border-subtle)",
+                color: "var(--text-secondary)",
+              }}
+            >
+              {lang === "es"
+                ? "Pulsá 'Buscar actualizaciones' para escanear versiones pendientes vía WinGet."
+                : "Click 'Check for updates' to scan outdated installed packages via WinGet."}
+            </div>
+          ) : (
+            <div className="space-y-1.5">
+              {outdatedApps.map((pkg) => {
+                const checked = selectedOutdatedIds.includes(pkg.winget_id);
+                return (
+                  <button
+                    key={pkg.winget_id}
+                    type="button"
+                    onClick={() =>
+                      setSelectedOutdatedIds((prev) =>
+                        prev.includes(pkg.winget_id)
+                          ? prev.filter((x) => x !== pkg.winget_id)
+                          : [...prev, pkg.winget_id]
+                      )
+                    }
+                    className="w-full p-3 rounded-xl border flex flex-wrap items-center justify-between gap-3 text-left cursor-pointer"
+                    style={{
+                      backgroundColor: checked ? "var(--bg-panel-elevated)" : "var(--bg-panel)",
+                      borderColor: checked ? accentColor : "var(--border-subtle)",
+                    }}
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div
+                        className="w-4 h-4 rounded border flex items-center justify-center shrink-0"
+                        style={{
+                          backgroundColor: checked ? accentColor : "var(--bg-inset)",
+                          borderColor: checked ? accentColor : "var(--border-subtle)",
+                        }}
+                      >
+                        {checked && (
+                          <Check className="w-3 h-3 stroke-[3]" style={{ color: getContrastInk(accentColor) }} />
+                        )}
+                      </div>
+                      <div className="min-w-0">
+                        <div className="text-xs font-semibold truncate">{pkg.name}</div>
+                        <div className="text-[11px] font-mono-tech truncate" style={{ color: "var(--text-secondary)" }}>
+                          {pkg.winget_id}
+                        </div>
+                      </div>
+                    </div>
+                    <div className="text-[11px] font-mono-tech flex items-center gap-1.5 shrink-0">
+                      <span className="px-2 py-0.5 rounded bg-white/5" style={{ color: "var(--text-secondary)" }}>
+                        {pkg.installed_version}
+                      </span>
+                      <span>→</span>
+                      <span className="px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-400 font-semibold">
+                        {pkg.available_version}
+                      </span>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </section>
+      )}
+
+      {rebootPrompt && (
+        <div
+          className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setRebootPrompt(null)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="app-hub-reboot-modal-title"
+            onClick={(e) => e.stopPropagation()}
+            className="max-w-lg w-full p-6 rounded-2xl border space-y-4 shadow-2xl"
+            style={{ backgroundColor: "var(--bg-panel)", borderColor: accentColor }}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <RotateCcw className="w-5 h-5 shrink-0" style={{ color: accentColor }} />
+                <h3 id="app-hub-reboot-modal-title" className="text-base font-semibold">
+                  {lang === "es"
+                    ? "Reinicio recomendado para completar actualizaciones"
+                    : "Restart recommended to finish updates"}
+                </h3>
+              </div>
+            </div>
+
+            <p className="text-xs leading-relaxed" style={{ color: "var(--text-secondary)" }}>
+              {lang === "es"
+                ? "WinUtility DB pospuso los reinicios automáticos hasta terminar todo el lote de aplicaciones. Podés reiniciar Windows ahora o hacerlo más tarde."
+                : "WinUtility DB deferred automatic restarts until the entire application batch finished. You can restart Windows now or do it later."}
+            </p>
+
+            {rebootPrompt.intercepted && (
+              <div
+                className="text-xs p-3 rounded-xl border border-amber-500/40 bg-amber-500/10 text-amber-200 leading-relaxed"
+              >
+                {lang === "es"
+                  ? "Un instalador intentó reiniciar la PC automáticamente durante el proceso y fue bloqueado para que no se corten las demás actualizaciones."
+                  : "An installer attempted an automatic PC restart mid-batch and was blocked so remaining updates could complete."}
+              </div>
+            )}
+
+            {rebootPrompt.packages.length > 0 && (
+              <div
+                className="p-3 rounded-xl border space-y-1.5"
+                style={{ backgroundColor: "var(--bg-inset)", borderColor: "var(--border-subtle)" }}
+              >
+                <div className="text-[11px] font-mono-tech uppercase" style={{ color: "var(--text-secondary)" }}>
+                  {lang === "es" ? "Paquetes que solicitaron reinicio" : "Packages requesting restart"}
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {rebootPrompt.packages.map((pkg) => (
+                    <span
+                      key={pkg}
+                      className="text-[11px] font-mono-tech px-2 py-0.5 rounded border"
+                      style={{
+                        backgroundColor: `${accentColor}15`,
+                        borderColor: `${accentColor}45`,
+                        color: "var(--accent-ink)",
+                      }}
+                    >
+                      {pkg}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div className="flex flex-wrap justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setRebootPrompt(null)}
+                className="px-3.5 py-2 rounded-lg border text-xs font-medium cursor-pointer hover:bg-white/5"
+                style={{ borderColor: "var(--border-subtle)", color: "var(--text-secondary)" }}
+              >
+                {lang === "es" ? "Reiniciar más tarde" : "Restart later"}
+              </button>
+              <button
+                type="button"
+                disabled={restartingNow}
+                onClick={async () => {
+                  setRestartingNow(true);
+                  try {
+                    const msg = await requestSystemRestart(dryRun);
+                    setRebootPrompt(null);
+                    onNotify(
+                      "info",
+                      lang === "es" ? "Reinicio programado" : "Restart scheduled",
+                      msg
+                    );
+                  } catch (err) {
+                    onNotify("error", tr(dict, "toasts.apply_err"), String(err));
+                  } finally {
+                    setRestartingNow(false);
+                  }
+                }}
+                className="px-4 py-2 rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                style={{ backgroundColor: accentColor, color: getContrastInk(accentColor) }}
+              >
+                {restartingNow ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <RotateCcw className="w-3.5 h-3.5" />
+                )}
+                {lang === "es" ? "Reiniciar Windows ahora" : "Restart Windows now"}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

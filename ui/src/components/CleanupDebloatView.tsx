@@ -5,15 +5,18 @@ import {
   CalendarClock,
   Check,
   ChevronDown,
+  Copy,
   Download,
   ExternalLink,
   Flame,
+  FolderOpen,
   FolderSearch,
   HardDrive,
   Info,
   Loader2,
   PackageMinus,
   Radar,
+  RotateCcw,
   ShieldAlert,
   ShieldCheck,
   Sparkles,
@@ -27,8 +30,10 @@ import type {
   CleanupScanResult,
   CleanupTargetScan,
   ExecutionStepLog,
+  HeavyFoldersReport,
   OrphansServicingResult,
   ProfileDefinition,
+  RestorableCoreApp,
   SystemProfile,
   ToastTone,
 } from "../types/winutility";
@@ -41,8 +46,13 @@ import {
   cleanupScanAppx,
   cleanupScanOrphans,
   cleanupServicing,
+  listRestorableCoreApps,
+  pickPath,
+  restoreCoreApp,
+  scanHeavyFolders,
 } from "../lib/tauriBridge";
 import { tr, type LocaleDict } from "../lib/i18n";
+import { getContrastInk } from "../lib/themeColor";
 
 interface CleanupDebloatViewProps {
   system: SystemProfile;
@@ -57,7 +67,7 @@ interface CleanupDebloatViewProps {
   onReportLogs: (logs: ExecutionStepLog[]) => void;
 }
 
-type SubTab = "scanner" | "debloat" | "orphans";
+type SubTab = "scanner" | "debloat" | "orphans" | "heavy_folders";
 
 function formatBytes(bytes: number): string {
   if (bytes >= 1024 * 1024 * 1024) {
@@ -100,6 +110,11 @@ export function CleanupDebloatView({
   const [removingAppx, setRemovingAppx] = useState(false);
   const [busyServicing, setBusyServicing] = useState<string | null>(null);
   const [lastReport, setLastReport] = useState<CleanupExecutionReport | null>(null);
+  const [coreApps, setCoreApps] = useState<RestorableCoreApp[]>([]);
+  const [restoringAppId, setRestoringAppId] = useState<string | null>(null);
+  const [heavyRoot, setHeavyRoot] = useState("C:\\Users");
+  const [heavyReport, setHeavyReport] = useState<HeavyFoldersReport | null>(null);
+  const [scanningHeavy, setScanningHeavy] = useState(false);
   const dictRef = useRef(dict);
   dictRef.current = dict;
 
@@ -141,7 +156,11 @@ export function CleanupDebloatView({
       .catch((err) => onNotify("error", tr(dictRef.current, "toasts.apply_err"), String(err)))
       .finally(() => setScanningOrphans(false));
 
-    await Promise.all([pTargets, pAppx, pOrphans]);
+    const pCore = listRestorableCoreApps()
+      .then(setCoreApps)
+      .catch(() => {});
+
+    await Promise.all([pTargets, pAppx, pOrphans, pCore]);
   }, [onNotify]);
 
   useEffect(() => {
@@ -373,11 +392,16 @@ export function CleanupDebloatView({
             <div
               className="w-4 h-4 mt-0.5 rounded border flex items-center justify-center shrink-0"
               style={{
-                backgroundColor: checked && !disabled ? accentColor : "var(--bg-base)",
+                backgroundColor: checked && !disabled ? accentColor : "var(--bg-inset)",
                 borderColor: checked && !disabled ? accentColor : "var(--border-subtle)",
               }}
             >
-              {checked && !disabled && <Check className="w-3 h-3 text-black stroke-[3]" />}
+              {checked && !disabled && (
+                <Check
+                  className="w-3 h-3 stroke-[3]"
+                  style={{ color: getContrastInk(accentColor) }}
+                />
+              )}
             </div>
             <div className="min-w-0">
               <div className="text-xs font-semibold leading-snug">{text.name}</div>
@@ -390,8 +414,9 @@ export function CleanupDebloatView({
           <button
             type="button"
             onClick={() => setDrawerTarget(t)}
+            aria-label={tr(dict, "cleanup_ui.drawer_title")}
             className="p-1.5 rounded-lg border cursor-pointer hover:bg-white/5 shrink-0"
-            style={{ borderColor: "var(--border-subtle)", color: accentColor }}
+            style={{ borderColor: "var(--border-subtle)", color: "var(--accent-ink)" }}
           >
             <Info className="w-3.5 h-3.5" />
           </button>
@@ -433,7 +458,7 @@ export function CleanupDebloatView({
               value={selectedPreset}
               onChange={(e) => void handleApplyPreset(e.target.value)}
               className="px-3 py-1.5 rounded-xl border text-xs outline-none"
-              style={{ backgroundColor: "var(--bg-base)", borderColor: "var(--border-subtle)" }}
+              style={{ backgroundColor: "var(--bg-inset)", borderColor: "var(--border-subtle)" }}
             >
               <option value="">{tr(dict, "cleanup_ui.preset_label")} {tr(dict, "cleanup_ui.preset_none")}</option>
               {profiles.map((p) => (
@@ -456,8 +481,8 @@ export function CleanupDebloatView({
             <button
               onClick={() => void runFullScan()}
               disabled={scanning}
-              className="px-4 py-1.5 rounded-xl text-xs font-semibold text-black flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
-              style={{ backgroundColor: accentColor }}
+              className="px-4 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+              style={{ backgroundColor: accentColor, color: getContrastInk(accentColor) }}
             >
               {scanning ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Radar className="w-3.5 h-3.5" />}
               {scanning ? tr(dict, "cleanup_ui.analyzing_btn") : tr(dict, "cleanup_ui.analyze_btn")}
@@ -476,7 +501,7 @@ export function CleanupDebloatView({
               initial={{ scale: 0.94, opacity: 0.6 }}
               animate={{ scale: 1, opacity: 1 }}
               className="text-xl font-bold font-mono-tech"
-              style={{ color: accentColor }}
+              style={{ color: "var(--accent-ink)" }}
             >
               {formatBytes(totals.sum)}
             </motion.span>
@@ -501,19 +526,23 @@ export function CleanupDebloatView({
         </div>
       </div>
 
-      {/* 3 Sub-Tabs */}
-      <div className="flex flex-wrap gap-2">
+      {/* 4 Sub-Tabs */}
+      <div role="tablist" aria-label={tr(dict, "cleanup_ui.title")} className="flex flex-wrap gap-2">
         {(
           [
-            ["scanner", "cleanup_ui.tab_scanner", Trash2],
-            ["debloat", "cleanup_ui.tab_debloat", PackageMinus],
-            ["orphans", "cleanup_ui.tab_orphans", FolderSearch],
+            ["scanner", tr(dict, "cleanup_ui.tab_scanner"), Trash2],
+            ["debloat", tr(dict, "cleanup_ui.tab_debloat"), PackageMinus],
+            ["orphans", tr(dict, "cleanup_ui.tab_orphans"), FolderSearch],
+            ["heavy_folders", lang === "es" ? "Carpetas Pesadas" : "Heavy Folders", HardDrive],
           ] as const
-        ).map(([id, key, Icon]) => {
+        ).map(([id, label, Icon]) => {
           const active = subTab === id;
           return (
             <button
               key={id}
+              type="button"
+              role="tab"
+              aria-selected={active}
               onClick={() => setSubTab(id)}
               className="px-4 py-2 rounded-xl border text-xs font-medium flex items-center gap-2 cursor-pointer"
               style={{
@@ -523,7 +552,7 @@ export function CleanupDebloatView({
               }}
             >
               <Icon className="w-3.5 h-3.5" style={{ color: active ? accentColor : undefined }} />
-              {tr(dict, key)}
+              {label}
             </button>
           );
         })}
@@ -546,7 +575,7 @@ export function CleanupDebloatView({
               )}
             </div>
             {activeTask && activeTask.total > 0 && (
-              <span className="font-mono-tech text-[11px] shrink-0" style={{ color: accentColor }}>
+              <span className="font-mono-tech text-[11px] shrink-0" style={{ color: "var(--accent-ink)" }}>
                 {activeTask.current}/{activeTask.total} ({Math.min(100, Math.round((activeTask.current / activeTask.total) * 100))}%)
               </span>
             )}
@@ -583,8 +612,8 @@ export function CleanupDebloatView({
             <button
               disabled={executingClean || selectedTargets.length === 0}
               onClick={() => setConfirmCleanModal(true)}
-              className="px-4 py-2 rounded-xl text-xs font-semibold text-black flex items-center gap-2 cursor-pointer disabled:opacity-50"
-              style={{ backgroundColor: accentColor }}
+              className="px-4 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 cursor-pointer disabled:opacity-50"
+              style={{ backgroundColor: accentColor, color: getContrastInk(accentColor) }}
             >
               {executingClean ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />}
               {executingClean
@@ -662,8 +691,8 @@ export function CleanupDebloatView({
             <button
               disabled={cleanupTaskRunning || selectedAppx.length === 0}
               onClick={() => void handleRemoveAppx()}
-              className="px-4 py-2 rounded-xl text-xs font-semibold text-black flex items-center gap-2 cursor-pointer disabled:opacity-50"
-              style={{ backgroundColor: accentColor }}
+              className="px-4 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 cursor-pointer disabled:opacity-50"
+              style={{ backgroundColor: accentColor, color: getContrastInk(accentColor) }}
             >
               {cleanupTaskRunning ? <Loader2 className="w-4 h-4 animate-spin" /> : <PackageMinus className="w-4 h-4" />}
               {cleanupTaskRunning
@@ -743,11 +772,16 @@ export function CleanupDebloatView({
                         <div
                           className="w-4 h-4 mt-0.5 rounded border flex items-center justify-center shrink-0"
                           style={{
-                            backgroundColor: checked && !locked ? accentColor : "var(--bg-base)",
+                            backgroundColor: checked && !locked ? accentColor : "var(--bg-inset)",
                             borderColor: checked && !locked ? accentColor : "var(--border-subtle)",
                           }}
                         >
-                          {checked && !locked && <Check className="w-3 h-3 text-black stroke-[3]" />}
+                          {checked && !locked && (
+                            <Check
+                              className="w-3 h-3 stroke-[3]"
+                              style={{ color: getContrastInk(accentColor) }}
+                            />
+                          )}
                         </div>
                         <div className="min-w-0 flex-1 space-y-1">
                           <div className="flex items-center justify-between gap-2">
@@ -788,6 +822,223 @@ export function CleanupDebloatView({
               </section>
             );
           })}
+
+          {coreApps.length > 0 && (
+            <section className="p-4 rounded-xl border space-y-3" style={{ backgroundColor: "var(--bg-panel)", borderColor: "var(--border-subtle)" }}>
+              <div>
+                <h3 className="text-xs font-semibold flex items-center gap-2">
+                  <RotateCcw className="w-4 h-4" style={{ color: accentColor }} />
+                  {lang === "es"
+                    ? "Restaurar Apps Esenciales de Microsoft Store (1 Clic)"
+                    : "Restore Core Microsoft Store Apps (1-Click)"}
+                </h3>
+                <p className="text-[11px] mt-0.5" style={{ color: "var(--text-secondary)" }}>
+                  {lang === "es"
+                    ? "Re-registra manifiestos locales o reinstala Store, Fotos, Calculadora, Recortes o Game Bar si faltan."
+                    : "Re-registers local AppX manifests or reinstalls Store, Photos, Calculator, Snipping Tool or Game Bar if missing."}
+                </p>
+              </div>
+              <div className="grid gap-2 grid-cols-[repeat(auto-fit,minmax(240px,1fr))]">
+                {coreApps.map((app) => (
+                  <div
+                    key={app.id}
+                    className="p-3 rounded-xl border flex items-center justify-between gap-2.5"
+                    style={{ backgroundColor: "var(--bg-inset)", borderColor: "var(--border-subtle)" }}
+                  >
+                    <div className="min-w-0">
+                      <div className="text-xs font-semibold truncate">
+                        {lang === "es" ? app.name_es : app.name_en}
+                      </div>
+                      <div className="text-[10px] font-mono-tech mt-0.5">
+                        <span className={app.installed ? "text-emerald-400" : "text-amber-400"}>
+                          {app.installed
+                            ? lang === "es"
+                              ? "Instalada"
+                              : "Installed"
+                            : lang === "es"
+                            ? "Faltante"
+                            : "Missing"}
+                        </span>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={restoringAppId !== null}
+                      onClick={async () => {
+                        setRestoringAppId(app.id);
+                        onStartTask(`Restore ${app.id}`, 1);
+                        try {
+                          const step = await restoreCoreApp(app.id, dryRun);
+                          onReportLogs([
+                            {
+                              tweak_id: step.target_id,
+                              action_summary: step.detail,
+                              success: step.success,
+                              dry_run: step.dry_run,
+                            },
+                          ]);
+                          if (!dryRun) {
+                            setCoreApps(await listRestorableCoreApps());
+                          }
+                        } catch (err) {
+                          onReportLogs([
+                            { tweak_id: app.id, action_summary: String(err), success: false, dry_run: dryRun },
+                          ]);
+                        } finally {
+                          setRestoringAppId(null);
+                        }
+                      }}
+                      className="px-2.5 py-1 rounded-lg border text-[11px] font-medium cursor-pointer hover:bg-white/5 disabled:opacity-50 shrink-0"
+                      style={{ borderColor: accentColor, color: "var(--accent-ink)" }}
+                    >
+                      {restoringAppId === app.id
+                        ? "..."
+                        : lang === "es"
+                        ? "Restaurar"
+                        : "Restore"}
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+        </div>
+      )}
+
+      {/* Sub-view 4: Top Heavy Folders Analyzer (Read-Only) */}
+      {subTab === "heavy_folders" && (
+        <div className="space-y-4">
+          <div className="p-4 rounded-xl border space-y-3" style={{ backgroundColor: "var(--bg-panel)", borderColor: "var(--border-subtle)" }}>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 className="text-sm font-semibold flex items-center gap-2">
+                  <HardDrive className="w-4 h-4" style={{ color: accentColor }} />
+                  {lang === "es"
+                    ? "Analizador de Carpetas Más Pesadas (Solo Lectura)"
+                    : "Top Heavy Folders Disk Analyzer (Read-Only)"}
+                </h3>
+                <p className="text-xs mt-0.5" style={{ color: "var(--text-secondary)" }}>
+                  {lang === "es"
+                    ? "Detecta en segundos qué subcarpetas ocupan más espacio en tu unidad sin modificar ni borrar archivos."
+                    : "Quickly identifies the largest folders under a root path without modifying or deleting files."}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {["C:\\Users", "C:\\Program Files", "C:\\Program Files (x86)", "C:\\"].map((preset) => (
+                <button
+                  key={preset}
+                  type="button"
+                  onClick={() => setHeavyRoot(preset)}
+                  className="px-2.5 py-1 rounded-lg border text-[11px] font-mono-tech cursor-pointer"
+                  style={{
+                    backgroundColor: heavyRoot === preset ? `${accentColor}20` : "var(--bg-inset)",
+                    borderColor: heavyRoot === preset ? accentColor : "var(--border-subtle)",
+                    color: heavyRoot === preset ? "var(--accent-ink)" : "var(--text-secondary)",
+                  }}
+                >
+                  {preset}
+                </button>
+              ))}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                value={heavyRoot}
+                onChange={(e) => setHeavyRoot(e.target.value)}
+                className="flex-1 min-w-[220px] px-3 py-1.5 rounded-lg border text-xs font-mono-tech outline-none"
+                style={{ backgroundColor: "var(--bg-inset)", borderColor: "var(--border-subtle)" }}
+              />
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    const p = await pickPath("folder");
+                    if (p) setHeavyRoot(p);
+                  } catch {
+                    // ignore
+                  }
+                }}
+                className="px-3 py-1.5 rounded-lg border text-xs flex items-center gap-1.5 cursor-pointer hover:bg-white/5"
+                style={{ borderColor: "var(--border-subtle)" }}
+              >
+                <FolderOpen className="w-3.5 h-3.5" style={{ color: accentColor }} />
+                {lang === "es" ? "Elegir..." : "Browse..."}
+              </button>
+              <button
+                type="button"
+                disabled={scanningHeavy}
+                onClick={async () => {
+                  setScanningHeavy(true);
+                  try {
+                    setHeavyReport(await scanHeavyFolders(heavyRoot, 15));
+                  } catch (err) {
+                    onNotify("error", tr(dict, "toasts.apply_err"), String(err));
+                  } finally {
+                    setScanningHeavy(false);
+                  }
+                }}
+                className="px-4 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                style={{ backgroundColor: accentColor, color: getContrastInk(accentColor) }}
+              >
+                {scanningHeavy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Radar className="w-3.5 h-3.5" />}
+                {lang === "es" ? "Analizar carpetas" : "Scan folders"}
+              </button>
+            </div>
+          </div>
+
+          {heavyReport && (
+            <div className="p-4 rounded-xl border space-y-3" style={{ backgroundColor: "var(--bg-panel)", borderColor: "var(--border-subtle)" }}>
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono-tech">
+                <span>
+                  {formatBytes(heavyReport.total_scanned_bytes)} · {heavyReport.total_files.toLocaleString()} files · {heavyReport.elapsed_ms} ms
+                </span>
+                {heavyReport.truncated && (
+                  <span className="text-amber-400">
+                    {lang === "es" ? "Límite de seguridad alcanzado" : "Safety traversal cap reached"}
+                  </span>
+                )}
+              </div>
+
+              <div className="space-y-2">
+                {heavyReport.folders.map((f) => (
+                  <div
+                    key={f.path}
+                    className="p-3 rounded-lg border space-y-1.5"
+                    style={{ backgroundColor: "var(--bg-inset)", borderColor: "var(--border-subtle)" }}
+                  >
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className="font-mono-tech truncate" title={f.path}>{f.name}</span>
+                      <div className="flex items-center gap-2 shrink-0 font-mono-tech">
+                        <span>{formatBytes(f.bytes)} ({f.percent_of_scanned.toFixed(1)}%)</span>
+                        <button
+                          type="button"
+                          aria-label={`Copy ${f.path}`}
+                          onClick={() => {
+                            void navigator.clipboard.writeText(f.path);
+                            onNotify("info", lang === "es" ? "Ruta copiada" : "Path copied", f.path);
+                          }}
+                          className="p-1 rounded hover:bg-white/10 cursor-pointer"
+                        >
+                          <Copy className="w-3 h-3" />
+                        </button>
+                      </div>
+                    </div>
+                    <div className="h-1.5 rounded-full bg-white/5 overflow-hidden">
+                      <div
+                        className="h-full rounded-full"
+                        style={{
+                          width: `${Math.min(100, Math.max(2, f.percent_of_scanned))}%`,
+                          backgroundColor: accentColor,
+                        }}
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       )}
 
@@ -806,7 +1057,7 @@ export function CleanupDebloatView({
                   disabled={busyServicing !== null}
                   onClick={() => void handleServicing("winsxs_safe", false)}
                   className="px-3.5 py-1.5 rounded-lg border text-xs font-medium flex items-center gap-1.5 cursor-pointer hover:bg-white/5 disabled:opacity-60"
-                  style={{ borderColor: accentColor, color: accentColor }}
+                  style={{ borderColor: accentColor, color: "var(--accent-ink)" }}
                 >
                   {busyServicing === "winsxs_safe" && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                   {tr(dict, "cleanup_ui.winsxs_safe_btn")}
@@ -846,7 +1097,7 @@ export function CleanupDebloatView({
                 className="px-3.5 py-1.5 rounded-lg border text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
                 style={{
                   borderColor: orphansRes?.monthly_task_enabled ? "#F43F5E" : "#10B981",
-                  color: orphansRes?.monthly_task_enabled ? "#FB7185" : "#34D399",
+                  color: orphansRes?.monthly_task_enabled ? "var(--tone-rose)" : "var(--tone-emerald)",
                 }}
               >
                 {orphansRes?.monthly_task_enabled
@@ -898,7 +1149,7 @@ export function CleanupDebloatView({
             </div>
             <div className="space-y-1.5 max-h-64 overflow-y-auto">
               {(orphansRes?.orphan_candidates ?? []).length === 0 ? (
-                <div className="text-xs px-3 py-3 rounded-lg border" style={{ backgroundColor: "var(--bg-base)", borderColor: "var(--border-subtle)", color: "var(--text-secondary)" }}>
+                <div className="text-xs px-3 py-3 rounded-lg border" style={{ backgroundColor: "var(--bg-inset)", borderColor: "var(--border-subtle)", color: "var(--text-secondary)" }}>
                   {scanningOrphans
                     ? tr(dict, "cleanup_ui.analyzing_btn")
                     : tr(dict, "cleanup_ui.orphans_empty", "No stale orphan folders (>30 days) detected.")}
@@ -907,7 +1158,7 @@ export function CleanupDebloatView({
                 <div
                   key={o.path}
                   className="px-3 py-2 rounded-lg border flex flex-wrap items-center justify-between gap-2 text-xs"
-                  style={{ backgroundColor: "var(--bg-base)", borderColor: "var(--border-subtle)" }}
+                  style={{ backgroundColor: "var(--bg-inset)", borderColor: "var(--border-subtle)" }}
                 >
                   <div className="min-w-0">
                     <div className="font-semibold truncate">{o.name} <span className="font-mono-tech opacity-70">({o.root_label})</span></div>
@@ -942,7 +1193,7 @@ export function CleanupDebloatView({
             <div className="text-sm font-semibold">{tr(dict, "cleanup_ui.oem_drivers_title")}</div>
             <div className="space-y-1.5 max-h-56 overflow-y-auto">
               {(orphansRes?.oem_drivers ?? []).length === 0 ? (
-                <div className="text-xs px-3 py-3 rounded-lg border" style={{ backgroundColor: "var(--bg-base)", borderColor: "var(--border-subtle)", color: "var(--text-secondary)" }}>
+                <div className="text-xs px-3 py-3 rounded-lg border" style={{ backgroundColor: "var(--bg-inset)", borderColor: "var(--border-subtle)", color: "var(--text-secondary)" }}>
                   {scanningOrphans
                     ? tr(dict, "cleanup_ui.analyzing_btn")
                     : tr(dict, "cleanup_ui.oem_empty", "No duplicate superseded OEM drivers detected.")}
@@ -951,7 +1202,7 @@ export function CleanupDebloatView({
                 <div
                   key={d.published_name}
                   className="px-3 py-2 rounded-lg border flex items-center justify-between gap-2 text-xs"
-                  style={{ backgroundColor: "var(--bg-base)", borderColor: "var(--border-subtle)" }}
+                  style={{ backgroundColor: "var(--bg-inset)", borderColor: "var(--border-subtle)" }}
                 >
                   <div className="min-w-0 font-mono-tech">
                     <span className="font-semibold text-cyan-300">{d.published_name}</span> · {d.provider_name} · {d.original_name} ({d.class_name})
@@ -984,7 +1235,7 @@ export function CleanupDebloatView({
             className="max-w-md w-full p-6 rounded-2xl border space-y-4"
             style={{ backgroundColor: "var(--bg-panel)", borderColor: accentColor }}
           >
-            <div className="flex items-center gap-2 font-semibold" style={{ color: accentColor }}>
+            <div className="flex items-center gap-2 font-semibold" style={{ color: "var(--accent-ink)" }}>
               <AlertTriangle className="w-5 h-5" />
               <span id="cleanup-confirm-title">{tr(dict, "cleanup_ui.confirm_title")} ({selectedTargets.length})</span>
             </div>
@@ -1001,8 +1252,8 @@ export function CleanupDebloatView({
               </button>
               <button
                 onClick={() => void handleExecuteCleanup()}
-                className="px-4 py-2 rounded-lg text-xs font-semibold text-black cursor-pointer"
-                style={{ backgroundColor: accentColor }}
+                className="px-4 py-2 rounded-lg text-xs font-semibold cursor-pointer"
+                style={{ backgroundColor: accentColor, color: getContrastInk(accentColor) }}
               >
                 {tr(dict, "cleanup_ui.confirm_run")}
               </button>
@@ -1034,7 +1285,7 @@ export function CleanupDebloatView({
             >
               <div className="flex items-start justify-between gap-2">
                 <div>
-                  <div className="text-[11px] font-mono-tech uppercase" style={{ color: accentColor }}>
+                  <div className="text-[11px] font-mono-tech uppercase" style={{ color: "var(--accent-ink)" }}>
                     {tr(dict, "cleanup_ui.drawer_title")}
                   </div>
                   <h3 className="text-base font-semibold mt-0.5">
@@ -1042,7 +1293,9 @@ export function CleanupDebloatView({
                   </h3>
                 </div>
                 <button
+                  type="button"
                   onClick={() => setDrawerTarget(null)}
+                  aria-label={tr(dict, "modals.global_revert.close_btn", "Close")}
                   className="p-1.5 rounded-lg border cursor-pointer hover:bg-white/5"
                   style={{ borderColor: "var(--border-subtle)" }}
                 >
@@ -1072,7 +1325,7 @@ export function CleanupDebloatView({
                 </div>
                 <div className="space-y-1 font-mono-tech text-[11px] select-text" style={{ color: "var(--text-secondary)" }}>
                   {drawerTarget.resolved_paths.map((p) => (
-                    <div key={p} className="p-2 rounded border break-all" style={{ backgroundColor: "var(--bg-base)", borderColor: "var(--border-subtle)" }}>
+                    <div key={p} className="p-2 rounded border break-all" style={{ backgroundColor: "var(--bg-inset)", borderColor: "var(--border-subtle)" }}>
                       {p}
                     </div>
                   ))}

@@ -1633,6 +1633,393 @@
         { "type": "registry", "hive": "HKCU", "path": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "value_name": "DisallowShaking", "value_type": "dword", "apply_value": 1 }
       ],
       "i18n_key": "tweaks.aero_shake_disable"
+    },
+    {
+      "id": "network_llmnr_multicast_off",
+      "category": "network_latency",
+      "os_support": ["win10", "win11"],
+      "hardware_filter": {},
+      "risk_level": "none",
+      "requires_reboot": false,
+      "tags": ["safe", "network", "privacy"],
+      "impact": { "performance": 1, "latency": 2, "battery": 0, "privacy": 3 },
+      "actions": [
+        { "type": "registry", "hive": "HKLM", "path": "SOFTWARE\\Policies\\Microsoft\\Windows NT\\DNSClient", "value_name": "EnableMulticast", "value_type": "dword", "apply_value": 0 }
+      ],
+      "i18n_key": "tweaks.network_llmnr_multicast_off"
+    },
+    {
+      "id": "network_dns_negative_cache_off",
+      "category": "network_latency",
+      "os_support": ["win10", "win11"],
+      "hardware_filter": {},
+      "risk_level": "none",
+      "requires_reboot": false,
+      "tags": ["safe", "network", "latency"],
+      "impact": { "performance": 1, "latency": 2, "battery": 0, "privacy": 0 },
+      "actions": [
+        { "type": "registry", "hive": "HKLM", "path": "SYSTEM\\CurrentControlSet\\Services\\Dnscache\\Parameters", "value_name": "MaxNegativeCacheTtl", "value_type": "dword", "apply_value": 0 },
+        { "type": "registry", "hive": "HKLM", "path": "SYSTEM\\CurrentControlSet\\Services\\Dnscache\\Parameters", "value_name": "NegativeSOACacheTime", "value_type": "dword", "apply_value": 0 }
+      ],
+      "i18n_key": "tweaks.network_dns_negative_cache_off"
+    },
+    {
+      "id": "network_smb_bandwidth_unthrottle",
+      "category": "network_latency",
+      "os_support": ["win10", "win11"],
+      "hardware_filter": {},
+      "risk_level": "very_low",
+      "requires_reboot": true,
+      "tags": ["network", "performance"],
+      "impact": { "performance": 2, "latency": 2, "battery": 0, "privacy": 0 },
+      "actions": [
+        { "type": "registry", "hive": "HKLM", "path": "SYSTEM\\CurrentControlSet\\Services\\LanmanWorkstation\\Parameters", "value_name": "DisableBandwidthThrottling", "value_type": "dword", "apply_value": 1 }
+      ],
+      "i18n_key": "tweaks.network_smb_bandwidth_unthrottle"
+    },
+    {
+      "id": "network_wpad_auto_proxy_off",
+      "category": "network_latency",
+      "os_support": ["win10", "win11"],
+      "hardware_filter": {},
+      "risk_level": "very_low",
+      "requires_reboot": false,
+      "tags": ["network", "latency", "privacy"],
+      "impact": { "performance": 1, "latency": 2, "battery": 0, "privacy": 1 },
+      "actions": [
+        { "type": "registry", "hive": "HKCU", "path": "Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings", "value_name": "AutoDetect", "value_type": "dword", "apply_value": 0 }
+      ],
+      "i18n_key": "tweaks.network_wpad_auto_proxy_off"
+    },
+    {
+      "id": "gaming_audio_ducking_off",
+      "category": "gaming",
+      "os_support": ["win10", "win11"],
+      "hardware_filter": {},
+      "risk_level": "none",
+      "requires_reboot": false,
+      "tags": ["safe", "gaming", "audio"],
+      "impact": { "performance": 0, "latency": 1, "battery": 0, "privacy": 0 },
+      "actions": [
+        { "type": "registry", "hive": "HKCU", "path": "Software\\Microsoft\\Multimedia\\Audio", "value_name": "UserDuckingPreference", "value_type": "dword", "apply_value": 3 }
+      ],
+      "i18n_key": "tweaks.gaming_audio_ducking_off"
+    },
+    {
+      "id": "gaming_gamebar_tips_off_safe",
+      "category": "gaming",
+      "os_support": ["win10", "win11"],
+      "hardware_filter": {},
+      "risk_level": "none",
+      "requires_reboot": false,
+      "tags": ["safe", "gaming", "clean"],
+      "impact": { "performance": 1, "latency": 1, "battery": 0, "privacy": 0 },
+      "actions": [
+        { "type": "registry", "hive": "HKCU", "path": "Software\\Microsoft\\GameBar", "value_name": "ShowStartupPanel", "value_type": "dword", "apply_value": 0 },
+        { "type": "registry", "hive": "HKCU", "path": "Software\\Microsoft\\GameBar", "value_name": "UseNexusForGameBarEnabled", "value_type": "dword", "apply_value": 0 }
+      ],
+      "i18n_key": "tweaks.gaming_gamebar_tips_off_safe"
+    },
+    {
+      "id": "ntfs_disable_8dot3_names",
+      "category": "advanced",
+      "os_support": ["win10", "win11"],
+      "hardware_filter": {},
+      "risk_level": "very_low",
+      "requires_reboot": true,
+      "tags": ["ssd", "storage", "performance"],
+      "impact": { "performance": 2, "latency": 1, "battery": 0, "privacy": 0 },
+      "actions": [
+        { "type": "registry", "hive": "HKLM", "path": "SYSTEM\\CurrentControlSet\\Control\\FileSystem", "value_name": "NtfsDisable8dot3NameCreation", "value_type": "dword", "apply_value": 1 }
+      ],
+      "i18n_key": "tweaks.ntfs_disable_8dot3_names"
+    },
+    {
+      "id": "windows_scoobe_nag_off",
+      "category": "essentials",
+      "os_support": ["win10", "win11"],
+      "hardware_filter": {},
+      "risk_level": "none",
+      "requires_reboot": false,
+      "tags": ["safe", "privacy", "clean"],
+      "impact": { "performance": 0, "latency": 0, "battery": 0, "privacy": 3 },
+      "actions": [
+        { "type": "registry", "hive": "HKCU", "path": "Software\\Microsoft\\Windows\\CurrentVersion\\UserProfileEngagement", "value_name": "ScoobeSystemSettingEnabled", "value_type": "dword", "apply_value": 0 },
+        { "type": "registry", "hive": "HKCU", "path": "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager", "value_name": "SubscribedContent-310093Enabled", "value_type": "dword", "apply_value": 0 }
+      ],
+      "i18n_key": "tweaks.windows_scoobe_nag_off"
+    },
+    {
+      "id": "privacy_app_diagnostics_off",
+      "category": "privacy_ai",
+      "os_support": ["win10", "win11"],
+      "hardware_filter": {},
+      "risk_level": "none",
+      "requires_reboot": false,
+      "tags": ["safe", "privacy"],
+      "impact": { "performance": 1, "latency": 0, "battery": 1, "privacy": 4 },
+      "actions": [
+        { "type": "registry", "hive": "HKCU", "path": "Software\\Microsoft\\Windows\\CurrentVersion\\CapabilityAccessManager\\ConsentStore\\appDiagnostics", "value_name": "Value", "value_type": "sz", "apply_value": "Deny" },
+        { "type": "registry", "hive": "HKLM", "path": "SOFTWARE\\Policies\\Microsoft\\Windows\\AppPrivacy", "value_name": "LetAppsGetDiagnosticInfo", "value_type": "dword", "apply_value": 2 }
+      ],
+      "i18n_key": "tweaks.privacy_app_diagnostics_off"
+    },
+    {
+      "id": "ui_lockscreen_acrylic_off",
+      "category": "ui_ux",
+      "os_support": ["win10", "win11"],
+      "hardware_filter": {},
+      "risk_level": "none",
+      "requires_reboot": false,
+      "tags": ["safe", "ux", "performance"],
+      "impact": { "performance": 1, "latency": 1, "battery": 1, "privacy": 0 },
+      "actions": [
+        { "type": "registry", "hive": "HKLM", "path": "SOFTWARE\\Policies\\Microsoft\\Windows\\System", "value_name": "DisableAcrylicBackgroundOnLogon", "value_type": "dword", "apply_value": 1 }
+      ],
+      "i18n_key": "tweaks.ui_lockscreen_acrylic_off"
+    },
+    {
+      "id": "gaming_windowed_optimizations_on",
+      "category": "gaming",
+      "os_support": ["win11"],
+      "min_build": 22621,
+      "hardware_filter": {},
+      "risk_level": "very_low",
+      "requires_reboot": false,
+      "tags": ["gaming", "latency", "dxgi"],
+      "impact": { "performance": 2, "latency": 4, "battery": 0, "privacy": 0 },
+      "actions": [
+        { "type": "registry", "hive": "HKCU", "path": "Software\\Microsoft\\DirectX\\UserGpuPreferences", "value_name": "DirectXUserGlobalSettings", "value_type": "sz", "apply_value": "SwapEffectUpgradeEnable=1;" }
+      ],
+      "i18n_key": "tweaks.gaming_windowed_optimizations_on"
+    },
+    {
+      "id": "gaming_usb_selective_suspend_off",
+      "category": "gaming",
+      "os_support": ["win10", "win11"],
+      "hardware_filter": { "exclude_form_factors": ["laptop"] },
+      "guard": "laptop_shield",
+      "risk_level": "low",
+      "requires_reboot": true,
+      "tags": ["gaming", "latency", "usb"],
+      "impact": { "performance": 1, "latency": 3, "battery": -2, "privacy": 0 },
+      "actions": [
+        { "type": "registry", "hive": "HKLM", "path": "SYSTEM\\CurrentControlSet\\Services\\USB", "value_name": "DisableSelectiveSuspend", "value_type": "dword", "apply_value": 1 },
+        { "type": "registry", "hive": "HKLM", "path": "SOFTWARE\\Policies\\Microsoft\\Power\\PowerSettings\\2a737441-1930-4402-8d77-b2bebba308a3", "value_name": "ACSettingIndex", "value_type": "dword", "apply_value": 0 }
+      ],
+      "i18n_key": "tweaks.gaming_usb_selective_suspend_off"
+    },
+    {
+      "id": "gaming_audio_mmcss_pro_priority",
+      "category": "gaming",
+      "os_support": ["win10", "win11"],
+      "hardware_filter": {},
+      "risk_level": "very_low",
+      "requires_reboot": false,
+      "tags": ["gaming", "audio", "latency"],
+      "impact": { "performance": 1, "latency": 3, "battery": 0, "privacy": 0 },
+      "actions": [
+        { "type": "registry", "hive": "HKLM", "path": "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Multimedia\\SystemProfile\\Tasks\\Pro Audio", "value_name": "Priority", "value_type": "dword", "apply_value": 6 },
+        { "type": "registry", "hive": "HKLM", "path": "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Multimedia\\SystemProfile\\Tasks\\Pro Audio", "value_name": "Scheduling Category", "value_type": "sz", "apply_value": "High" },
+        { "type": "registry", "hive": "HKLM", "path": "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Multimedia\\SystemProfile\\Tasks\\Pro Audio", "value_name": "SFIO Priority", "value_type": "sz", "apply_value": "High" }
+      ],
+      "i18n_key": "tweaks.gaming_audio_mmcss_pro_priority"
+    },
+    {
+      "id": "gaming_focus_assist_fullscreen_on",
+      "category": "gaming",
+      "os_support": ["win10", "win11"],
+      "hardware_filter": {},
+      "risk_level": "none",
+      "requires_reboot": false,
+      "tags": ["gaming", "safe", "ux"],
+      "impact": { "performance": 1, "latency": 2, "battery": 0, "privacy": 0 },
+      "actions": [
+        { "type": "registry", "hive": "HKCU", "path": "Software\\Microsoft\\Windows\\CurrentVersion\\Notifications\\Settings", "value_name": "NOC_GLOBAL_SETTING_SUPPRESS_TOASTS_WHILE_DUPLICATING", "value_type": "dword", "apply_value": 1 },
+        { "type": "registry", "hive": "HKCU", "path": "Software\\Microsoft\\Windows\\CurrentVersion\\Notifications\\Settings", "value_name": "NOC_GLOBAL_SETTING_ALLOW_TOASTS_ABOVE_LOCK", "value_type": "dword", "apply_value": 0 },
+        { "type": "registry", "hive": "HKCU", "path": "Software\\Microsoft\\Windows\\CurrentVersion\\PushNotifications", "value_name": "NoToastApplicationNotificationOnLockScreen", "value_type": "dword", "apply_value": 1 }
+      ],
+      "i18n_key": "tweaks.gaming_focus_assist_fullscreen_on"
+    },
+    {
+      "id": "privacy_office_telemetry_off",
+      "category": "privacy_ai",
+      "os_support": ["win10", "win11"],
+      "hardware_filter": {},
+      "risk_level": "none",
+      "requires_reboot": false,
+      "tags": ["privacy", "telemetry", "safe"],
+      "impact": { "performance": 1, "latency": 0, "battery": 1, "privacy": 4 },
+      "actions": [
+        { "type": "registry", "hive": "HKCU", "path": "Software\\Policies\\Microsoft\\Office\\16.0\\Common\\ClientTelemetry", "value_name": "DisableTelemetry", "value_type": "dword", "apply_value": 1 },
+        { "type": "registry", "hive": "HKCU", "path": "Software\\Policies\\Microsoft\\Office\\16.0\\Common\\ClientTelemetry", "value_name": "SendTelemetry", "value_type": "dword", "apply_value": 3 },
+        { "type": "registry", "hive": "HKCU", "path": "Software\\Policies\\Microsoft\\Office\\16.0\\Common", "value_name": "qmenable", "value_type": "dword", "apply_value": 0 },
+        { "type": "registry", "hive": "HKCU", "path": "Software\\Policies\\Microsoft\\Office\\16.0\\Common\\Feedback", "value_name": "enabled", "value_type": "dword", "apply_value": 0 }
+      ],
+      "i18n_key": "tweaks.privacy_office_telemetry_off"
+    },
+    {
+      "id": "privacy_chrome_telemetry_off",
+      "category": "privacy_ai",
+      "os_support": ["win10", "win11"],
+      "hardware_filter": {},
+      "risk_level": "none",
+      "requires_reboot": false,
+      "tags": ["privacy", "telemetry", "browser"],
+      "impact": { "performance": 1, "latency": 0, "battery": 1, "privacy": 5 },
+      "actions": [
+        { "type": "registry", "hive": "HKLM", "path": "SOFTWARE\\Policies\\Google\\Chrome", "value_name": "MetricsReportingEnabled", "value_type": "dword", "apply_value": 0 },
+        { "type": "registry", "hive": "HKLM", "path": "SOFTWARE\\Policies\\Google\\Chrome", "value_name": "BackgroundModeEnabled", "value_type": "dword", "apply_value": 0 },
+        { "type": "registry", "hive": "HKLM", "path": "SOFTWARE\\Policies\\Google\\Chrome", "value_name": "PrivacySandboxAdMeasurementEnabled", "value_type": "dword", "apply_value": 0 },
+        { "type": "registry", "hive": "HKLM", "path": "SOFTWARE\\Policies\\Google\\Chrome", "value_name": "PrivacySandboxSiteEnabledAdsEnabled", "value_type": "dword", "apply_value": 0 },
+        { "type": "registry", "hive": "HKLM", "path": "SOFTWARE\\Policies\\Google\\Chrome", "value_name": "PromotionsEnabled", "value_type": "dword", "apply_value": 0 }
+      ],
+      "i18n_key": "tweaks.privacy_chrome_telemetry_off"
+    },
+    {
+      "id": "privacy_firefox_telemetry_off",
+      "category": "privacy_ai",
+      "os_support": ["win10", "win11"],
+      "hardware_filter": {},
+      "risk_level": "none",
+      "requires_reboot": false,
+      "tags": ["privacy", "telemetry", "browser"],
+      "impact": { "performance": 1, "latency": 0, "battery": 1, "privacy": 5 },
+      "actions": [
+        { "type": "registry", "hive": "HKLM", "path": "SOFTWARE\\Policies\\Mozilla\\Firefox", "value_name": "DisableTelemetry", "value_type": "dword", "apply_value": 1 },
+        { "type": "registry", "hive": "HKLM", "path": "SOFTWARE\\Policies\\Mozilla\\Firefox", "value_name": "DisableFirefoxStudies", "value_type": "dword", "apply_value": 1 },
+        { "type": "registry", "hive": "HKLM", "path": "SOFTWARE\\Policies\\Mozilla\\Firefox", "value_name": "DisablePocket", "value_type": "dword", "apply_value": 1 }
+      ],
+      "i18n_key": "tweaks.privacy_firefox_telemetry_off"
+    },
+    {
+      "id": "privacy_settings_home_ads_off",
+      "category": "privacy_ai",
+      "os_support": ["win11"],
+      "min_build": 22621,
+      "hardware_filter": {},
+      "risk_level": "none",
+      "requires_reboot": false,
+      "tags": ["privacy", "clean", "ads"],
+      "impact": { "performance": 1, "latency": 0, "battery": 0, "privacy": 3 },
+      "actions": [
+        { "type": "registry", "hive": "HKLM", "path": "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\Explorer", "value_name": "SettingsPageVisibility", "value_type": "sz", "apply_value": "hide:home" }
+      ],
+      "i18n_key": "tweaks.privacy_settings_home_ads_off"
+    },
+    {
+      "id": "privacy_wifi_sense_hotspot_off",
+      "category": "privacy_ai",
+      "os_support": ["win10", "win11"],
+      "hardware_filter": {},
+      "risk_level": "none",
+      "requires_reboot": false,
+      "tags": ["privacy", "network", "safe"],
+      "impact": { "performance": 0, "latency": 0, "battery": 1, "privacy": 4 },
+      "actions": [
+        { "type": "registry", "hive": "HKLM", "path": "SOFTWARE\\Microsoft\\PolicyManager\\default\\WiFi\\AllowWiFiHotSpotReporting", "value_name": "value", "value_type": "dword", "apply_value": 0 },
+        { "type": "registry", "hive": "HKLM", "path": "SOFTWARE\\Microsoft\\PolicyManager\\default\\WiFi\\AllowAutoConnectToWiFiSenseHotspots", "value_name": "value", "value_type": "dword", "apply_value": 0 },
+        { "type": "registry", "hive": "HKLM", "path": "SOFTWARE\\Microsoft\\WcmSvc\\wifinetworkmanager\\config", "value_name": "AutoConnectAllowedOEM", "value_type": "dword", "apply_value": 0 }
+      ],
+      "i18n_key": "tweaks.privacy_wifi_sense_hotspot_off"
+    },
+    {
+      "id": "defender_pua_protection_on",
+      "category": "essentials",
+      "os_support": ["win10", "win11"],
+      "hardware_filter": {},
+      "risk_level": "none",
+      "requires_reboot": false,
+      "tags": ["security", "safe", "essential"],
+      "impact": { "performance": 0, "latency": 0, "battery": 0, "privacy": 2 },
+      "actions": [
+        { "type": "registry", "hive": "HKLM", "path": "SOFTWARE\\Policies\\Microsoft\\Windows Defender\\MpEngine", "value_name": "MpEnablePus", "value_type": "dword", "apply_value": 1 }
+      ],
+      "i18n_key": "tweaks.defender_pua_protection_on"
+    },
+    {
+      "id": "ui_taskbar_clock_seconds_on",
+      "category": "ui_ux",
+      "os_support": ["win10", "win11"],
+      "hardware_filter": {},
+      "risk_level": "none",
+      "requires_reboot": false,
+      "tags": ["ux", "clean", "power_user"],
+      "impact": { "performance": 0, "latency": 0, "battery": 0, "privacy": 0 },
+      "actions": [
+        { "type": "registry", "hive": "HKCU", "path": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "value_name": "ShowSecondsInSystemClock", "value_type": "dword", "apply_value": 1 }
+      ],
+      "i18n_key": "tweaks.ui_taskbar_clock_seconds_on"
+    },
+    {
+      "id": "ui_taskbar_align_left_win11",
+      "category": "ui_ux",
+      "os_support": ["win11"],
+      "hardware_filter": {},
+      "risk_level": "none",
+      "requires_reboot": false,
+      "tags": ["ux", "clean"],
+      "impact": { "performance": 0, "latency": 0, "battery": 0, "privacy": 0 },
+      "actions": [
+        { "type": "registry", "hive": "HKCU", "path": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "value_name": "TaskbarAl", "value_type": "dword", "apply_value": 0 }
+      ],
+      "i18n_key": "tweaks.ui_taskbar_align_left_win11"
+    },
+    {
+      "id": "ui_explorer_compact_mode_win11",
+      "category": "ui_ux",
+      "os_support": ["win11"],
+      "hardware_filter": {},
+      "risk_level": "none",
+      "requires_reboot": false,
+      "tags": ["ux", "explorer", "safe"],
+      "impact": { "performance": 0, "latency": 0, "battery": 0, "privacy": 0 },
+      "actions": [
+        { "type": "registry", "hive": "HKCU", "path": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "value_name": "UseCompactMode", "value_type": "dword", "apply_value": 1 }
+      ],
+      "i18n_key": "tweaks.ui_explorer_compact_mode_win11"
+    },
+    {
+      "id": "ui_snap_assist_flyout_off",
+      "category": "ui_ux",
+      "os_support": ["win11"],
+      "hardware_filter": {},
+      "risk_level": "none",
+      "requires_reboot": false,
+      "tags": ["ux", "performance", "clean"],
+      "impact": { "performance": 1, "latency": 1, "battery": 0, "privacy": 0 },
+      "actions": [
+        { "type": "registry", "hive": "HKCU", "path": "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "value_name": "EnableSnapAssistFlyout", "value_type": "dword", "apply_value": 0 }
+      ],
+      "i18n_key": "tweaks.ui_snap_assist_flyout_off"
+    },
+    {
+      "id": "windows_search_indexing_off",
+      "category": "advanced",
+      "os_support": ["win10", "win11"],
+      "hardware_filter": {},
+      "risk_level": "medium",
+      "requires_reboot": false,
+      "tags": ["storage", "performance", "services"],
+      "impact": { "performance": 3, "latency": 1, "battery": 2, "privacy": 0 },
+      "actions": [
+        { "type": "service", "service_name": "WSearch", "apply_startup": "disabled" }
+      ],
+      "i18n_key": "tweaks.windows_search_indexing_off"
+    },
+    {
+      "id": "fast_service_shutdown_2000ms",
+      "category": "advanced",
+      "os_support": ["win10", "win11"],
+      "hardware_filter": {},
+      "risk_level": "very_low",
+      "requires_reboot": true,
+      "tags": ["performance", "power_user"],
+      "impact": { "performance": 2, "latency": 1, "battery": 0, "privacy": 0 },
+      "actions": [
+        { "type": "registry", "hive": "HKLM", "path": "SYSTEM\\CurrentControlSet\\Control", "value_name": "WaitToKillServiceTimeout", "value_type": "sz", "apply_value": "2000" }
+      ],
+      "i18n_key": "tweaks.fast_service_shutdown_2000ms"
     }
   ]
 }

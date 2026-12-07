@@ -813,3 +813,232 @@ pub fn profile_preset_for(profile_id: &str) -> Option<(Vec<String>, Vec<String>,
         p.servicing_actions.clone(),
     ))
 }
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RestorableCoreApp {
+    pub id: String,
+    pub package_pattern: String,
+    pub winget_store_id: Option<String>,
+    pub name_es: String,
+    pub name_en: String,
+    pub desc_es: String,
+    pub desc_en: String,
+    pub installed: bool,
+}
+
+struct CoreAppDef {
+    id: &'static str,
+    package_pattern: &'static str,
+    winget_store_id: Option<&'static str>,
+    name_es: &'static str,
+    name_en: &'static str,
+    desc_es: &'static str,
+    desc_en: &'static str,
+}
+
+const CORE_RESTORABLE_APPS: &[CoreAppDef] = &[
+    CoreAppDef {
+        id: "microsoft_store",
+        package_pattern: "Microsoft.WindowsStore",
+        winget_store_id: None,
+        name_es: "Microsoft Store",
+        name_en: "Microsoft Store",
+        desc_es: "Tienda oficial de apps y dependencias (wsreset -i / registro AppX).",
+        desc_en: "Official Microsoft Store & framework downloader (wsreset -i / AppX register).",
+    },
+    CoreAppDef {
+        id: "photos",
+        package_pattern: "Microsoft.Windows.Photos",
+        winget_store_id: Some("9WZDNCRFJBH4"),
+        name_es: "Fotos de Windows (Photos)",
+        name_en: "Windows Photos",
+        desc_es: "Visor y editor nativo de imágenes de Windows.",
+        desc_en: "Native Windows image viewer and editor.",
+    },
+    CoreAppDef {
+        id: "calculator",
+        package_pattern: "Microsoft.WindowsCalculator",
+        winget_store_id: Some("9WZDNCRFHVN5"),
+        name_es: "Calculadora de Windows",
+        name_en: "Windows Calculator",
+        desc_es: "Calculadora estándar, científica y de programador.",
+        desc_en: "Standard, scientific and programmer calculator.",
+    },
+    CoreAppDef {
+        id: "snipping_tool",
+        package_pattern: "Microsoft.ScreenSketch",
+        winget_store_id: Some("9MZ95KL8MR0L"),
+        name_es: "Herramienta Recortes (Snipping Tool)",
+        name_en: "Snipping Tool",
+        desc_es: "Capturas de pantalla y grabación rápida (Win+Shift+S).",
+        desc_en: "Screen capture and quick snipping utility (Win+Shift+S).",
+    },
+    CoreAppDef {
+        id: "paint",
+        package_pattern: "Microsoft.Paint",
+        winget_store_id: Some("9PCFS5B6T72H"),
+        name_es: "Microsoft Paint",
+        name_en: "Microsoft Paint",
+        desc_es: "Editor clásico/moderno de imágenes rápidas.",
+        desc_en: "Built-in image editor.",
+    },
+    CoreAppDef {
+        id: "notepad",
+        package_pattern: "Microsoft.WindowsNotepad",
+        winget_store_id: Some("9MSMLRH6LZF3"),
+        name_es: "Bloc de Notas Moderno (Notepad)",
+        name_en: "Windows Notepad",
+        desc_es: "Bloc de notas con pestañas nativo de Windows.",
+        desc_en: "Native tabbed text editor.",
+    },
+    CoreAppDef {
+        id: "xbox_gamebar",
+        package_pattern: "Microsoft.XboxGamingOverlay",
+        winget_store_id: Some("9NZKPSTSNW4P"),
+        name_es: "Xbox Game Bar (Esencial Ryzen X3D)",
+        name_en: "Xbox Game Bar (Ryzen X3D Core)",
+        desc_es: "Infraestructura de scheduling para juegos y Ryzen X3D Dual-CCD.",
+        desc_en: "Gaming overlay and Ryzen X3D Dual-CCD scheduling core.",
+    },
+    CoreAppDef {
+        id: "windows_terminal",
+        package_pattern: "Microsoft.WindowsTerminal",
+        winget_store_id: Some("9N0DX20HK701"),
+        name_es: "Windows Terminal",
+        name_en: "Windows Terminal",
+        desc_es: "Terminal moderna con soporte PowerShell, CMD y WSL.",
+        desc_en: "Modern terminal supporting PowerShell, CMD and WSL.",
+    },
+];
+
+pub fn list_restorable_core_apps() -> Vec<RestorableCoreApp> {
+    let installed_pkgs = query_installed_appx_names();
+    CORE_RESTORABLE_APPS
+        .iter()
+        .map(|def| {
+            let installed = installed_pkgs
+                .iter()
+                .any(|p| appx_pattern_matches(p, def.package_pattern));
+            RestorableCoreApp {
+                id: def.id.to_string(),
+                package_pattern: def.package_pattern.to_string(),
+                winget_store_id: def.winget_store_id.map(str::to_string),
+                name_es: def.name_es.to_string(),
+                name_en: def.name_en.to_string(),
+                desc_es: def.desc_es.to_string(),
+                desc_en: def.desc_en.to_string(),
+                installed,
+            }
+        })
+        .collect()
+}
+
+pub fn restore_core_app(app_id: &str, dry_run: bool) -> Result<CleanupExecutionStep, String> {
+    let def = CORE_RESTORABLE_APPS
+        .iter()
+        .find(|d| d.id == app_id)
+        .ok_or_else(|| format!("App '{}' is not in the core restore catalog.", app_id))?;
+
+    if dry_run {
+        return Ok(CleanupExecutionStep {
+            target_id: def.id.into(),
+            dry_run: true,
+            success: true,
+            bytes_freed: 0,
+            files_deleted: 0,
+            skipped_locked: 0,
+            skipped_recent: 0,
+            scheduled_reboot: 0,
+            detail: format!(
+                "[DRY-RUN] Would re-register '{}' or install via MS Store / WinGet",
+                def.package_pattern
+            ),
+        });
+    }
+
+    let mut logs = Vec::new();
+    let mut restored = false;
+
+    // 1. Try local AppX manifest re-registration
+    let reg_ps = format!(
+        "$pkgs = @(Get-AppxPackage -AllUsers '{}*' -ErrorAction SilentlyContinue); foreach ($p in $pkgs) {{ if (Test-Path \"$($p.InstallLocation)\\AppXManifest.xml\") {{ Add-AppxPackage -DisableDevelopmentMode -Register \"$($p.InstallLocation)\\AppXManifest.xml\" -ErrorAction SilentlyContinue }} }}",
+        def.package_pattern
+    );
+    if let Ok(out) = Command::new("powershell.exe")
+        .args(["-NoProfile", "-NonInteractive", "-Command", &reg_ps])
+        .creation_flags(CREATE_NO_WINDOW)
+        .output()
+    {
+        if out.status.success() {
+            logs.push("Tried AppX manifest re-registration.".to_string());
+        }
+    }
+
+    let after_reg = query_installed_appx_names();
+    if after_reg
+        .iter()
+        .any(|p| appx_pattern_matches(p, def.package_pattern))
+    {
+        restored = true;
+    }
+
+    // 2. Microsoft Store native wsreset -i fallback
+    if !restored && def.id == "microsoft_store" {
+        if let Ok(out) = Command::new("wsreset.exe")
+            .arg("-i")
+            .creation_flags(CREATE_NO_WINDOW)
+            .output()
+        {
+            logs.push(format!("Executed wsreset.exe -i -> exit {:?}", out.status.code()));
+            restored = out.status.success();
+        }
+    }
+
+    // 3. WinGet msstore fallback
+    if !restored {
+        if let Some(store_id) = def.winget_store_id {
+            if let Ok(out) = Command::new("winget")
+                .args([
+                    "install",
+                    "--id",
+                    store_id,
+                    "--source",
+                    "msstore",
+                    "--silent",
+                    "--disable-interactivity",
+                    "--accept-package-agreements",
+                    "--accept-source-agreements",
+                ])
+                .creation_flags(CREATE_NO_WINDOW)
+                .output()
+            {
+                restored = out.status.success();
+                logs.push(format!(
+                    "winget install {} --source msstore -> exit {:?}",
+                    store_id,
+                    out.status.code()
+                ));
+            }
+        }
+    }
+
+    Ok(CleanupExecutionStep {
+        target_id: def.id.into(),
+        dry_run: false,
+        success: restored,
+        bytes_freed: 0,
+        files_deleted: 0,
+        skipped_locked: 0,
+        skipped_recent: 0,
+        scheduled_reboot: 0,
+        detail: if logs.is_empty() {
+            if restored {
+                format!("Restored {}", def.name_en)
+            } else {
+                format!("Could not restore {}", def.name_en)
+            }
+        } else {
+            logs.join(" | ")
+        },
+    })
+}

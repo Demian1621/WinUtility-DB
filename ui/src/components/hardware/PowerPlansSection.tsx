@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { AlertTriangle, ChevronDown, Info, Loader2, RotateCcw, Trash2, X, Zap } from "lucide-react";
 import type { AutoSwitchConfig, EnrichedPowerPlan, PowerEngineStatus } from "../../types/winutility";
 import { tr, type LocaleDict } from "../../lib/i18n";
+import { getContrastInk, mixAccentInk } from "../../lib/themeColor";
 
 interface PowerPlansSectionProps {
   powerStatus: PowerEngineStatus | null;
@@ -88,7 +89,7 @@ export function PowerPlansSection({
                 disabled={rollingBackPlan}
                 onClick={onRollback}
                 className="px-3 py-1.5 rounded-lg border text-xs font-medium flex items-center gap-1.5 cursor-pointer hover:bg-white/5 disabled:opacity-60"
-                style={{ borderColor: cpuAccent, color: cpuAccent }}
+                style={{ borderColor: cpuAccent, color: mixAccentInk(cpuAccent) }}
               >
                 {rollingBackPlan ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RotateCcw className="w-3.5 h-3.5" />}
                 {tr(dict, "power_ui.rollback_btn")}
@@ -156,7 +157,7 @@ export function PowerPlansSection({
                   key={plan.id}
                   className="p-4 rounded-xl border flex flex-col justify-between gap-3"
                   style={{
-                    backgroundColor: plan.active_now || linked ? "var(--bg-panel-elevated)" : "var(--bg-base)",
+                    backgroundColor: plan.active_now || linked ? "var(--bg-panel-elevated)" : "var(--bg-inset)",
                     borderColor: plan.active_now
                       ? "#10B981"
                       : linked
@@ -175,7 +176,7 @@ export function PowerPlansSection({
                           {linked && (
                             <span
                               className="text-[10px] font-mono-tech px-1.5 py-0.5 rounded"
-                              style={{ backgroundColor: `${cpuAccent}22`, color: cpuAccent }}
+                              style={{ backgroundColor: `${cpuAccent}22`, color: mixAccentInk(cpuAccent) }}
                             >
                               {tr(dict, "power_ui.linked_badge")}
                             </span>
@@ -195,8 +196,9 @@ export function PowerPlansSection({
                       <button
                         type="button"
                         onClick={() => setInspectedPlan(plan)}
+                        aria-label={plan.display_name}
                         className="p-1.5 rounded-lg border cursor-pointer hover:bg-white/5 shrink-0"
-                        style={{ borderColor: "var(--border-subtle)", color: cpuAccent }}
+                        style={{ borderColor: "var(--border-subtle)", color: mixAccentInk(cpuAccent) }}
                       >
                         <Info className="w-3.5 h-3.5" />
                       </button>
@@ -226,7 +228,7 @@ export function PowerPlansSection({
                     style={{
                       borderColor: plan.active_now ? "#10B981" : cpuAccent,
                       backgroundColor: plan.active_now ? "#10B981" : "transparent",
-                      color: plan.active_now ? "#000000" : cpuAccent,
+                      color: plan.active_now ? getContrastInk("#10B981") : mixAccentInk(cpuAccent),
                     }}
                   >
                     {busyPlanId === plan.id && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
@@ -239,7 +241,7 @@ export function PowerPlansSection({
         )}
 
         {autoCfg && (
-          <div className="rounded-xl border overflow-hidden" style={{ borderColor: "var(--border-subtle)", backgroundColor: "var(--bg-base)" }}>
+          <div className="rounded-xl border overflow-hidden" style={{ borderColor: "var(--border-subtle)", backgroundColor: "var(--bg-inset)" }}>
             <button
               type="button"
               onClick={() => setAutoSwitchOpen((v) => !v)}
@@ -292,8 +294,8 @@ export function PowerPlansSection({
                 <button
                   disabled={savingAutoSwitch}
                   onClick={onSaveAutoSwitch}
-                  className="px-3.5 py-1.5 rounded-lg text-xs font-semibold text-black flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
-                  style={{ backgroundColor: cpuAccent }}
+                  className="px-3.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                  style={{ backgroundColor: cpuAccent, color: getContrastInk(cpuAccent) }}
                 >
                   {savingAutoSwitch && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                   {tr(dict, "power_ui.autoswitch_save")}
@@ -326,13 +328,15 @@ export function PowerPlansSection({
             >
               <div className="flex items-start justify-between gap-2">
                 <div>
-                  <div className="text-[11px] font-mono-tech uppercase" style={{ color: cpuAccent }}>
+                  <div className="text-[11px] font-mono-tech uppercase" style={{ color: mixAccentInk(cpuAccent) }}>
                     {tr(dict, "power_ui.drawer_title")}
                   </div>
                   <h3 className="text-base font-semibold mt-0.5">{inspectedPlan.display_name}</h3>
                 </div>
                 <button
+                  type="button"
                   onClick={() => setInspectedPlan(null)}
+                  aria-label={tr(dict, "modals.global_revert.close_btn", "Close")}
                   className="p-1.5 rounded-lg border cursor-pointer hover:bg-white/5"
                   style={{ borderColor: "var(--border-subtle)" }}
                 >
@@ -342,8 +346,8 @@ export function PowerPlansSection({
               <p className="text-xs leading-relaxed" style={{ color: "var(--text-secondary)" }}>
                 {(inspectedPlan.i18n[lang] ?? inspectedPlan.i18n["en"])?.summary}
               </p>
-              <div className="p-3 rounded-xl border space-y-1.5 text-xs" style={{ backgroundColor: "var(--bg-base)", borderColor: "var(--border-subtle)" }}>
-                <div className="font-mono-tech text-[11px]" style={{ color: cpuAccent }}>
+              <div className="p-3 rounded-xl border space-y-1.5 text-xs" style={{ backgroundColor: "var(--bg-inset)", borderColor: "var(--border-subtle)" }}>
+                <div className="font-mono-tech text-[11px]" style={{ color: mixAccentInk(cpuAccent) }}>
                   {tr(dict, "power_ui.drawer_calibration")}
                 </div>
                 <div>{(inspectedPlan.i18n[lang] ?? inspectedPlan.i18n["en"])?.calibration}</div>

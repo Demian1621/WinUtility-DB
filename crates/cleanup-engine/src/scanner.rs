@@ -100,15 +100,28 @@ fn browser_cache_paths() -> Vec<(String, PathBuf)> {
     let local = dirs::data_local_dir().unwrap_or_else(|| PathBuf::from(r"C:\Users\Public\AppData\Local"));
     let mut out = Vec::new();
 
+    let roaming = dirs::data_dir().unwrap_or_else(|| PathBuf::from(r"C:\Users\Public\AppData\Roaming"));
     let chromium_roots = [
         ("Chrome", local.join("Google").join("Chrome").join("User Data")),
         ("Edge", local.join("Microsoft").join("Edge").join("User Data")),
         ("Brave", local.join("BraveSoftware").join("Brave-Browser").join("User Data")),
         ("Vivaldi", local.join("Vivaldi").join("User Data")),
+        ("Opera", roaming.join("Opera Software").join("Opera Stable")),
+        ("Opera GX", roaming.join("Opera Software").join("Opera GX Stable")),
     ];
     for (label, base) in chromium_roots {
         if !base.exists() {
             continue;
+        }
+        // Opera puts Cache/ directly inside Opera Stable / Opera GX Stable as well as profile dirs
+        for sub in [
+            base.join("Cache"),
+            base.join("Code Cache"),
+            base.join("GPUCache"),
+        ] {
+            if sub.exists() {
+                out.push((label.to_string(), sub));
+            }
         }
         if let Ok(entries) = std::fs::read_dir(&base) {
             for entry in entries.flatten() {

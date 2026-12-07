@@ -393,6 +393,8 @@ pub fn detect_running_browsers() -> Vec<String> {
         ("msedge.exe", "Edge"),
         ("brave.exe", "Brave"),
         ("vivaldi.exe", "Vivaldi"),
+        ("opera.exe", "Opera"),
+        ("opera_gx.exe", "Opera GX"),
         ("firefox.exe", "Firefox"),
         ("zen.exe", "Zen"),
         ("librewolf.exe", "LibreWolf"),

@@ -13,25 +13,25 @@ const TONE_STYLES: Record<
 > = {
   success: {
     border: "rgba(16, 185, 129, 0.45)",
-    iconColor: "#34D399",
+    iconColor: "var(--tone-emerald)",
     barColor: "#10B981",
     durationSec: 4.5,
   },
   info: {
     border: "rgba(6, 182, 212, 0.45)",
-    iconColor: "#22D3EE",
+    iconColor: "var(--tone-cyan)",
     barColor: "#06B6D4",
     durationSec: 4.5,
   },
   warning: {
     border: "rgba(245, 158, 11, 0.5)",
-    iconColor: "#FBBF24",
+    iconColor: "var(--tone-amber)",
     barColor: "#F59E0B",
     durationSec: 7.0,
   },
   error: {
     border: "rgba(244, 63, 94, 0.55)",
-    iconColor: "#FB7185",
+    iconColor: "var(--tone-rose)",
     barColor: "#F43F5E",
     durationSec: 7.0,
   },
@@ -52,7 +52,13 @@ function ToastIcon({ tone, color }: { tone: ToastTone; color: string }) {
 
 export function ToastCenter({ toasts, onDismiss }: ToastCenterProps) {
   return (
-    <div className="fixed top-16 right-5 z-50 w-80 max-w-[calc(100vw-2rem)] space-y-2 pointer-events-none">
+    <div
+      role="region"
+      aria-live="polite"
+      aria-atomic="false"
+      aria-label="Notifications"
+      className="fixed top-16 right-5 z-50 w-80 max-w-[calc(100vw-2rem)] space-y-2 pointer-events-none"
+    >
       <AnimatePresence initial={false}>
         {toasts.map((toast) => {
           const style = TONE_STYLES[toast.tone];
@@ -66,7 +72,7 @@ export function ToastCenter({ toasts, onDismiss }: ToastCenterProps) {
               transition={{ type: "spring", stiffness: 380, damping: 28 }}
               className="pointer-events-auto rounded-xl border shadow-2xl overflow-hidden"
               style={{
-                backgroundColor: "var(--bg-panel-elevated)",
+                backgroundColor: "var(--bg-popover)",
                 borderColor: style.border,
               }}
             >
@@ -84,7 +90,9 @@ export function ToastCenter({ toasts, onDismiss }: ToastCenterProps) {
                   )}
                 </div>
                 <button
+                  type="button"
                   onClick={() => onDismiss(toast.id)}
+                  aria-label="Close"
                   className="p-1 rounded-md hover:bg-white/10 cursor-pointer shrink-0"
                   style={{ color: "var(--text-secondary)" }}
                 >

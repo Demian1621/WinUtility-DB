@@ -1,8 +1,10 @@
 use crate::commands::{emit_task_progress, next_task_id, TaskProgressEvent};
 use crate::state::AppState;
 use cleanup_engine::debloat::{
-    remove_appx_packages_with_progress, scan_appx_catalog, AppxScanResult,
+    list_restorable_core_apps, remove_appx_packages_with_progress, restore_core_app,
+    scan_appx_catalog, AppxScanResult, RestorableCoreApp,
 };
+use cleanup_engine::disk_analyzer::{scan_heavy_folders, HeavyFoldersReport};
 use cleanup_engine::manifest::{load_embedded_cleanup_manifest, CleanupProfilePreset};
 use cleanup_engine::orphans::{
     perform_orphan_action, run_servicing_action, scan_orphans_and_servicing,
@@ -10,7 +12,7 @@ use cleanup_engine::orphans::{
 };
 use cleanup_engine::scanner::{
     execute_cleanup_with_progress, scan_cleanup_targets, CleanupExecutionOptions,
-    CleanupExecutionReport, CleanupScanResult,
+    CleanupExecutionReport, CleanupExecutionStep, CleanupScanResult,
 };
 use cleanup_engine::service_guard::WindowsServiceControlBackend;
 use std::sync::{Arc, Mutex};
@@ -260,4 +262,33 @@ pub fn cleanup_get_profile_preset_cmd(profile_id: String) -> Result<CleanupProfi
     m.profile_presets
         .remove(&profile_id)
         .ok_or_else(|| format!("No cleanup preset for profile '{}'", profile_id))
+}
+
+#[tauri::command]
+pub async fn scan_heavy_folders_cmd(
+    root_path: String,
+    max_results: Option<usize>,
+) -> Result<HeavyFoldersReport, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        scan_heavy_folders(&root_path, max_results.unwrap_or(15))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn list_restorable_core_apps_cmd() -> Result<Vec<RestorableCoreApp>, String> {
+    tauri::async_runtime::spawn_blocking(list_restorable_core_apps)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn restore_core_app_cmd(
+    app_id: String,
+    dry_run: bool,
+) -> Result<CleanupExecutionStep, String> {
+    tauri::async_runtime::spawn_blocking(move || restore_core_app(&app_id, dry_run))
+        .await
+        .map_err(|e| e.to_string())?
 }

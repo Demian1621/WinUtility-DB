@@ -8,20 +8,32 @@ import type {
   BcdTimerStatus,
   BootstrapPayload,
   CleanupExecutionReport,
+  CleanupExecutionStep,
   CleanupProfilePreset,
   CleanupScanResult,
+  DisplayAudioReport,
   DisplayTimeoutStatus,
+  DnsBenchmarkEntry,
   DnsPresetInfo,
   ExportedConfig,
+  GpoPolicyEntry,
   GpuPreferenceEntry,
+  HealthMetricSnapshot,
+  HeavyFoldersReport,
+  HostsBlockerStatus,
   IsoBuildConfig,
   IsoBuildResult,
   IsoToolStatus,
   IsoVerifyResult,
+  LiveTelemetrySnapshot,
   MaintenanceActionResult,
+  ManagedServiceEntry,
+  ManagedTaskEntry,
   MpoState,
   NetworkAdapterDnsInfo,
+  NicHardwareAdapter,
   OrphansServicingResult,
+  OutdatedPackageEntry,
   PackageActionKind,
   PackageExecutionResult,
   PackageManagerKind,
@@ -30,15 +42,19 @@ import type {
   PowerApplyResult,
   PowerEngineStatus,
   PowerRollbackResult,
+  ProcessEntry,
   ProfilePreview,
+  RestorableCoreApp,
   RollbackResult,
   ServicingActionResult,
   SessionSnapshot,
   ShaderCacheTarget,
   SsdTrimStatus,
   StartupItem,
+  StorageHealthReport,
   SvcHostSplitStatus,
   SystemRestorePoint,
+  TcpStackStatus,
   TweakDiffPreview,
   UpdatesStatus,
   WalRecoveryResult,
@@ -642,4 +658,252 @@ export async function setAdapterNagle(
     disableNagle,
     dryRun,
   });
+}
+
+export async function getLiveTelemetry(): Promise<LiveTelemetrySnapshot> {
+  assertTauri();
+  return invoke<LiveTelemetrySnapshot>("get_live_telemetry_cmd");
+}
+
+export async function benchmarkDnsPresets(): Promise<DnsBenchmarkEntry[]> {
+  assertTauri();
+  return invoke<DnsBenchmarkEntry[]>("benchmark_dns_presets_cmd");
+}
+
+export async function probeTcpStackStatus(): Promise<TcpStackStatus> {
+  assertTauri();
+  return invoke<TcpStackStatus>("probe_tcp_stack_status_cmd");
+}
+
+export async function applyTcpStackProfile(
+  profile: "low_latency" | "ecn_enable" | "ecn_disable" | "windows_default",
+  dryRun: boolean
+): Promise<MaintenanceActionResult> {
+  assertTauri();
+  return invoke<MaintenanceActionResult>("apply_tcp_stack_profile_cmd", {
+    profile,
+    dryRun,
+  });
+}
+
+export async function listManagedServices(): Promise<ManagedServiceEntry[]> {
+  assertTauri();
+  return invoke<ManagedServiceEntry[]>("list_managed_services_cmd");
+}
+
+export async function setManagedServiceStartup(
+  serviceName: string,
+  startup: "automatic" | "manual" | "disabled",
+  dryRun: boolean
+): Promise<ApplyResult> {
+  assertTauri();
+  return invoke<ApplyResult>("set_managed_service_startup_cmd", {
+    serviceName,
+    startup,
+    dryRun,
+  });
+}
+
+export async function applyRecommendedServicesPreset(dryRun: boolean): Promise<ApplyResult> {
+  assertTauri();
+  return invoke<ApplyResult>("apply_recommended_services_preset_cmd", { dryRun });
+}
+
+export async function probeStorageHealth(): Promise<StorageHealthReport> {
+  assertTauri();
+  return invoke<StorageHealthReport>("probe_storage_health_cmd");
+}
+
+export async function probeDisplayAudio(): Promise<DisplayAudioReport> {
+  assertTauri();
+  return invoke<DisplayAudioReport>("probe_display_audio_cmd");
+}
+
+export async function setDisplayRefreshRate(
+  deviceName: string,
+  targetHz: number,
+  dryRun: boolean
+): Promise<string> {
+  assertTauri();
+  return invoke<string>("set_display_refresh_rate_cmd", {
+    deviceName,
+    targetHz,
+    dryRun,
+  });
+}
+
+export async function setAudioEnhancements(
+  endpointId: string,
+  disable: boolean,
+  dryRun: boolean
+): Promise<string> {
+  assertTauri();
+  return invoke<string>("set_audio_enhancements_cmd", {
+    endpointId,
+    disable,
+    dryRun,
+  });
+}
+
+export async function getTopProcesses(
+  sortBy: "memory" | "cpu",
+  limit = 15
+): Promise<ProcessEntry[]> {
+  assertTauri();
+  return invoke<ProcessEntry[]>("get_top_processes_cmd", { sortBy, limit });
+}
+
+export async function terminateProcessSafe(pid: number, dryRun: boolean): Promise<string> {
+  assertTauri();
+  return invoke<string>("terminate_process_safe_cmd", { pid, dryRun });
+}
+
+export async function listManagedTasks(): Promise<ManagedTaskEntry[]> {
+  assertTauri();
+  return invoke<ManagedTaskEntry[]>("list_managed_tasks_cmd");
+}
+
+export async function setManagedTaskEnabled(
+  taskId: string,
+  enable: boolean,
+  dryRun: boolean
+): Promise<MaintenanceActionResult> {
+  assertTauri();
+  return invoke<MaintenanceActionResult>("set_managed_task_enabled_cmd", {
+    taskId,
+    enable,
+    dryRun,
+  });
+}
+
+export async function applyRecommendedTasksPreset(
+  dryRun: boolean
+): Promise<MaintenanceActionResult> {
+  assertTauri();
+  return invoke<MaintenanceActionResult>("apply_recommended_tasks_preset_cmd", { dryRun });
+}
+
+export async function getHostsBlockerStatus(): Promise<HostsBlockerStatus> {
+  assertTauri();
+  return invoke<HostsBlockerStatus>("get_hosts_blocker_status_cmd");
+}
+
+export async function applyHostsProfiles(
+  profileIds: string[],
+  dryRun: boolean
+): Promise<MaintenanceActionResult> {
+  assertTauri();
+  return invoke<MaintenanceActionResult>("apply_hosts_profiles_cmd", { profileIds, dryRun });
+}
+
+export async function restoreOriginalHosts(dryRun: boolean): Promise<MaintenanceActionResult> {
+  assertTauri();
+  return invoke<MaintenanceActionResult>("restore_original_hosts_cmd", { dryRun });
+}
+
+export async function listNicHardwareAdapters(): Promise<NicHardwareAdapter[]> {
+  assertTauri();
+  return invoke<NicHardwareAdapter[]>("list_nic_hardware_adapters_cmd");
+}
+
+export async function applyNicLowLatencyPreset(
+  adapterName: string,
+  dryRun: boolean
+): Promise<MaintenanceActionResult> {
+  assertTauri();
+  return invoke<MaintenanceActionResult>("apply_nic_low_latency_preset_cmd", {
+    adapterName,
+    dryRun,
+  });
+}
+
+export async function restoreNicDefaults(
+  adapterName: string,
+  dryRun: boolean
+): Promise<MaintenanceActionResult> {
+  assertTauri();
+  return invoke<MaintenanceActionResult>("restore_nic_defaults_cmd", { adapterName, dryRun });
+}
+
+export async function listHealthSnapshots(): Promise<HealthMetricSnapshot[]> {
+  assertTauri();
+  return invoke<HealthMetricSnapshot[]>("list_health_snapshots_cmd");
+}
+
+export async function captureHealthSnapshot(
+  label: string,
+  avgDnsMs?: number | null
+): Promise<HealthMetricSnapshot[]> {
+  assertTauri();
+  return invoke<HealthMetricSnapshot[]>("capture_health_snapshot_cmd", {
+    label,
+    avgDnsMs: avgDnsMs ?? null,
+  });
+}
+
+export async function deleteHealthSnapshot(id: string): Promise<HealthMetricSnapshot[]> {
+  assertTauri();
+  return invoke<HealthMetricSnapshot[]>("delete_health_snapshot_cmd", { id });
+}
+
+export async function scanGpoPolicies(): Promise<GpoPolicyEntry[]> {
+  assertTauri();
+  return invoke<GpoPolicyEntry[]>("scan_gpo_policies_cmd");
+}
+
+export async function removeGpoPolicies(
+  targets: Array<["HKLM" | "HKCU", string, string]>,
+  dryRun: boolean
+): Promise<ApplyResult> {
+  assertTauri();
+  return invoke<ApplyResult>("remove_gpo_policies_cmd", { targets, dryRun });
+}
+
+export async function scanHeavyFolders(
+  rootPath: string,
+  maxResults = 15
+): Promise<HeavyFoldersReport> {
+  assertTauri();
+  return invoke<HeavyFoldersReport>("scan_heavy_folders_cmd", { rootPath, maxResults });
+}
+
+export async function listRestorableCoreApps(): Promise<RestorableCoreApp[]> {
+  assertTauri();
+  return invoke<RestorableCoreApp[]>("list_restorable_core_apps_cmd");
+}
+
+export async function restoreCoreApp(
+  appId: string,
+  dryRun: boolean
+): Promise<CleanupExecutionStep> {
+  assertTauri();
+  return invoke<CleanupExecutionStep>("restore_core_app_cmd", { appId, dryRun });
+}
+
+export async function checkWingetUpgrades(): Promise<OutdatedPackageEntry[]> {
+  assertTauri();
+  return invoke<OutdatedPackageEntry[]>("check_winget_upgrades_cmd");
+}
+
+export async function upgradeWingetIds(
+  wingetIds: string[],
+  dryRun: boolean
+): Promise<PackageExecutionResult> {
+  assertTauri();
+  return invoke<PackageExecutionResult>("upgrade_winget_ids_cmd", { wingetIds, dryRun });
+}
+
+export async function requestSystemRestart(dryRun: boolean): Promise<string> {
+  assertTauri();
+  return invoke<string>("request_system_restart_cmd", { dryRun });
+}
+
+export async function exportAppSelection(appIds: string[]): Promise<string> {
+  assertTauri();
+  return invoke<string>("export_app_selection_cmd", { appIds });
+}
+
+export async function importAppSelection(rawJson: string): Promise<string[]> {
+  assertTauri();
+  return invoke<string[]>("import_app_selection_cmd", { rawJson });
 }

@@ -13,8 +13,14 @@ use core_engine::power_engine::{
     save_auto_switch_config, AutoSwitchConfig, PowerApplyOptions, PowerApplyResult,
     PowerEngineStatus, PowerRollbackResult, WindowsPowerCfgProvider,
 };
+use hardware_probe::display_audio::{
+    probe_display_and_audio, set_audio_enhancements_disabled, set_display_refresh_rate,
+    DisplayAudioReport,
+};
 use hardware_probe::gpu::MpoState;
 use hardware_probe::pci_msi::{probe_msi_devices, PciMsiDevice};
+use hardware_probe::storage::{probe_storage_health, StorageHealthReport};
+use hardware_probe::telemetry::{terminate_process_safe, ProcessEntry};
 use std::sync::atomic::Ordering;
 use tauri::State;
 
@@ -355,4 +361,75 @@ pub fn power_set_auto_switch_cmd(
     state: State<'_, AppState>,
 ) -> Result<AutoSwitchConfig, String> {
     save_auto_switch_in_state(&state, config)
+}
+
+#[tauri::command]
+pub async fn probe_storage_health_cmd() -> Result<StorageHealthReport, String> {
+    tauri::async_runtime::spawn_blocking(probe_storage_health)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn probe_display_audio_cmd() -> Result<DisplayAudioReport, String> {
+    tauri::async_runtime::spawn_blocking(probe_display_and_audio)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn set_display_refresh_rate_cmd(
+    device_name: String,
+    target_hz: u32,
+    dry_run: bool,
+    state: State<'_, AppState>,
+) -> Result<String, String> {
+    let system_arc = state.system.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let msg = set_display_refresh_rate(&device_name, target_hz, dry_run)?;
+        if !dry_run {
+            let fresh = hardware_probe::display_audio::probe_displays();
+            if let Ok(mut guard) = system_arc.lock() {
+                guard.displays = fresh;
+            }
+        }
+        Ok(msg)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn set_audio_enhancements_cmd(
+    endpoint_id: String,
+    disable: bool,
+    dry_run: bool,
+) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        set_audio_enhancements_disabled(&endpoint_id, disable, dry_run)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn get_top_processes_cmd(
+    sort_by: String,
+    limit: usize,
+    state: State<'_, AppState>,
+) -> Result<Vec<ProcessEntry>, String> {
+    let telemetry = state.telemetry.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut guard = telemetry.lock().map_err(|e| e.to_string())?;
+        Ok(guard.top_processes(&sort_by, limit))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn terminate_process_safe_cmd(pid: u32, dry_run: bool) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || terminate_process_safe(pid, dry_run))
+        .await
+        .map_err(|e| e.to_string())?
 }

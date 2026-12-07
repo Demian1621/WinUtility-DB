@@ -29,6 +29,7 @@ import {
   verifyIsoSha256,
 } from "../lib/tauriBridge";
 import { tr, type LocaleDict } from "../lib/i18n";
+import { getContrastInk } from "../lib/themeColor";
 
 interface IsoStudioViewProps {
   lang: "es" | "en";
@@ -196,7 +197,7 @@ export function IsoStudioView({
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h2 className="text-lg font-semibold flex items-center gap-2">
-            <Disc className="w-5 h-5" style={{ color: accentColor }} />
+            <Disc className="w-5 h-5" style={{ color: "var(--accent-ink)" }} />
             {tr(dict, "iso_studio_ui.title")}
           </h2>
           <p className="text-xs mt-1" style={{ color: "var(--text-secondary)" }}>
@@ -210,7 +211,7 @@ export function IsoStudioView({
             style={{
               backgroundColor: "var(--bg-panel)",
               borderColor: tools?.dism_available ? "#10B981" : "#F59E0B",
-              color: tools?.dism_available ? "#34D399" : "#FBBF24",
+              color: tools?.dism_available ? "var(--tone-emerald)" : "var(--tone-amber)",
             }}
           >
             DISM: {tools?.dism_available ? "OK" : "MISSING"}
@@ -220,7 +221,7 @@ export function IsoStudioView({
             style={{
               backgroundColor: "var(--bg-panel)",
               borderColor: tools?.oscdimg_path ? "#10B981" : "var(--border-subtle)",
-              color: tools?.oscdimg_path ? "#34D399" : "var(--text-secondary)",
+              color: tools?.oscdimg_path ? "var(--tone-emerald)" : "var(--text-secondary)",
             }}
           >
             oscdimg: {tools?.oscdimg_path ? "ADK OK" : tr(dict, "iso_studio_ui.adk_optional")}
@@ -243,7 +244,7 @@ export function IsoStudioView({
                 color: active ? "var(--text-primary)" : "var(--text-secondary)",
               }}
             >
-              <span className="font-mono-tech mr-1.5" style={{ color: accentColor }}>
+              <span className="font-mono-tech mr-1.5" style={{ color: "var(--accent-ink)" }}>
                 0{s.id}.
               </span>
               {s.label}
@@ -267,9 +268,9 @@ export function IsoStudioView({
                   onClick={() => setConfig({ ...config, target_os: os })}
                   className="px-4 py-2 rounded-lg border text-xs font-semibold cursor-pointer"
                   style={{
-                    backgroundColor: active ? `${accentColor}22` : "var(--bg-base)",
+                    backgroundColor: active ? `${accentColor}22` : "var(--bg-inset)",
                     borderColor: active ? accentColor : "var(--border-subtle)",
-                    color: active ? accentColor : "var(--text-secondary)",
+                    color: active ? "var(--accent-ink)" : "var(--text-secondary)",
                   }}
                 >
                   {os === "windows10" ? "Windows 10 (22H2 / LTSC)" : "Windows 11 (23H2 / 24H2+)"}
@@ -289,7 +290,7 @@ export function IsoStudioView({
                   onChange={(e) => setConfig({ ...config, source_iso_path: e.target.value })}
                   placeholder="C:\ISOs\Win11_24H2_x64.iso"
                   className="flex-1 px-3 py-2 rounded-lg border font-mono-tech outline-none"
-                  style={{ backgroundColor: "var(--bg-base)", borderColor: "var(--border-subtle)" }}
+                  style={{ backgroundColor: "var(--bg-inset)", borderColor: "var(--border-subtle)" }}
                 />
                 <button
                   type="button"
@@ -299,7 +300,7 @@ export function IsoStudioView({
                   className="px-3 py-2 rounded-lg border text-xs flex items-center gap-1.5 cursor-pointer hover:bg-white/5 shrink-0"
                   style={{ borderColor: "var(--border-subtle)" }}
                 >
-                  <FolderOpen className="w-3.5 h-3.5" style={{ color: accentColor }} />
+                  <FolderOpen className="w-3.5 h-3.5" style={{ color: "var(--accent-ink)" }} />
                   {tr(dict, "iso_studio_ui.browse_btn")}
                 </button>
               </div>
@@ -323,7 +324,7 @@ export function IsoStudioView({
                   });
                 }}
                 className="w-full px-3 py-2 rounded-lg border font-mono-tech outline-none"
-                style={{ backgroundColor: "var(--bg-base)", borderColor: "var(--border-subtle)" }}
+                style={{ backgroundColor: "var(--bg-inset)", borderColor: "var(--border-subtle)" }}
               />
             </label>
           </div>
@@ -338,14 +339,14 @@ export function IsoStudioView({
                 onChange={(e) => setExpectedHash(e.target.value)}
                 placeholder="SHA-256 (64 hex chars)"
                 className="w-full px-3 py-2 rounded-lg border font-mono-tech outline-none"
-                style={{ backgroundColor: "var(--bg-base)", borderColor: "var(--border-subtle)" }}
+                style={{ backgroundColor: "var(--bg-inset)", borderColor: "var(--border-subtle)" }}
               />
             </label>
             <button
               disabled={verifying}
               onClick={() => void handleVerifyHash()}
               className="px-4 py-2 rounded-lg border text-xs font-semibold flex items-center gap-1.5 cursor-pointer hover:bg-white/5 disabled:opacity-60"
-              style={{ borderColor: accentColor, color: accentColor }}
+              style={{ borderColor: accentColor, color: "var(--accent-ink)" }}
             >
               {verifying && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
               {verifying ? tr(dict, "iso_studio_ui.verifying_btn") : tr(dict, "iso_studio_ui.verify_sha_btn")}
@@ -355,7 +356,7 @@ export function IsoStudioView({
           {verifyRes && (
             <div
               className="p-3 rounded-xl border text-xs font-mono-tech space-y-1 select-text"
-              style={{ backgroundColor: "var(--bg-base)", borderColor: accentColor }}
+              style={{ backgroundColor: "var(--bg-inset)", borderColor: accentColor }}
             >
               <div>Size: {(verifyRes.file_size_bytes / (1024 * 1024 * 1024)).toFixed(2)} GB</div>
               <div className="break-all">SHA-256: {verifyRes.sha256_hex}</div>
@@ -371,8 +372,8 @@ export function IsoStudioView({
           <div className="flex justify-end">
             <button
               onClick={() => setStep(2)}
-              className="px-4 py-2 rounded-lg text-xs font-semibold text-black cursor-pointer"
-              style={{ backgroundColor: accentColor }}
+              className="px-4 py-2 rounded-lg text-xs font-semibold cursor-pointer"
+              style={{ backgroundColor: accentColor, color: getContrastInk(accentColor) }}
             >
               {tr(dict, "iso_studio_ui.next_btn")}
             </button>
@@ -396,7 +397,7 @@ export function IsoStudioView({
                   value={config.local_username}
                   onChange={(e) => setConfig({ ...config, local_username: e.target.value })}
                   className="w-full px-3 py-1.5 rounded-lg border outline-none"
-                  style={{ backgroundColor: "var(--bg-base)", borderColor: "var(--border-subtle)" }}
+                  style={{ backgroundColor: "var(--bg-inset)", borderColor: "var(--border-subtle)" }}
                 />
               </label>
               <label className="space-y-1">
@@ -407,7 +408,7 @@ export function IsoStudioView({
                   value={config.locale}
                   onChange={(e) => setConfig({ ...config, locale: e.target.value })}
                   className="w-full px-3 py-1.5 rounded-lg border outline-none"
-                  style={{ backgroundColor: "var(--bg-base)", borderColor: "var(--border-subtle)" }}
+                  style={{ backgroundColor: "var(--bg-inset)", borderColor: "var(--border-subtle)" }}
                 >
                   <option value="es-ES">es-ES (Español)</option>
                   <option value="es-AR">es-AR (Español AR)</option>
@@ -434,7 +435,7 @@ export function IsoStudioView({
                   onClick={() => setConfig({ ...config, [field]: !checked })}
                   className="w-full px-3.5 py-2.5 rounded-xl border flex items-center gap-3 text-left cursor-pointer"
                   style={{
-                    backgroundColor: "var(--bg-base)",
+                    backgroundColor: "var(--bg-inset)",
                     borderColor: checked ? accentColor : "var(--border-subtle)",
                   }}
                 >
@@ -445,7 +446,12 @@ export function IsoStudioView({
                       borderColor: checked ? accentColor : "var(--border-subtle)",
                     }}
                   >
-                    {checked && <Check className="w-3 h-3 text-black stroke-[3]" />}
+                    {checked && (
+                      <Check
+                        className="w-3 h-3 stroke-[3]"
+                        style={{ color: getContrastInk(accentColor) }}
+                      />
+                    )}
                   </div>
                   <span className="text-xs font-medium">{tr(dict, key)}</span>
                 </button>
@@ -461,15 +467,15 @@ export function IsoStudioView({
               <button
                 onClick={handleDownloadXml}
                 className="px-3.5 py-2 rounded-lg border text-xs flex items-center gap-1.5 cursor-pointer hover:bg-white/5"
-                style={{ borderColor: accentColor, color: accentColor }}
+                style={{ borderColor: accentColor, color: "var(--accent-ink)" }}
               >
                 <Download className="w-3.5 h-3.5" />
                 {tr(dict, "iso_studio_ui.download_xml")}
               </button>
               <button
                 onClick={() => setStep(3)}
-                className="px-4 py-2 rounded-lg text-xs font-semibold text-black cursor-pointer"
-                style={{ backgroundColor: accentColor }}
+                className="px-4 py-2 rounded-lg text-xs font-semibold cursor-pointer"
+                style={{ backgroundColor: accentColor, color: getContrastInk(accentColor) }}
               >
                 {tr(dict, "iso_studio_ui.next_btn")}
               </button>
@@ -481,7 +487,7 @@ export function IsoStudioView({
             style={{ backgroundColor: "var(--bg-panel)", borderColor: "var(--border-subtle)" }}
           >
             <div className="flex items-center justify-between">
-              <span className="text-xs font-mono-tech flex items-center gap-1.5" style={{ color: accentColor }}>
+              <span className="text-xs font-mono-tech flex items-center gap-1.5" style={{ color: "var(--accent-ink)" }}>
                 <FileCode2 className="w-4 h-4" />
                 autounattend.xml
               </span>
@@ -497,7 +503,7 @@ export function IsoStudioView({
             <pre
               className="flex-1 p-3 rounded-lg border font-mono-tech text-[11px] overflow-auto max-h-80 select-text"
               style={{
-                backgroundColor: "var(--bg-base)",
+                backgroundColor: "var(--bg-inset)",
                 borderColor: "var(--border-subtle)",
                 color: "var(--text-secondary)",
               }}
@@ -527,7 +533,7 @@ export function IsoStudioView({
                   }
                   placeholder="C:\Drivers\NVMe_LAN"
                   className="flex-1 px-3 py-2 rounded-lg border font-mono-tech outline-none"
-                  style={{ backgroundColor: "var(--bg-base)", borderColor: "var(--border-subtle)" }}
+                  style={{ backgroundColor: "var(--bg-inset)", borderColor: "var(--border-subtle)" }}
                 />
                 <button
                   type="button"
@@ -535,7 +541,7 @@ export function IsoStudioView({
                   className="px-3 py-2 rounded-lg border text-xs flex items-center gap-1.5 cursor-pointer hover:bg-white/5 shrink-0"
                   style={{ borderColor: "var(--border-subtle)" }}
                 >
-                  <FolderOpen className="w-3.5 h-3.5" style={{ color: accentColor }} />
+                  <FolderOpen className="w-3.5 h-3.5" style={{ color: "var(--accent-ink)" }} />
                   {tr(dict, "iso_studio_ui.browse_btn")}
                 </button>
               </div>
@@ -552,7 +558,7 @@ export function IsoStudioView({
                   }
                   placeholder="C:\WinUtilityDBScripts"
                   className="flex-1 px-3 py-2 rounded-lg border font-mono-tech outline-none"
-                  style={{ backgroundColor: "var(--bg-base)", borderColor: "var(--border-subtle)" }}
+                  style={{ backgroundColor: "var(--bg-inset)", borderColor: "var(--border-subtle)" }}
                 />
                 <button
                   type="button"
@@ -560,7 +566,7 @@ export function IsoStudioView({
                   className="px-3 py-2 rounded-lg border text-xs flex items-center gap-1.5 cursor-pointer hover:bg-white/5 shrink-0"
                   style={{ borderColor: "var(--border-subtle)" }}
                 >
-                  <FolderOpen className="w-3.5 h-3.5" style={{ color: accentColor }} />
+                  <FolderOpen className="w-3.5 h-3.5" style={{ color: "var(--accent-ink)" }} />
                   {tr(dict, "iso_studio_ui.browse_btn")}
                 </button>
               </div>
@@ -577,7 +583,7 @@ export function IsoStudioView({
                 onChange={(e) => setConfig({ ...config, output_iso_path: e.target.value })}
                 placeholder="C:\ISOs\Win11_WinUtilityDB.iso"
                 className="flex-1 px-3 py-2 rounded-lg border font-mono-tech outline-none"
-                style={{ backgroundColor: "var(--bg-base)", borderColor: "var(--border-subtle)" }}
+                style={{ backgroundColor: "var(--bg-inset)", borderColor: "var(--border-subtle)" }}
               />
               <button
                 type="button"
@@ -587,7 +593,7 @@ export function IsoStudioView({
                 className="px-3 py-2 rounded-lg border text-xs flex items-center gap-1.5 cursor-pointer hover:bg-white/5 shrink-0"
                 style={{ borderColor: "var(--border-subtle)" }}
               >
-                <FolderOpen className="w-3.5 h-3.5" style={{ color: accentColor }} />
+                <FolderOpen className="w-3.5 h-3.5" style={{ color: "var(--accent-ink)" }} />
                 {tr(dict, "iso_studio_ui.browse_btn")}
               </button>
             </div>
@@ -596,8 +602,8 @@ export function IsoStudioView({
           <div className="flex justify-end">
             <button
               onClick={() => setStep(4)}
-              className="px-4 py-2 rounded-lg text-xs font-semibold text-black cursor-pointer"
-              style={{ backgroundColor: accentColor }}
+              className="px-4 py-2 rounded-lg text-xs font-semibold cursor-pointer"
+              style={{ backgroundColor: accentColor, color: getContrastInk(accentColor) }}
             >
               {tr(dict, "iso_studio_ui.next_btn")}
             </button>
@@ -619,8 +625,8 @@ export function IsoStudioView({
             <button
               disabled={building}
               onClick={() => void handleBuild()}
-              className="px-5 py-2.5 rounded-xl text-xs font-semibold text-black flex items-center gap-2 cursor-pointer disabled:opacity-60"
-              style={{ backgroundColor: accentColor }}
+              className="px-5 py-2.5 rounded-xl text-xs font-semibold flex items-center gap-2 cursor-pointer disabled:opacity-60"
+              style={{ backgroundColor: accentColor, color: getContrastInk(accentColor) }}
             >
               {building ? <Loader2 className="w-4 h-4 animate-spin" /> : <Hammer className="w-4 h-4" />}
               {building ? tr(dict, "iso_studio_ui.building_btn") : tr(dict, "iso_studio_ui.build_btn")}
@@ -633,7 +639,7 @@ export function IsoStudioView({
             <div
               className="p-4 rounded-xl border space-y-2 font-mono-tech text-[11px] select-text"
               style={{
-                backgroundColor: "var(--bg-base)",
+                backgroundColor: "var(--bg-inset)",
                 borderColor: buildResult.success ? "var(--border-subtle)" : "rgba(244, 63, 94, 0.55)",
               }}
             >

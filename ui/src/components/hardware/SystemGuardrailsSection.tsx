@@ -1,6 +1,7 @@
 import { BatteryCharging, Clock, Gauge, Info, Layers, Loader2, Monitor, Zap } from "lucide-react";
 import type { BcdTimerStatus, DisplayTimeoutStatus, SvcHostSplitStatus, SystemProfile } from "../../types/winutility";
 import { tr, type LocaleDict } from "../../lib/i18n";
+import { getContrastInk, mixAccentInk } from "../../lib/themeColor";
 
 interface SystemGuardrailsSectionProps {
   system: SystemProfile;
@@ -116,8 +117,8 @@ export function SystemGuardrailsSection({
             <button
               disabled={busyOled}
               onClick={() => onApplyOledGuardrail(180)}
-              className="px-3 py-1.5 rounded-lg text-xs font-semibold text-black flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
-              style={{ backgroundColor: gpuAccent }}
+              className="px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+              style={{ backgroundColor: gpuAccent, color: getContrastInk(gpuAccent) }}
             >
               {busyOled ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Clock className="w-3.5 h-3.5" />}
               {tr(dict, "hardware_ui.oled_preset_3m")}
@@ -155,8 +156,8 @@ export function SystemGuardrailsSection({
             <button
               disabled={busySvchost}
               onClick={() => onApplySvchost(true)}
-              className="px-3 py-1.5 rounded-lg text-xs font-semibold text-black flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
-              style={{ backgroundColor: "#06B6D4" }}
+              className="px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+              style={{ backgroundColor: "#06B6D4", color: getContrastInk("#06B6D4") }}
             >
               {busySvchost && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
               {tr(dict, "hardware_ui.svchost_merge_btn")}
@@ -221,7 +222,10 @@ export function SystemGuardrailsSection({
             disabled={busyHpetClean}
             onClick={onCleanBcdHpet}
             className="px-3.5 py-1.5 rounded-lg border text-xs font-medium flex items-center gap-1.5 cursor-pointer hover:bg-white/5 disabled:opacity-60"
-            style={{ borderColor: bcdTimer?.hpet_forced ? "#F59E0B" : gpuAccent, color: bcdTimer?.hpet_forced ? "#FBBF24" : gpuAccent }}
+            style={{
+              borderColor: bcdTimer?.hpet_forced ? "#F59E0B" : gpuAccent,
+              color: bcdTimer?.hpet_forced ? "var(--tone-amber)" : mixAccentInk(gpuAccent),
+            }}
           >
             {busyHpetClean && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
             {tr(dict, "hardware_ui.hpet_clean_btn")}

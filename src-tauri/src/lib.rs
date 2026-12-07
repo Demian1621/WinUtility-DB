@@ -11,6 +11,7 @@ use core_engine::manifest::load_embedded_manifests;
 use core_engine::power_engine::load_auto_switch_config;
 use core_engine::snapshot::default_backup_dir;
 use hardware_probe::probe_system;
+use hardware_probe::telemetry::LiveTelemetryCollector;
 use package_hub::load_embedded_apps_manifest;
 use state::{check_webview2_installed, show_fatal_error_dialog, spawn_auto_switch_worker};
 use std::sync::atomic::AtomicU64;
@@ -72,6 +73,7 @@ pub fn run() {
     let builder_res = tauri::Builder::default()
         .manage(AppState {
             system: system_arc,
+            telemetry: Arc::new(Mutex::new(LiveTelemetryCollector::new())),
             msi_cache,
             orphan_cache: Mutex::new(Vec::new()),
             auto_switch_cfg,
@@ -98,9 +100,15 @@ pub fn run() {
             commands::core_cmds::dismiss_pending_wal_cmd,
             commands::core_cmds::export_config_cmd,
             commands::core_cmds::import_config_cmd,
+            commands::core_cmds::get_live_telemetry_cmd,
             commands::app_hub::get_app_hub_catalog_cmd,
             commands::app_hub::detect_installed_apps_cmd,
             commands::app_hub::run_package_action_cmd,
+            commands::app_hub::check_winget_upgrades_cmd,
+            commands::app_hub::upgrade_winget_ids_cmd,
+            commands::app_hub::request_system_restart_cmd,
+            commands::app_hub::export_app_selection_cmd,
+            commands::app_hub::import_app_selection_cmd,
             commands::hardware::get_pci_msi_devices_cmd,
             commands::hardware::get_cpu_boost_modes_cmd,
             commands::hardware::set_mpo_mode_cmd,
@@ -118,6 +126,12 @@ pub fn run() {
             commands::hardware::power_rollback_cmd,
             commands::hardware::power_cleanup_orphans_cmd,
             commands::hardware::power_set_auto_switch_cmd,
+            commands::hardware::probe_storage_health_cmd,
+            commands::hardware::probe_display_audio_cmd,
+            commands::hardware::set_display_refresh_rate_cmd,
+            commands::hardware::set_audio_enhancements_cmd,
+            commands::hardware::get_top_processes_cmd,
+            commands::hardware::terminate_process_safe_cmd,
             commands::system::scan_shader_caches_cmd,
             commands::system::clean_shader_caches_cmd,
             commands::system::run_repair_cmd,
@@ -141,6 +155,26 @@ pub fn run() {
             commands::system::apply_dns_preset_cmd,
             commands::system::restore_dns_backup_cmd,
             commands::system::set_adapter_nagle_cmd,
+            commands::system::benchmark_dns_presets_cmd,
+            commands::system::probe_tcp_stack_status_cmd,
+            commands::system::apply_tcp_stack_profile_cmd,
+            commands::system::list_managed_services_cmd,
+            commands::system::set_managed_service_startup_cmd,
+            commands::system::apply_recommended_services_preset_cmd,
+            commands::system::list_managed_tasks_cmd,
+            commands::system::set_managed_task_enabled_cmd,
+            commands::system::apply_recommended_tasks_preset_cmd,
+            commands::system::get_hosts_blocker_status_cmd,
+            commands::system::apply_hosts_profiles_cmd,
+            commands::system::restore_original_hosts_cmd,
+            commands::system::list_nic_hardware_adapters_cmd,
+            commands::system::apply_nic_low_latency_preset_cmd,
+            commands::system::restore_nic_defaults_cmd,
+            commands::system::list_health_snapshots_cmd,
+            commands::system::capture_health_snapshot_cmd,
+            commands::system::delete_health_snapshot_cmd,
+            commands::system::scan_gpo_policies_cmd,
+            commands::system::remove_gpo_policies_cmd,
             commands::iso::get_iso_tools_status_cmd,
             commands::iso::verify_iso_sha256_cmd,
             commands::iso::preview_autounattend_cmd,
@@ -154,6 +188,9 @@ pub fn run() {
             commands::cleanup::cleanup_orphan_action_cmd,
             commands::cleanup::cleanup_servicing_cmd,
             commands::cleanup::cleanup_get_profile_preset_cmd,
+            commands::cleanup::scan_heavy_folders_cmd,
+            commands::cleanup::list_restorable_core_apps_cmd,
+            commands::cleanup::restore_core_app_cmd,
         ])
         .run(tauri::generate_context!());
 

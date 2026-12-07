@@ -13,12 +13,22 @@ interface StartupManagerPanelProps {
   onReportLogs: (logs: ExecutionStepLog[], backupCreated?: boolean) => void;
 }
 
-type ScopeFilter = "all" | "hkcu" | "hklm" | "hklm_wow64";
+type ScopeFilter =
+  | "all"
+  | "hkcu"
+  | "hklm"
+  | "hklm_wow64"
+  | "startup_folder_user"
+  | "startup_folder_common"
+  | "scheduled_task";
 
 const SCOPE_LABELS: Record<string, string> = {
   hkcu: "HKCU",
   hklm: "HKLM",
   hklm_wow64: "WOW64",
+  startup_folder_user: "Folder (User)",
+  startup_folder_common: "Folder (All)",
+  scheduled_task: "Logon Task",
 };
 
 export function StartupManagerPanel({
@@ -104,7 +114,7 @@ export function StartupManagerPanel({
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="text-sm font-semibold flex items-center gap-2">
-            <Power className="w-4 h-4 shrink-0" style={{ color: accentColor }} aria-hidden="true" />
+            <Power className="w-4 h-4 shrink-0" style={{ color: "var(--accent-ink)" }} aria-hidden="true" />
             <span>{tr(dict, "config_ui.startup.title")}</span>
           </div>
           <p className="text-xs mt-1 leading-relaxed" style={{ color: "var(--text-secondary)" }}>
@@ -116,7 +126,7 @@ export function StartupManagerPanel({
           <div className="flex items-center gap-1.5 text-[11px] font-mono-tech tabular-nums">
             <span
               className="px-2 py-1 rounded-md border"
-              style={{ backgroundColor: "var(--bg-base)", borderColor: "var(--border-subtle)" }}
+              style={{ backgroundColor: "var(--bg-inset)", borderColor: "var(--border-subtle)" }}
             >
               {tr(dict, "config_ui.startup.total")}: {counts.total}
             </span>
@@ -126,7 +136,7 @@ export function StartupManagerPanel({
             <span
               className="px-2 py-1 rounded-md border"
               style={{
-                backgroundColor: "var(--bg-base)",
+                backgroundColor: "var(--bg-inset)",
                 borderColor: "var(--border-subtle)",
                 color: "var(--text-secondary)",
               }}
@@ -162,11 +172,21 @@ export function StartupManagerPanel({
             autoComplete="off"
             spellCheck={false}
             className="w-full pl-9 pr-3 py-1.5 rounded-lg border text-xs"
-            style={{ backgroundColor: "var(--bg-base)", borderColor: "var(--border-subtle)" }}
+            style={{ backgroundColor: "var(--bg-inset)", borderColor: "var(--border-subtle)" }}
           />
         </div>
-        <div className="flex items-center gap-1" role="group" aria-label="Registry scope filter">
-          {(["all", "hkcu", "hklm", "hklm_wow64"] as ScopeFilter[]).map((sc) => {
+        <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Registry scope filter">
+          {(
+            [
+              "all",
+              "hkcu",
+              "hklm",
+              "hklm_wow64",
+              "startup_folder_user",
+              "startup_folder_common",
+              "scheduled_task",
+            ] as ScopeFilter[]
+          ).map((sc) => {
             const active = scopeFilter === sc;
             return (
               <button
@@ -175,9 +195,9 @@ export function StartupManagerPanel({
                 onClick={() => setScopeFilter(sc)}
                 className="px-2.5 py-1.5 rounded-lg border text-[11px] font-mono-tech cursor-pointer transition-colors hover:bg-white/5"
                 style={{
-                  backgroundColor: active ? `${accentColor}1E` : "var(--bg-base)",
+                  backgroundColor: active ? `${accentColor}1E` : "var(--bg-inset)",
                   borderColor: active ? accentColor : "var(--border-subtle)",
-                  color: active ? accentColor : "var(--text-secondary)",
+                  color: active ? "var(--accent-ink)" : "var(--text-secondary)",
                 }}
               >
                 {sc === "all" ? tr(dict, "config_ui.startup.filter_all") : SCOPE_LABELS[sc]}
@@ -201,7 +221,7 @@ export function StartupManagerPanel({
         <div
           className="p-6 rounded-xl border text-center text-xs"
           style={{
-            backgroundColor: "var(--bg-base)",
+            backgroundColor: "var(--bg-inset)",
             borderColor: "var(--border-subtle)",
             color: "var(--text-secondary)",
           }}
@@ -218,7 +238,7 @@ export function StartupManagerPanel({
                 key={item.id}
                 className="px-3.5 py-2.5 rounded-xl border flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 transition-colors"
                 style={{
-                  backgroundColor: "var(--bg-base)",
+                  backgroundColor: "var(--bg-inset)",
                   borderColor: "var(--border-subtle)",
                 }}
               >
@@ -272,7 +292,7 @@ export function StartupManagerPanel({
                   className="px-3 py-1.5 rounded-lg border text-xs font-medium flex items-center gap-1.5 cursor-pointer transition-colors hover:bg-white/5 shrink-0 disabled:opacity-50 disabled:cursor-not-allowed"
                   style={{
                     borderColor: item.enabled ? "var(--border-subtle)" : accentColor,
-                    color: item.enabled ? "var(--text-secondary)" : accentColor,
+                    color: item.enabled ? "var(--text-secondary)" : "var(--accent-ink)",
                   }}
                 >
                   {isBusy ? (

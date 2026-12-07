@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { AlertTriangle, CheckCircle2, History, RotateCcw, X } from "lucide-react";
 import type { SessionSnapshot } from "../types/winutility";
 import { tr, type LocaleDict } from "../lib/i18n";
+import { getContrastInk } from "../lib/themeColor";
 
 interface GlobalRevertModalProps {
   open: boolean;
@@ -71,7 +72,9 @@ export function GlobalRevertModal({
             </p>
           </div>
           <button
+            type="button"
             onClick={onClose}
+            aria-label={tr(dict, "modals.global_revert.close_btn", "Close")}
             className="p-1.5 rounded-lg hover:bg-white/10 cursor-pointer"
             style={{ color: "var(--text-secondary)" }}
           >
@@ -83,7 +86,7 @@ export function GlobalRevertModal({
           <div
             className="p-3.5 rounded-xl border space-y-1"
             style={{
-              backgroundColor: "var(--bg-base)",
+              backgroundColor: "var(--bg-inset)",
               borderColor: "rgba(16, 185, 129, 0.35)",
             }}
           >
@@ -99,7 +102,7 @@ export function GlobalRevertModal({
           <div
             className="p-3.5 rounded-xl border space-y-1"
             style={{
-              backgroundColor: "var(--bg-base)",
+              backgroundColor: "var(--bg-inset)",
               borderColor: "rgba(245, 158, 11, 0.35)",
             }}
           >
@@ -122,7 +125,7 @@ export function GlobalRevertModal({
             <div
               className="p-5 rounded-xl border text-center space-y-1"
               style={{
-                backgroundColor: "var(--bg-base)",
+                backgroundColor: "var(--bg-inset)",
                 borderColor: "var(--border-subtle)",
               }}
             >
@@ -140,7 +143,7 @@ export function GlobalRevertModal({
                   key={snap.id}
                   className="px-3.5 py-2.5 rounded-xl border flex items-center justify-between gap-3"
                   style={{
-                    backgroundColor: "var(--bg-base)",
+                    backgroundColor: "var(--bg-inset)",
                     borderColor: "var(--border-subtle)",
                   }}
                 >
@@ -153,7 +156,7 @@ export function GlobalRevertModal({
                           backgroundColor: snap.dry_run
                             ? "rgba(6,182,212,0.16)"
                             : "rgba(244,63,94,0.16)",
-                          color: snap.dry_run ? "#22D3EE" : "#FB7185",
+                          color: snap.dry_run ? "var(--tone-cyan)" : "var(--tone-rose)",
                         }}
                       >
                         {snap.dry_run ? "DRY-RUN" : "LIVE"}
@@ -171,7 +174,7 @@ export function GlobalRevertModal({
                       onRevertSingle(snap.id);
                     }}
                     className="px-3 py-1.5 rounded-lg border text-xs font-medium flex items-center gap-1.5 shrink-0 cursor-pointer hover:bg-white/5 disabled:opacity-50 disabled:cursor-not-allowed"
-                    style={{ borderColor: accentColor, color: accentColor }}
+                    style={{ borderColor: accentColor, color: "var(--accent-ink)" }}
                   >
                     <RotateCcw className="w-3.5 h-3.5" />
                     {tr(dict, "modals.global_revert.revert_single_btn")}
@@ -204,7 +207,7 @@ export function GlobalRevertModal({
                   onRevertSingle(latest.id);
                 }}
                 className="px-3.5 py-2 rounded-lg border text-xs font-medium cursor-pointer hover:bg-white/5 disabled:opacity-50 disabled:cursor-not-allowed"
-                style={{ borderColor: accentColor, color: accentColor }}
+                style={{ borderColor: accentColor, color: "var(--accent-ink)" }}
               >
                 {tr(dict, "modals.global_revert.revert_latest_btn")}
               </button>
@@ -217,8 +220,8 @@ export function GlobalRevertModal({
                   onClose();
                   onRevertAll();
                 }}
-                className="px-4 py-2 rounded-lg text-xs font-semibold text-black cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-                style={{ backgroundColor: accentColor }}
+                className="px-4 py-2 rounded-lg text-xs font-semibold cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                style={{ backgroundColor: accentColor, color: getContrastInk(accentColor) }}
               >
                 {tr(dict, "modals.global_revert.revert_all_btn")} ({revertible.length})
               </button>

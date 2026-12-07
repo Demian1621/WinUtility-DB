@@ -68,7 +68,25 @@
       "intel_hybrid": "Intel Thread Director Preserved",
       "intel_hybrid_tip": "Preserves heterogeneous scheduling between P-Cores and E-Cores on Windows 11.",
       "vanguard_alert": "Riot Vanguard / FACEIT Detected"
+    },
+    "score_title": "Precision Score",
+    "score_desc": "Calculated from applicable active tweaks, ReBAR state, and hardware guardrails.",
+    "telemetry_live": "LIVE TELEMETRY",
+    "cpu_load": "CPU Load",
+    "ram_load": "Memory In Use",
+    "uptime": "System Uptime",
+    "processes": "Processes",
+    "specs_title": "Hardware Spec Sheet",
+    "impact_labels": {
+      "performance": "Performance",
+      "latency": "Latency",
+      "battery": "Battery",
+      "privacy": "Privacy"
     }
+  },
+  "sidebar": {
+    "export_cfg": "Export",
+    "import_cfg": "Import"
   },
   "cleanup_ui": {
     "title": "Deep Cleanup & Debloat",
@@ -391,6 +409,7 @@
     "tabs": {
       "startup": "Startup Apps",
       "network": "Network, DNS & DoH",
+      "services": "Windows Services",
       "repairs": "Repairs & Shaders",
       "features": "Features & Panels"
     },
@@ -427,12 +446,50 @@
       "nagle_default_badge": "Windows Default",
       "nagle_disable_btn": "Disable Nagle",
       "nagle_restore_btn": "Restore Default",
+      "bench_btn": "Benchmark DNS",
+      "bench_running": "Measuring…",
+      "fastest_badge": "Fastest",
+      "unreachable": "Unreachable",
+      "tcp_title": "Global Windows TCP Stack (netsh int tcp)",
+      "tcp_desc": "System-wide latency tuning (multi-core RSS, no RSC packet coalescing, and RFC1323 timestamps). Instantly reversible.",
+      "tcp_rss": "RSS (Multi-Core)",
+      "tcp_rsc": "RSC (Coalescing)",
+      "tcp_autotune": "Auto-Tuning",
+      "tcp_ecn": "ECN",
+      "tcp_timestamps": "Timestamps",
+      "tcp_low_latency_btn": "Optimize Low Latency",
+      "tcp_ecn_on_btn": "ECN ON",
+      "tcp_ecn_off_btn": "ECN OFF",
+      "tcp_default_btn": "Restore Default",
       "categories": {
         "automatic": "Automatic",
         "speed": "Speed",
         "security": "Security",
         "privacy": "Privacy",
         "adblock": "Ad & Tracker Block"
+      }
+    },
+    "services": {
+      "title": "Visual Windows Services Manager (Curated Catalog)",
+      "desc": "Switch optional Windows services between Automatic, Manual, or Disabled with automatic snapshot backup for 1-click Rollback.",
+      "search_placeholder": "Search service name or description…",
+      "categories": {
+        "all": "All",
+        "telemetry": "Telemetry",
+        "printing": "Printing",
+        "bluetooth": "Bluetooth",
+        "xbox": "Xbox / Game Bar",
+        "remote_misc": "Network / Misc"
+      },
+      "running_badge": "Running",
+      "stopped_badge": "Stopped",
+      "not_installed": "Not installed",
+      "recommended": "Recommended",
+      "protected_badge": "X3D Protected",
+      "startup_labels": {
+        "automatic": "Automatic",
+        "manual": "Manual",
+        "disabled": "Disabled"
       }
     }
   },
@@ -1056,6 +1113,162 @@
       "simple": "Prevents accidentally minimizing every other window when quickly dragging a title bar across the screen.",
       "tradeoffs": "Use Win+Home or Win+M if you intentionally minimize background windows.",
       "risk_badge": "None"
+    },
+    "network_llmnr_multicast_off": {
+      "title": "Disable LLMNR Multicast Resolution (DNSClient)",
+      "simple": "Turns off local broadcast LLMNR queries, reducing background LAN noise and hardening against NTLM relay spoofing.",
+      "tradeoffs": "Uses standard DNS or modern mDNS; legacy hostnames without DNS entries need IP or hosts.",
+      "risk_badge": "None"
+    },
+    "network_dns_negative_cache_off": {
+      "title": "Disable DNS Negative Cache (Dnscache)",
+      "simple": "Prevents Windows from caching failed DNS lookups for 15 minutes so connections recover immediately after network swaps.",
+      "tradeoffs": "Failed lookups query the DNS server again instead of serving cached NXDOMAIN.",
+      "risk_badge": "None"
+    },
+    "network_smb_bandwidth_unthrottle": {
+      "title": "Disable SMB Bandwidth Throttling (LanmanWorkstation)",
+      "simple": "Sets DisableBandwidthThrottling=1 so large SMB file transfers can saturate high-speed Gigabit/10GbE links.",
+      "tradeoffs": "Requires reboot; background SMB transfers may use full available NIC bandwidth.",
+      "risk_badge": "Very low"
+    },
+    "network_wpad_auto_proxy_off": {
+      "title": "Disable Automatic Proxy Discovery (WPAD)",
+      "simple": "Turns off AutoDetect so Windows stops stalling initial HTTP requests searching for WPAD proxy scripts.",
+      "tradeoffs": "Keep enabled if your corporate network requires automatic WPAD proxy scripts.",
+      "risk_badge": "Very low"
+    },
+    "gaming_audio_ducking_off": {
+      "title": "Disable Communications Audio Ducking",
+      "simple": "Sets UserDuckingPreference=3 ('Do nothing') so Windows never drops game or music volume when Discord/voice activates.",
+      "tradeoffs": "Adjust game vs voice balance manually in your audio mixer.",
+      "risk_badge": "None"
+    },
+    "gaming_gamebar_tips_off_safe": {
+      "title": "Hide Game Bar Startup Tips & Controller Launch (X3D Safe)",
+      "simple": "Disables Game Bar welcome panels and controller Xbox-button popups without disabling Game Bar or breaking Ryzen X3D scheduling.",
+      "tradeoffs": "Press Win+G anytime to open Game Bar manually.",
+      "risk_badge": "None"
+    },
+    "ntfs_disable_8dot3_names": {
+      "title": "Disable Legacy NTFS 8.3 Short Names",
+      "simple": "Stops NTFS from generating legacy DOS aliases (PROGRA~1) on new files, speeding up directory enumeration on SSDs.",
+      "tradeoffs": "16-bit DOS or ancient installers requiring short paths may fail.",
+      "risk_badge": "Very low"
+    },
+    "windows_scoobe_nag_off": {
+      "title": "Disable Post-Update 'Finish Setting Up PC' Nags (SCOOBE)",
+      "simple": "Blocks full-screen SCOOBE prompts pushing Microsoft 365/OneDrive after cumulative Windows updates.",
+      "tradeoffs": "None.",
+      "risk_badge": "None"
+    },
+    "privacy_app_diagnostics_off": {
+      "title": "Block Cross-App Diagnostic Access",
+      "simple": "Prevents UWP applications from reading diagnostic info about other running apps.",
+      "tradeoffs": "Third-party UWP diagnostic monitors will not read other apps' telemetry.",
+      "risk_badge": "None"
+    },
+    "ui_lockscreen_acrylic_off": {
+      "title": "Disable Sign-In Screen Acrylic Blur",
+      "simple": "Renders a crisp sign-in wallpaper without computing DWM acrylic blur on the logon screen.",
+      "tradeoffs": "Cosmetic: password screen background appears sharp instead of blurred.",
+      "risk_badge": "None"
+    },
+    "gaming_windowed_optimizations_on": {
+      "title": "Enable Optimizations for Windowed Games (Win11 Flip Model)",
+      "simple": "Sets SwapEffectUpgradeEnable to upgrade DX10/DX11 borderless games to modern flip presentation for lower latency and VRR.",
+      "tradeoffs": "Windows 11 22H2+ only. Can be toggled per-game in Settings > Graphics if an older title flickers.",
+      "risk_badge": "Very low"
+    },
+    "gaming_usb_selective_suspend_off": {
+      "title": "Disable USB Selective Suspend (Desktop Only)",
+      "simple": "Prevents Windows from powering down USB hubs between polls, eliminating micro-stutters on wireless mice and USB DACs.",
+      "tradeoffs": "Blocked on laptops by Laptop Shield to preserve standby battery life.",
+      "risk_badge": "Low"
+    },
+    "gaming_audio_mmcss_pro_priority": {
+      "title": "Enable MMCSS Pro Audio Priority",
+      "simple": "Raises scheduling and I/O priority for Pro Audio threads to reduce crackling and DPC dropouts while gaming or streaming.",
+      "tradeoffs": "Gives real-time audio threads higher scheduling weight over background tasks.",
+      "risk_badge": "Very low"
+    },
+    "gaming_focus_assist_fullscreen_on": {
+      "title": "Suppress Lock-Screen & Projection Notification Popups",
+      "simple": "Silences toast notifications during display projection and hides lock-screen push popups.",
+      "tradeoffs": "Unlock Windows to view queued notification banners.",
+      "risk_badge": "None"
+    },
+    "privacy_office_telemetry_off": {
+      "title": "Disable Microsoft Office / 365 Telemetry",
+      "simple": "Applies official policies disabling Office ClientTelemetry, CEIP (qmenable), and feedback uploads.",
+      "tradeoffs": "Microsoft Office stops sending diagnostic crash analytics and feedback prompts.",
+      "risk_badge": "None"
+    },
+    "privacy_chrome_telemetry_off": {
+      "title": "Disable Chrome Telemetry, Ad Sandbox & Background Mode",
+      "simple": "Sets Chrome policies disabling MetricsReportingEnabled, Privacy Sandbox Ad measurement, and lingering background processes.",
+      "tradeoffs": "Chrome will display 'Managed by your organization' (instantly reversible via GPO Auditor or Rollback).",
+      "risk_badge": "None"
+    },
+    "privacy_firefox_telemetry_off": {
+      "title": "Disable Firefox Telemetry, Studies & Pocket",
+      "simple": "Applies native Firefox policies to disable telemetry uploads, remote studies, and Pocket recommendations.",
+      "tradeoffs": "Firefox settings will note active enterprise policies.",
+      "risk_badge": "None"
+    },
+    "privacy_settings_home_ads_off": {
+      "title": "Hide Windows 11 Settings 'Home' Promo Page",
+      "simple": "Applies SettingsPageVisibility=hide:home to skip OneDrive and Microsoft 365 cards when opening Settings.",
+      "tradeoffs": "Settings opens directly on System instead of the Home overview.",
+      "risk_badge": "None"
+    },
+    "privacy_wifi_sense_hotspot_off": {
+      "title": "Disable Wi-Fi Sense & Hotspot Reporting",
+      "simple": "Stops Windows from reporting nearby Wi-Fi networks or auto-connecting to OEM-suggested hotspots.",
+      "tradeoffs": "Select public Wi-Fi hotspots manually.",
+      "risk_badge": "None"
+    },
+    "defender_pua_protection_on": {
+      "title": "Enable Windows Defender Adware / PUA Protection",
+      "simple": "Enables MpEnablePus=1 so Defender blocks potentially unwanted adware installers without weakening core AV protection.",
+      "tradeoffs": "Bundled freeware installers with promotional toolbars may be blocked.",
+      "risk_badge": "None"
+    },
+    "ui_taskbar_clock_seconds_on": {
+      "title": "Show Seconds in Taskbar System Clock",
+      "simple": "Sets ShowSecondsInSystemClock=1 to display seconds in the system tray clock.",
+      "tradeoffs": "Triggers a tiny per-second tray repaint.",
+      "risk_badge": "None"
+    },
+    "ui_taskbar_align_left_win11": {
+      "title": "Align Windows 11 Taskbar to Left",
+      "simple": "Moves the Windows 11 Start button and taskbar icons to the classic bottom-left corner.",
+      "tradeoffs": "Purely visual (Windows 11 only).",
+      "risk_badge": "None"
+    },
+    "ui_explorer_compact_mode_win11": {
+      "title": "Enable File Explorer Compact Mode (Win11)",
+      "simple": "Reduces vertical row padding in Windows 11 File Explorer so more files fit on screen at once.",
+      "tradeoffs": "Tighter spacing optimized for mouse input rather than touch.",
+      "risk_badge": "None"
+    },
+    "ui_snap_assist_flyout_off": {
+      "title": "Disable Maximize Button Snap Flyout (Win11)",
+      "simple": "Stops the Snap Layouts popup from triggering on Maximize hover while keeping Win+Z and edge snapping intact.",
+      "tradeoffs": "Press Win+Z or drag windows to screen edges for Snap layouts.",
+      "risk_badge": "None"
+    },
+    "windows_search_indexing_off": {
+      "title": "Disable Background Search Indexer (WSearch)",
+      "simple": "Disables the Windows Search indexing service to save disk I/O and CPU on older drives or when using Everything.",
+      "tradeoffs": "File content search inside File Explorer folders becomes unindexed/slower.",
+      "risk_badge": "Medium"
+    },
+    "fast_service_shutdown_2000ms": {
+      "title": "Fast Service Shutdown Timeout (2000 ms)",
+      "simple": "Lowers WaitToKillServiceTimeout from 5000 ms to 2000 ms for noticeably faster Windows shutdown and restarts.",
+      "tradeoffs": "Slow background services have 2 seconds instead of 5 to flush state before shutdown.",
+      "risk_badge": "Very low"
     }
   }
 }

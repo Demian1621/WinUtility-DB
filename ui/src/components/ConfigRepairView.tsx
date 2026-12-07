@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  CalendarClock,
   ExternalLink,
   Flame,
   FolderOpen,
@@ -10,7 +11,10 @@ import {
   Plus,
   Power,
   RefreshCw,
+  Server,
   Shield,
+  ShieldAlert,
+  ShieldBan,
   ShieldCheck,
   Trash2,
   Wrench,
@@ -35,11 +39,17 @@ import {
   toggleWindowsFeature,
 } from "../lib/tauriBridge";
 import { tr, type LocaleDict } from "../lib/i18n";
+import { getContrastInk } from "../lib/themeColor";
 import { StartupManagerPanel } from "./config/StartupManagerPanel";
 import { NetworkDnsPanel } from "./config/NetworkDnsPanel";
+import { ServicesManagerPanel } from "./config/ServicesManagerPanel";
+import { ScheduledTasksPanel } from "./config/ScheduledTasksPanel";
+import { HostsBlockerPanel } from "./config/HostsBlockerPanel";
+import { GpoAuditPanel } from "./config/GpoAuditPanel";
 
 interface ConfigRepairViewProps {
   dryRun: boolean;
+  lang?: "es" | "en";
   dict: LocaleDict;
   accentColor: string;
   onStartTask: (title: string, totalSteps?: number) => void;
@@ -86,10 +96,19 @@ const LEGACY_PANELS = [
   "event_viewer",
 ];
 
-type ConfigSubTab = "startup" | "network" | "repairs" | "features";
+type ConfigSubTab =
+  | "startup"
+  | "network"
+  | "services"
+  | "tasks"
+  | "hosts"
+  | "gpo"
+  | "repairs"
+  | "features";
 
 export function ConfigRepairView({
   dryRun,
+  lang = "es",
   dict,
   accentColor,
   onStartTask,
@@ -269,14 +288,22 @@ export function ConfigRepairView({
         >
           {(
             [
-              { id: "startup", icon: Power },
-              { id: "network", icon: Globe },
-              { id: "repairs", icon: Wrench },
-              { id: "features", icon: LayoutGrid },
+              { id: "startup", icon: Power, fallback: "Startup" },
+              { id: "network", icon: Globe, fallback: "Network" },
+              { id: "services", icon: Server, fallback: "Services" },
+              { id: "tasks", icon: CalendarClock, fallback: lang === "es" ? "Tareas" : "Tasks" },
+              { id: "hosts", icon: ShieldBan, fallback: "Hosts" },
+              { id: "gpo", icon: ShieldAlert, fallback: lang === "es" ? "Auditor GPO" : "GPO Audit" },
+              { id: "repairs", icon: Wrench, fallback: "Repairs" },
+              { id: "features", icon: LayoutGrid, fallback: "Features" },
             ] as const
           ).map((tab) => {
             const Icon = tab.icon;
             const active = subTab === tab.id;
+            const tabLabel =
+              tab.id === "tasks" || tab.id === "hosts" || tab.id === "gpo"
+                ? tab.fallback
+                : tr(dict, `config_ui.tabs.${tab.id}`, tab.fallback);
             return (
               <button
                 key={tab.id}
@@ -287,11 +314,11 @@ export function ConfigRepairView({
                 className="px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 cursor-pointer transition-colors hover:bg-white/5"
                 style={{
                   backgroundColor: active ? `${accentColor}22` : "transparent",
-                  color: active ? accentColor : "var(--text-secondary)",
+                  color: active ? "var(--accent-ink)" : "var(--text-secondary)",
                 }}
               >
                 <Icon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                {tr(dict, `config_ui.tabs.${tab.id}`, tab.id)}
+                {tabLabel}
               </button>
             );
           })}
@@ -312,7 +339,53 @@ export function ConfigRepairView({
       {subTab === "network" && (
         <NetworkDnsPanel
           dryRun={dryRun}
+          lang={lang}
           dict={dict}
+          accentColor={accentColor}
+          onStartTask={onStartTask}
+          onNotify={onNotify}
+          onReportLogs={onReportLogs}
+        />
+      )}
+
+      {subTab === "services" && (
+        <ServicesManagerPanel
+          dryRun={dryRun}
+          lang={lang}
+          dict={dict}
+          accentColor={accentColor}
+          onStartTask={onStartTask}
+          onNotify={onNotify}
+          onReportLogs={onReportLogs}
+        />
+      )}
+
+      {subTab === "tasks" && (
+        <ScheduledTasksPanel
+          dryRun={dryRun}
+          lang={lang}
+          accentColor={accentColor}
+          onStartTask={onStartTask}
+          onNotify={onNotify}
+          onReportLogs={onReportLogs}
+        />
+      )}
+
+      {subTab === "hosts" && (
+        <HostsBlockerPanel
+          dryRun={dryRun}
+          lang={lang}
+          accentColor={accentColor}
+          onStartTask={onStartTask}
+          onNotify={onNotify}
+          onReportLogs={onReportLogs}
+        />
+      )}
+
+      {subTab === "gpo" && (
+        <GpoAuditPanel
+          dryRun={dryRun}
+          lang={lang}
           accentColor={accentColor}
           onStartTask={onStartTask}
           onNotify={onNotify}
@@ -336,7 +409,7 @@ export function ConfigRepairView({
             >
               <div className="space-y-1">
                 <div className="text-sm font-semibold flex items-center gap-2">
-                  <Wrench className="w-3.5 h-3.5" style={{ color: accentColor }} />
+                  <Wrench className="w-3.5 h-3.5" style={{ color: "var(--accent-ink)" }} />
                   {tr(dict, `config_ui.repairs.${id}.title`, id)}
                 </div>
                 <p className="text-xs leading-relaxed" style={{ color: "var(--text-secondary)" }}>
@@ -347,7 +420,7 @@ export function ConfigRepairView({
                 disabled={busyRepairId === id}
                 onClick={() => void handleRepair(id)}
                 className="px-3 py-1.5 rounded-lg border text-xs font-medium flex items-center gap-1.5 cursor-pointer hover:bg-white/5 self-start disabled:opacity-60"
-                style={{ borderColor: accentColor, color: accentColor }}
+                style={{ borderColor: accentColor, color: "var(--accent-ink)" }}
               >
                 {busyRepairId === id && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                 {busyRepairId === id ? tr(dict, "config_ui.running_btn") : tr(dict, "config_ui.run_btn")}
@@ -374,7 +447,9 @@ export function ConfigRepairView({
           </div>
           <div className="flex items-center gap-2">
             <button
+              type="button"
               onClick={loadCaches}
+              aria-label={tr(dict, "app.refresh_probe", "Refresh")}
               className="p-2 rounded-lg border cursor-pointer hover:bg-white/5"
               style={{ borderColor: "var(--border-subtle)" }}
             >
@@ -383,8 +458,8 @@ export function ConfigRepairView({
             <button
               disabled={cleaningShaders || scanning}
               onClick={() => void handleCleanAllShaders()}
-              className="px-3.5 py-1.5 rounded-lg text-xs font-semibold text-black flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
-              style={{ backgroundColor: accentColor }}
+              className="px-3.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+              style={{ backgroundColor: accentColor, color: getContrastInk(accentColor) }}
             >
               {cleaningShaders && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
               {tr(dict, "config_ui.clean_shaders_btn")}
@@ -404,7 +479,7 @@ export function ConfigRepairView({
                 <div
                   key={c.id}
                   className="p-3 rounded-lg border text-xs space-y-1"
-                  style={{ backgroundColor: "var(--bg-base)", borderColor: "var(--border-subtle)" }}
+                  style={{ backgroundColor: "var(--bg-inset)", borderColor: "var(--border-subtle)" }}
                 >
                   <div className="font-semibold">{c.name}</div>
                   <div className="font-mono-tech text-[11px]" style={{ color: "var(--text-secondary)" }}>
@@ -426,7 +501,7 @@ export function ConfigRepairView({
           <div className="flex items-start justify-between gap-2">
             <div>
               <div className="text-sm font-semibold flex items-center gap-2">
-                <HardDrive className="w-4 h-4" style={{ color: accentColor }} />
+                <HardDrive className="w-4 h-4" style={{ color: "var(--accent-ink)" }} />
                 {tr(dict, "config_ui.trim_title")}
               </div>
               <p className="text-xs mt-0.5" style={{ color: "var(--text-secondary)" }}>
@@ -434,7 +509,9 @@ export function ConfigRepairView({
               </p>
             </div>
             <button
+              type="button"
               onClick={loadStorageAndDefender}
+              aria-label={tr(dict, "app.refresh_probe", "Refresh")}
               className="p-1.5 rounded-lg border cursor-pointer hover:bg-white/5 shrink-0"
               style={{ borderColor: "var(--border-subtle)" }}
             >
@@ -474,8 +551,8 @@ export function ConfigRepairView({
               <button
                 disabled={busyRepairId === "enable_ssd_trim"}
                 onClick={() => void handleRepair("enable_ssd_trim")}
-                className="px-3 py-1 rounded-lg text-xs font-semibold text-black cursor-pointer"
-                style={{ backgroundColor: accentColor }}
+                className="px-3 py-1 rounded-lg text-xs font-semibold cursor-pointer"
+                style={{ backgroundColor: accentColor, color: getContrastInk(accentColor) }}
               >
                 {tr(dict, "config_ui.trim_repair_btn")}
               </button>
@@ -502,7 +579,7 @@ export function ConfigRepairView({
               onChange={(e) => setDefenderInput(e.target.value)}
               placeholder={tr(dict, "config_ui.defender_placeholder")}
               className="flex-1 min-w-0 px-3 py-1.5 rounded-lg border text-xs font-mono-tech outline-none"
-              style={{ backgroundColor: "var(--bg-base)", borderColor: "var(--border-subtle)" }}
+              style={{ backgroundColor: "var(--bg-inset)", borderColor: "var(--border-subtle)" }}
             />
             <button
               type="button"
@@ -516,14 +593,15 @@ export function ConfigRepairView({
               className="px-2.5 py-1.5 rounded-lg border text-xs cursor-pointer hover:bg-white/5 shrink-0"
               style={{ borderColor: "var(--border-subtle)" }}
               title={tr(dict, "iso_studio_ui.browse_btn")}
+              aria-label={tr(dict, "iso_studio_ui.browse_btn")}
             >
-              <FolderOpen className="w-3.5 h-3.5" style={{ color: accentColor }} />
+              <FolderOpen className="w-3.5 h-3.5" style={{ color: "var(--accent-ink)" }} />
             </button>
             <button
               disabled={busyDefender || !defenderInput.trim()}
               onClick={() => void handleDefenderAction(defenderInput, true)}
-              className="px-3 py-1.5 rounded-lg text-xs font-semibold text-black flex items-center gap-1 cursor-pointer shrink-0 disabled:opacity-55"
-              style={{ backgroundColor: accentColor }}
+              className="px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1 cursor-pointer shrink-0 disabled:opacity-55"
+              style={{ backgroundColor: accentColor, color: getContrastInk(accentColor) }}
             >
               {busyDefender ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Plus className="w-3.5 h-3.5" />}
               {tr(dict, "config_ui.defender_add_btn")}
@@ -539,12 +617,14 @@ export function ConfigRepairView({
                 <div
                   key={p}
                   className="px-2.5 py-1 rounded border flex items-center justify-between gap-2 text-[11px] font-mono-tech"
-                  style={{ backgroundColor: "var(--bg-base)", borderColor: "var(--border-subtle)" }}
+                  style={{ backgroundColor: "var(--bg-inset)", borderColor: "var(--border-subtle)" }}
                 >
                   <span className="truncate select-text">{p}</span>
                   <button
+                    type="button"
                     disabled={busyDefender}
                     onClick={() => void handleDefenderAction(p, false)}
+                    aria-label={p}
                     className="text-rose-400 hover:text-rose-300 cursor-pointer shrink-0"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
@@ -576,7 +656,7 @@ export function ConfigRepairView({
               >
                 <div className="min-w-0">
                   <div className="flex items-center gap-2 text-xs font-semibold">
-                    <ShieldCheck className="w-3.5 h-3.5 shrink-0" style={{ color: accentColor }} />
+                    <ShieldCheck className="w-3.5 h-3.5 shrink-0" style={{ color: "var(--accent-ink)" }} />
                     <span className="truncate">{tr(dict, `config_ui.features.${id}`, id)}</span>
                   </div>
                   {st !== undefined && st !== null && (
@@ -590,12 +670,12 @@ export function ConfigRepairView({
                   )}
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0">
-                  {busyFeatureId === id && <Loader2 className="w-3.5 h-3.5 animate-spin" style={{ color: accentColor }} />}
+                  {busyFeatureId === id && <Loader2 className="w-3.5 h-3.5 animate-spin" style={{ color: "var(--accent-ink)" }} />}
                   <button
                     disabled={busyFeatureId === id}
                     onClick={() => void handleFeature(id, true)}
                     className="px-2.5 py-1 rounded border text-[11px] cursor-pointer hover:bg-white/5 disabled:opacity-60"
-                    style={{ borderColor: accentColor, color: accentColor }}
+                    style={{ borderColor: accentColor, color: "var(--accent-ink)" }}
                   >
                     ON
                   </button>
@@ -630,9 +710,9 @@ export function ConfigRepairView({
             >
               <span className="truncate">{tr(dict, `config_ui.panels.${id}`, id)}</span>
               {openingPanelId === id ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" style={{ color: accentColor }} />
+                <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" style={{ color: "var(--accent-ink)" }} />
               ) : (
-                <ExternalLink className="w-3.5 h-3.5 shrink-0" style={{ color: accentColor }} />
+                <ExternalLink className="w-3.5 h-3.5 shrink-0" style={{ color: "var(--accent-ink)" }} />
               )}
             </button>
           ))}
